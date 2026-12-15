@@ -117,3 +117,17 @@ do
         fafKeyBindings()
     end
 end
+
+-- Touch screens (issue #480): what FAF's tabs show, FAF's drop-down of the Menu (with /fafmenu) or the diplomacy, is
+-- what the player opened, which no piece of the touch scheme Griff's may cover (/scfa/modules/lua/ui/griff/opened.lua).
+-- The game menu above is one of the launcher's dialogs, which opened.lua finds itself. Where another content was open,
+-- FAF first folds that one away and builds this one after: either way FAF holds a content now.
+do
+    local touchBuildContent = BuildContent
+    function BuildContent(contentID)
+        touchBuildContent(contentID)
+        if rawget(_G, 'Griff_Wanted') and Griff_Wanted() and controls.contentGroup then
+            import('/scfa/modules/lua/ui/griff/opened.lua').Add(controls.contentGroup)
+        end
+    end
+end

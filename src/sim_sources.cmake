@@ -71,6 +71,8 @@ set(_scfa_client_only_patterns
   "^gpg/core/diagnostics/FrameSampler\\.cpp$"
   # The application shell, its windows and the developer windows on SDL3 (issues #407, #412).
   "^platform/(shell|sdl)/"
+  # The touch controls' gestures (issue #480).
+  "^platform/touch/"
   "^platform/windows/WindowSdlWindows\\.cpp$")
 
 set(_scfa_sim_patterns

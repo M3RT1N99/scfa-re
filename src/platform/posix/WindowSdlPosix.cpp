@@ -22,6 +22,10 @@
 #include "platform/Window.h"
 #include "platform/posix/Win32WindowPosix.h"
 #include "platform/sdl/SetFocusRaise.h"
+#if SCFA_PLATFORM_ANDROID // the activity's numbers for the touch layer's millimetre
+#include "platform/sdl/TouchSdl.h"
+#include "platform/touch/ScreenSize.h"
+#endif
 
 namespace
 {
@@ -223,26 +227,46 @@ namespace
     return SDL_RunOnMainThread(open, &request, true) && request.opened;
   }
 
-  bool ShareLogsHook()
+  // Calls the game's activity's (android/app's GameActivity) method `name` of `signature` with `call`, which gets the
+  // JNI environment, the activity and the method, from any thread SDL's JNI attaches. False where the app has no such
+  // method or it threw: the game goes on, and the caller does without.
+  template <class Call>
+  bool CallActivity(
+    const char* const name,
+    const char* const signature,
+    Call&& call
+  )
   {
-    // The game's activity (GameActivity.shareLogs, android/app) gathers the logs on a thread of its own and opens the
-    // share sheet; the call only hands it the job, from any thread SDL's JNI attaches.
     auto* const env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
     const auto activity = static_cast<jobject>(SDL_GetAndroidActivity()); // a local reference, released below
     if (env == nullptr || activity == nullptr) {
       return false;
     }
     const jclass type = env->GetObjectClass(activity);
-    const jmethodID share = env->GetMethodID(type, "shareLogs", "()Z");
-    const bool taken = share != nullptr && env->CallBooleanMethod(activity, share) == JNI_TRUE;
-    // An app without the method, or one that threw: the game goes on, and the caller says the logs weren't taken.
+    const jmethodID method = env->GetMethodID(type, name, signature);
+    const bool found = method != nullptr;
+    if (found) {
+      call(env, activity, method);
+    }
     const bool failed = env->ExceptionCheck() == JNI_TRUE;
     if (failed) {
       env->ExceptionClear();
     }
     env->DeleteLocalRef(type);
     env->DeleteLocalRef(activity);
-    return taken && !failed;
+    return found && !failed;
+  }
+
+  bool ShareLogsHook()
+  {
+    // The game's activity (GameActivity.shareLogs) gathers the logs on a thread of its own and opens the share sheet;
+    // the call only hands it the job.
+    bool taken = false;
+    const bool called =
+      CallActivity("shareLogs", "()Z", [&taken](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      taken = env->CallBooleanMethod(activity, method) == JNI_TRUE;
+    });
+    return called && taken;
   }
 #endif
 
@@ -261,8 +285,8 @@ namespace platform::window::sdl
     // radius is 32, so two quick clicks on neighbouring list rows made a double click.
     (void)SDL_SetHint(SDL_HINT_MOUSE_DOUBLE_CLICK_RADIUS, "2");
 #if SCFA_PLATFORM_ANDROID // a phone is played with the fingers
-    // SDL's mouse of the first finger has no right button and no camera: the window layer makes
-    // the fingers the mouse instead (WindowSdl.cpp's touch section).
+    // SDL's mouse of the first finger has no right button and no camera: the touch host and its
+    // layer make the fingers the mouse or the touch scheme Griff instead (src/platform/sdl/TouchSdl.h).
     (void)SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 #endif
     platform::posix::gWarpCursorHook = &WarpCursor;
@@ -378,6 +402,43 @@ namespace platform::window::sdl
   )
   {
     platform::posix::SetKeyDown(virtualKey, down);
+  }
+
+  void Buzz()
+  {
+#if SCFA_PLATFORM_ANDROID // a phone's vibration is the app's (GameActivity.buzz)
+    (void)CallActivity("buzz", "()V", [](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      env->CallVoidMethod(activity, method);
+    });
+#endif
+  }
+
+  float ScreenMillimetres()
+  {
+#if SCFA_PLATFORM_ANDROID // the display's numbers are the app's to say (GameActivity.screenNumbers)
+    platform::touch::screen_size::Display display;
+    (void)CallActivity(
+      "screenNumbers", "()[F", [&display](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      const auto numbers = static_cast<jfloatArray>(env->CallObjectMethod(activity, method));
+      if (env->ExceptionCheck() == JNI_TRUE || numbers == nullptr) {
+        return; // CallActivity clears what the call threw
+      }
+      if (env->GetArrayLength(numbers) >= 5) {
+        jfloat said[5] = {};
+        env->GetFloatArrayRegion(numbers, 0, 5, said);
+        display.activeModePixels = static_cast<int>(said[0]);
+        display.largestModePixels = static_cast<int>(said[1]);
+        display.realDpi = said[2];
+        display.logicalPixels = static_cast<int>(said[3]);
+        display.logicalDpi = static_cast<int>(said[4]);
+      }
+      env->DeleteLocalRef(numbers);
+    }
+    );
+    return static_cast<float>(platform::touch::screen_size::ShortSideMm(display));
+#else
+    return 0.0f;
+#endif
   }
 
   bool IsSystemShortcut(
@@ -513,3 +574,25 @@ namespace platform::window::sdl
     (void)utf8Label;
   }
 } // namespace platform::window::sdl
+
+#if SCFA_PLATFORM_ANDROID // the game's surface marks its touch events for the touch layer (GameSurface.java)
+// The game's surface (android/app's GameSurface) marks what SDL does not pass on of its touch events, on the thread
+// that gives SDL the fingers, around SDL's own events of that touch event (platform/sdl/TouchSdl.h).
+extern "C" JNIEXPORT void JNICALL Java_dev_draiget_scfare_GameSurface_moveDone(
+  JNIEnv*,
+  jclass
+)
+{
+  platform::window::touch::MarkMoveDone();
+}
+
+extern "C" JNIEXPORT void JNICALL Java_dev_draiget_scfare_GameSurface_palm(
+  JNIEnv*,
+  jclass,
+  const jint pointer
+)
+{
+  // SDL's finger is Android's pointer id + 1 (SDL_androidtouch.c, Android_OnTouch).
+  platform::window::touch::MarkPalm(static_cast<std::uint64_t>(pointer) + 1);
+}
+#endif

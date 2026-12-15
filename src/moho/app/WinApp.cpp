@@ -45,6 +45,7 @@
 #include "moho/app/WEmitterEditor.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/ui/TouchLayer.h"
 #include "moho/misc/TimeBar.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/resource/ResourceManager.h"
@@ -957,6 +958,8 @@ void moho::WIN_AppExecute(
     sSupComApp = nullptr;
     return;
   }
+  // A touch screen's fingers, where the window system's touch host takes them (issue #480).
+  moho::touch::Install();
 #if !SCFA_PLATFORM_WINDOWS
   // No low-level keyboard hook: the window system keeps the desktop's keys (issue #256).
   HMODULE const selfModule = ::GetModuleHandleW(nullptr);

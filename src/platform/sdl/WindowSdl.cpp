@@ -22,6 +22,7 @@
 #include "gpg/core/utils/Logging.h"
 #include "platform/sdl/MouseButtonState.h"
 #include "platform/sdl/TestInput.h"
+#include "platform/sdl/TouchSdl.h"
 #include "platform/sdl/WindowSdlPlatform.h"
 
 namespace
@@ -43,7 +44,7 @@ namespace
     float anchorY = 0.0f;
     float deltaX = 0.0f;
     float deltaY = 0.0f;
-    bool finger = false; // a finger's motion (the touch section), with SDL's own mode off: no mouse to hold
+    bool finger = false; // a finger's motion (the touch host), with SDL's own mode off: no mouse to hold
   } gRelativeMouse;
 
   [[nodiscard]] SDL_Window* AsWindow(
@@ -309,10 +310,19 @@ namespace
   constexpr int kButtonKeys[] = {0, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
 
   // Where the system half takes SDL's own mouse from the fingers (WindowSdlPlatform.h's OnInit), the
-  // touch section below makes them the mouse. While a finger moved the pointer last, GetMousePosition
-  // reports none, so the edge scroll doesn't follow where a finger lifted.
+  // touch host (src/platform/sdl/TouchSdl.h) and its layer make them the mouse or the touch scheme
+  // Griff. While a finger moved the pointer last, GetMousePosition reports none, so the edge scroll
+  // doesn't follow where a finger lifted.
   bool gTranslateTouch = false;
   bool gFingerPointer = false;
+
+  // Where the fingers last put the pointer (QueueFingerMove), in the window's pixels.
+  struct FingerPointer
+  {
+    SDL_Window* window = nullptr;
+    float x = 0.0f;
+    float y = 0.0f;
+  } gFinger;
 
   [[nodiscard]] bool Translate(
     const SDL_Event& source,
@@ -533,352 +543,6 @@ namespace
     }
   }
 
-  // --- Touch: fingers as the mouse (gTranslateTouch) ------------------------------------------
-  //
-  // A tap clicks the left button where it touched, two taps in a row double-click. A finger that
-  // moves drags with the left button from there (a selection box); one held still for kLongPressNs
-  // presses the right button until it lifts (an order; moved meanwhile, FAF's formation drag). Two
-  // fingers drag the camera with the middle button at their midpoint, or zoom with the wheel there
-  // as their distance changes, whichever they do first, until one lifts. Pens are SDL's mouse.
-
-  constexpr Uint64 kLongPressNs = SDL_MS_TO_NS(500); // Android's long press
-  constexpr Uint64 kDoubleTapNs = SDL_MS_TO_NS(500); // Windows' double-click time, the game's
-  constexpr float kTouchSlop = 8.0f;                 // how far a tap may move, in the display's units (Android's)
-  constexpr float kNotchesPerDoubling = 4.0f;        // the wheel, as two fingers' distance doubles
-
-  enum class TouchPhase : std::uint8_t
-  {
-    None,    // no finger down
-    Pending, // one finger: not yet a tap, a drag or a long press
-    Left,    // the left button drags
-    Right,   // the right button is held
-    Two,     // two fingers: not yet a pan or a zoom
-    Pan,     // the middle button drags the camera
-    Zoom,    // the wheel zooms
-    Spent,   // the gesture is over; the fingers still down count for nothing
-  };
-
-  struct TouchGesture
-  {
-    TouchPhase phase = TouchPhase::None;
-    int fingersDown = 0;
-    SDL_Window* window = nullptr;
-    // The fingers by SDL's ids, any of which may be taken: `second` means something from TouchPhase::Two on.
-    SDL_FingerID first = 0;
-    SDL_FingerID second = 0;
-    float startX = 0.0f; // where the first finger touched, in pixels
-    float startY = 0.0f;
-    Uint64 startTime = 0; // when the first finger touched, by its report's time (SDL_GetTicksNS)
-    float x = 0.0f;       // the first finger now
-    float y = 0.0f;
-    float secondX = 0.0f;
-    float secondY = 0.0f;
-    float startMidX = 0.0f; // the fingers' midpoint when the second touched
-    float startMidY = 0.0f;
-    float distance = 0.0f; // the fingers' distance when the second touched, then at the last wheel step
-    float slop = kTouchSlop;
-    std::uint32_t buttons = 0; // platform::window::ButtonsDown bits
-    float pointerX = 0.0f;     // where the pointer the fingers move was last put, in pixels
-    float pointerY = 0.0f;
-    bool twoMoved = false; // two fingers moved since QueueTwoFingerMotion
-  } gTouch;
-
-  struct LastTap
-  {
-    Uint64 time = 0; // when its finger touched, as a mouse's double click counts from the press
-    float x = 0.0f;
-    float y = 0.0f;
-    bool doubled = false; // it was the second of a double click: the next tap starts over (issue #478)
-  } gLastTap;
-
-  [[nodiscard]] float Distance(
-    const float x0,
-    const float y0,
-    const float x1,
-    const float y1
-  )
-  {
-    // Not std::hypot: current glibc has hypotf only at GLIBC_2.35, newer than the Linux client may need
-    // (tools/release/linux/elf_glibc_versions.py); a screen's distances can't overflow the squares.
-    const float dx = x1 - x0;
-    const float dy = y1 - y0;
-    return std::sqrt(dx * dx + dy * dy);
-  }
-
-  [[nodiscard]] bool TwoFingers()
-  {
-    return gTouch.phase == TouchPhase::Two || gTouch.phase == TouchPhase::Pan || gTouch.phase == TouchPhase::Zoom;
-  }
-
-  void QueuePointer(
-    const platform::window::EventType type,
-    const float x,
-    const float y,
-    const int button = 0,
-    const int clicks = 0,
-    const float wheel = 0.0f
-  )
-  {
-    platform::window::Event event{};
-    event.type = type;
-    event.window = gTouch.window;
-    event.x = static_cast<int>(std::lround(x));
-    event.y = static_cast<int>(std::lround(y));
-    event.button = button;
-    event.clicks = clicks;
-    event.wheel = wheel;
-    event.buttonsDown = gTouch.buttons;
-    event.modifiers = ModifiersOf(SDL_GetModState());
-    gQueued.push_back(event);
-  }
-
-  void QueueMove(
-    const float x,
-    const float y
-  )
-  {
-    const float density = SDL_GetWindowPixelDensity(gTouch.window);
-    const float scale = density > 0.0f ? density : 1.0f;
-    if (gRelativeMouse.finger && gRelativeMouse.window == gTouch.window) {
-      // The engine drags the camera by the motion (SetRelativeMouseMode); hit testing stays on the
-      // dragged control, as for a mouse (Translate).
-      gRelativeMouse.deltaX += x - gTouch.pointerX;
-      gRelativeMouse.deltaY += y - gTouch.pointerY;
-      gTouch.pointerX = x;
-      gTouch.pointerY = y;
-      QueuePointer(
-        platform::window::EventType::MouseMove, gRelativeMouse.anchorX * scale, gRelativeMouse.anchorY * scale
-      );
-      return;
-    }
-    gTouch.pointerX = x;
-    gTouch.pointerY = y;
-    QueuePointer(platform::window::EventType::MouseMove, x, y);
-    // The cursor's screen position, as a mouse's motion sets it (Translate), in window units.
-    int windowX = 0;
-    int windowY = 0;
-    (void)SDL_GetWindowPosition(gTouch.window, &windowX, &windowY);
-    platform::window::sdl::OnCursorMoved(
-      windowX + static_cast<int>(std::lround(x / scale)), windowY + static_cast<int>(std::lround(y / scale))
-    );
-  }
-
-  void QueueButton(
-    const int button,
-    const bool down,
-    const float x,
-    const float y,
-    const int clicks = 1
-  )
-  {
-    static constexpr std::uint32_t kButtonBits[] = {
-      0, platform::window::kLeftDown, platform::window::kMiddleDown, platform::window::kRightDown
-    };
-    gTouch.buttons = down ? (gTouch.buttons | kButtonBits[button]) : (gTouch.buttons & ~kButtonBits[button]);
-    platform::window::sdl::OnKey(kButtonKeys[button], down);
-    QueuePointer(
-      down ? platform::window::EventType::MouseDown : platform::window::EventType::MouseUp,
-      x,
-      y,
-      button,
-      down ? clicks : 0
-    );
-  }
-
-  void QueueTap()
-  {
-    const bool doubled = gLastTap.time != 0 && !gLastTap.doubled && gTouch.startTime <= gLastTap.time + kDoubleTapNs &&
-      Distance(gLastTap.x, gLastTap.y, gTouch.startX, gTouch.startY) <= 3.0f * gTouch.slop;
-    QueueButton(platform::window::kButtonLeft, true, gTouch.startX, gTouch.startY, doubled ? 2 : 1);
-    QueueButton(platform::window::kButtonLeft, false, gTouch.startX, gTouch.startY);
-    gLastTap = LastTap{gTouch.startTime, gTouch.startX, gTouch.startY, doubled};
-  }
-
-  // A finger held still for kLongPressNs up to `time` (SDL's) is the right button from then on. By
-  // the reports' times, as the game may poll late: a tap stays a tap then.
-  void QueueLongPress(
-    const Uint64 time
-  )
-  {
-    if (gTouch.phase == TouchPhase::Pending && time >= gTouch.startTime + kLongPressNs) {
-      gTouch.phase = TouchPhase::Right;
-      QueueButton(platform::window::kButtonRight, true, gTouch.x, gTouch.y);
-    }
-  }
-
-  // Whether a finger held still is due its long press. It reports nothing more, so HasEvents asks the
-  // clock, and NextEvent queues the press.
-  [[nodiscard]] bool LongPressDue()
-  {
-    return gTranslateTouch && gTouch.phase == TouchPhase::Pending &&
-      SDL_GetTicksNS() >= gTouch.startTime + kLongPressNs;
-  }
-
-  // Two fingers' motion since the last call. SDL reports each finger's motion on its own, so a pan
-  // seems to change their distance between the two: this runs once their reports are read.
-  void QueueTwoFingerMotion()
-  {
-    if (!gTouch.twoMoved) {
-      return;
-    }
-    gTouch.twoMoved = false;
-    const float midX = (gTouch.x + gTouch.secondX) * 0.5f;
-    const float midY = (gTouch.y + gTouch.secondY) * 0.5f;
-    const float distance = Distance(gTouch.x, gTouch.y, gTouch.secondX, gTouch.secondY);
-    switch (gTouch.phase) {
-    case TouchPhase::Two: {
-      const float spread = std::fabs(distance - gTouch.distance);
-      const float shift = Distance(gTouch.startMidX, gTouch.startMidY, midX, midY);
-      if (spread <= gTouch.slop && shift <= gTouch.slop) {
-        return;
-      }
-      if (spread > shift) {
-        gTouch.phase = TouchPhase::Zoom;
-        gTouch.distance = distance;
-        QueueMove(midX, midY); // the wheel zooms at the cursor
-        return;
-      }
-      // Pressed where the fingers started: the camera follows them from there with the next motion,
-      // once the engine took the press (its drag reads the motion, SetRelativeMouseMode).
-      gTouch.phase = TouchPhase::Pan;
-      QueueMove(gTouch.startMidX, gTouch.startMidY);
-      QueueButton(platform::window::kButtonMiddle, true, gTouch.startMidX, gTouch.startMidY);
-      return;
-    }
-    case TouchPhase::Pan:
-      QueueMove(midX, midY);
-      return;
-    case TouchPhase::Zoom: {
-      if (distance <= 0.0f || gTouch.distance <= 0.0f) {
-        return;
-      }
-      // The engine counts the wheel in 120ths of a notch: smaller steps wait for more.
-      const float notches = std::log2(distance / gTouch.distance) * kNotchesPerDoubling;
-      if (std::fabs(notches) * 120.0f >= 1.0f) {
-        gTouch.distance = distance;
-        QueuePointer(platform::window::EventType::MouseWheel, midX, midY, 0, 0, notches);
-      }
-      return;
-    }
-    default:
-      return;
-    }
-  }
-
-  void QueueTouch(
-    const SDL_Event& source
-  )
-  {
-    const SDL_TouchFingerEvent& finger = source.tfinger;
-    SDL_Window* const window = SDL_GetWindowFromID(finger.windowID);
-    if (finger.touchID == SDL_PEN_TOUCHID || finger.touchID == SDL_MOUSE_TOUCHID || window == nullptr) {
-      return; // a pen's or a mouse's touch: SDL's mouse reports those
-    }
-    int width = 0;
-    int height = 0;
-    (void)SDL_GetWindowSizeInPixels(window, &width, &height);
-    const float x = finger.x * static_cast<float>(width);
-    const float y = finger.y * static_cast<float>(height);
-    QueueLongPress(finger.timestamp); // what the finger held still did before this report
-
-    if (source.type == SDL_EVENT_FINGER_DOWN) {
-      ++gTouch.fingersDown;
-      gFingerPointer = true;
-      if (gTouch.phase == TouchPhase::None) {
-        gTouch.phase = TouchPhase::Pending;
-        gTouch.window = window;
-        gTouch.first = finger.fingerID;
-        gTouch.startX = gTouch.x = x;
-        gTouch.startY = gTouch.y = y;
-        gTouch.startTime = finger.timestamp;
-        gTouch.slop = kTouchSlop * platform::window::DisplayScale(window);
-        gTouch.buttons = 0;
-        QueueMove(x, y);
-      } else if (gTouch.phase == TouchPhase::Pending && window == gTouch.window) {
-        gTouch.phase = TouchPhase::Two;
-        gTouch.second = finger.fingerID;
-        gTouch.secondX = x;
-        gTouch.secondY = y;
-        gTouch.startMidX = (gTouch.x + x) * 0.5f;
-        gTouch.startMidY = (gTouch.y + y) * 0.5f;
-        gTouch.distance = Distance(gTouch.x, gTouch.y, x, y);
-      }
-      return;
-    }
-
-    const bool first = gTouch.phase != TouchPhase::None && finger.fingerID == gTouch.first;
-    const bool second = TwoFingers() && finger.fingerID == gTouch.second;
-    if (source.type == SDL_EVENT_FINGER_MOTION) {
-      if (first) {
-        gTouch.x = x;
-        gTouch.y = y;
-      } else if (second) {
-        gTouch.secondX = x;
-        gTouch.secondY = y;
-      } else {
-        return;
-      }
-      switch (gTouch.phase) {
-      case TouchPhase::Pending:
-        if (Distance(gTouch.startX, gTouch.startY, x, y) > gTouch.slop) {
-          gTouch.phase = TouchPhase::Left;
-          QueueButton(platform::window::kButtonLeft, true, gTouch.startX, gTouch.startY);
-          QueueMove(x, y);
-        }
-        return;
-      case TouchPhase::Left:
-      case TouchPhase::Right:
-        QueueMove(x, y);
-        return;
-      case TouchPhase::Two:
-      case TouchPhase::Pan:
-      case TouchPhase::Zoom:
-        gTouch.twoMoved = true;
-        return;
-      default:
-        return;
-      }
-    }
-
-    // SDL_EVENT_FINGER_UP or SDL_EVENT_FINGER_CANCELED (the system took the touch: no tap then).
-    gTouch.fingersDown = gTouch.fingersDown > 0 ? gTouch.fingersDown - 1 : 0;
-    QueueTwoFingerMotion(); // where the fingers were let go
-    if (first || second) {
-      switch (gTouch.phase) {
-      case TouchPhase::Pending:
-        if (source.type == SDL_EVENT_FINGER_UP) {
-          QueueTap();
-        }
-        break;
-      case TouchPhase::Left:
-        QueueButton(platform::window::kButtonLeft, false, x, y);
-        break;
-      case TouchPhase::Right:
-        QueueButton(platform::window::kButtonRight, false, x, y);
-        break;
-      case TouchPhase::Pan:
-        QueueButton(
-          platform::window::kButtonMiddle, false, (gTouch.x + gTouch.secondX) * 0.5f, (gTouch.y + gTouch.secondY) * 0.5f
-        );
-        break;
-      default:
-        break;
-      }
-      gTouch.phase = TouchPhase::Spent;
-    }
-    if (gTouch.fingersDown == 0) {
-      gTouch.phase = TouchPhase::None;
-    }
-  }
-
-  [[nodiscard]] bool IsFingerEvent(
-    const Uint32 type
-  )
-  {
-    return type == SDL_EVENT_FINGER_DOWN || type == SDL_EVENT_FINGER_MOTION || type == SDL_EVENT_FINGER_UP ||
-      type == SDL_EVENT_FINGER_CANCELED;
-  }
-
   [[nodiscard]] bool PopQueued(
     platform::window::Event& event
   )
@@ -904,8 +568,7 @@ namespace
       if (gToolEventHook != nullptr && gToolEventHook(&source)) {
         continue;
       }
-      if (gTranslateTouch && IsFingerEvent(source.type)) {
-        QueueTouch(source);
+      if (gTranslateTouch && platform::window::touch::OnEvent(&source)) {
         if (PopQueued(event)) {
           return true;
         }
@@ -921,11 +584,6 @@ namespace
       if (Translate(source, event)) {
         return true;
       }
-    }
-    if (gTranslateTouch) {
-      // Every report so far is read: two fingers have both moved, a finger still down is held still.
-      QueueTwoFingerMotion();
-      QueueLongPress(SDL_GetTicksNS());
     }
     return PopQueued(event);
   }
@@ -945,6 +603,54 @@ namespace platform::window::sdl
   )
   {
     gQueued.push_back(event);
+  }
+
+  bool TouchHosted()
+  {
+    return gTranslateTouch;
+  }
+
+  void QueueFingerMove(
+    SDL_Window* const window,
+    const int x,
+    const int y,
+    const std::uint32_t buttonsDown,
+    const std::uint32_t modifiers
+  )
+  {
+    gFingerPointer = true;
+    Event event{};
+    event.type = EventType::MouseMove;
+    event.window = window;
+    event.buttonsDown = buttonsDown;
+    event.modifiers = modifiers;
+    const float density = window != nullptr ? SDL_GetWindowPixelDensity(window) : 1.0f;
+    const float scale = density > 0.0f ? density : 1.0f;
+    if (gRelativeMouse.finger && gRelativeMouse.window == window) {
+      // The engine drags the camera by the motion (SetRelativeMouseMode); hit testing stays on the dragged control,
+      // as for a mouse (Translate).
+      gRelativeMouse.deltaX += static_cast<float>(x) - gFinger.x;
+      gRelativeMouse.deltaY += static_cast<float>(y) - gFinger.y;
+      gFinger = {window, static_cast<float>(x), static_cast<float>(y)};
+      event.x = static_cast<int>(std::lround(gRelativeMouse.anchorX * scale));
+      event.y = static_cast<int>(std::lround(gRelativeMouse.anchorY * scale));
+      gQueued.push_back(event);
+      return;
+    }
+    gFinger = {window, static_cast<float>(x), static_cast<float>(y)};
+    event.x = x;
+    event.y = y;
+    gQueued.push_back(event);
+    // The cursor's screen position, as a mouse's motion sets it (Translate), in window units.
+    int windowX = 0;
+    int windowY = 0;
+    if (window != nullptr) {
+      (void)SDL_GetWindowPosition(window, &windowX, &windowY);
+    }
+    OnCursorMoved(
+      windowX + static_cast<int>(std::lround(static_cast<float>(x) / scale)),
+      windowY + static_cast<int>(std::lround(static_cast<float>(y) / scale))
+    );
   }
 
   bool CallCursorRequestHandler(
@@ -1023,8 +729,7 @@ namespace platform::window
     }
     gWindows.clear();
     gQueued.clear();
-    gTouch = TouchGesture{};
-    gLastTap = LastTap{};
+    gFinger = FingerPointer{};
     HideSplash();
     sdl::OnShutdown();
     SDL_Quit();
@@ -1214,11 +919,11 @@ namespace platform::window
     if (gRelativeMouse.window != nullptr) {
       return true;
     }
-    if (gFingerPointer && gTouch.window != nullptr) {
-      // A finger drags: no mouse to hold, the touch section hands on its motion (QueueMove).
-      const float density = SDL_GetWindowPixelDensity(gTouch.window);
+    if (gFingerPointer && gFinger.window != nullptr) {
+      // A finger drags: no mouse to hold, the touch host hands on its motion (QueueFingerMove).
+      const float density = SDL_GetWindowPixelDensity(gFinger.window);
       const float scale = density > 0.0f ? density : 1.0f;
-      gRelativeMouse = {gTouch.window, gTouch.pointerX / scale, gTouch.pointerY / scale, 0.0f, 0.0f, true};
+      gRelativeMouse = {gFinger.window, gFinger.x / scale, gFinger.y / scale, 0.0f, 0.0f, true};
       return true;
     }
     SDL_Window* const window = SDL_GetMouseFocus();
@@ -1544,7 +1249,7 @@ namespace platform::window
       return true;
     }
     SDL_PumpEvents();
-    return SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST) || !gQueued.empty() || LongPressDue();
+    return SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST) || !gQueued.empty();
   }
 
   bool PollEvent(

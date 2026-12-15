@@ -9,6 +9,7 @@
 #include "gpg/core/containers/Rect2.h"
 #include "gpg/core/reflection/Reflection.h"
 #include "moho/containers/SCoordsVec2.h"
+#include "moho/ui/GriffSkirts.h"
 #include "moho/ui/EMauiKeyCodeTypeInfo.h"
 #include "legacy/containers/List.h"
 #include "moho/math/Wm3Segment3ScfaExtras.h"
@@ -493,6 +494,78 @@ namespace moho
   }
 
   /**
+   * Engine addition (issue #480, docs/TOUCH_CONTROLS.md "The draft"): what FAF's build mode draws while it is armed,
+   * for the touch scheme Griff's draft (griff::skirts::gDraft), which ends that mode, as a finger's tap makes a plan
+   * there, not an order. As DrawCommandGraph and DrawBuildDragAdjacencyHighlights draw it for the build drag's meshes:
+   * the skirts of the buildings ordered unless Shift is held, of each structure in view as far out as the picked
+   * building's mesh is drawn, brighter where a building of the draft's in the colour of a place it takes gains
+   * adjacency from it (griff::skirts::Light), and the draft's buildings', in their colours.
+   */
+  void DrawDraftSkirts(
+    CameraImpl* const camera,
+    CWldSession* const session,
+    CD3DPrimBatcher* const batcher
+  )
+  {
+    griff::skirts::Draft draft;
+    if (griff::skirts::gDraft == nullptr || !griff::skirts::gDraft(draft) || draft.mesh == nullptr) {
+      return;
+    }
+
+    const GeomCamera3& view = camera->CameraGetView();
+    if (!MAUI_KeyIsDown(MKEY_SHIFT)) {
+      DrawAllUnitSkirts(batcher, session, view);
+    }
+
+    (void)batcher->Setup("TAlphaBlendLinearSampleNoDepth");
+    batcher->SetViewProjMatrix(view);
+    batcher->SetTexture(CD3DBatchTexture::FromSolidColor(0xFFFFFFFFu));
+
+    CHeightField* const heightField = session->mWldMap->mTerrainRes->GetHeightField();
+    for (const WeakPtr<UserEntity>& weakRef : *camera->GetArmyUnitsInFrustum()) {
+      UserEntity* const entity = weakRef.GetObjectPtr();
+      UserUnit* const unit = entity != nullptr ? entity->IsUserUnit() : nullptr;
+      if (unit == nullptr) {
+        continue;
+      }
+
+      IUnit* const iunit = GetIUnitBridge(unit);
+      if (iunit->IsDead() || iunit->DestroyQueued() || iunit->GetBlueprint()->IsMobile()) {
+        continue;
+      }
+
+      const Wm3::Vec3f& unitPosition = iunit->GetPosition();
+      if (view.viewport.ProjectViewportDepthRow1(unitPosition) >= draft.mesh->mIconFadeInZoom) {
+        continue;
+      }
+
+      gpg::Rect2f unitSkirt{};
+      (void)unit->GetSkirt(&unitSkirt);
+      const std::uint32_t color =
+        griff::skirts::Light(draft.buildings, [unit, &unitSkirt](const griff::skirts::Building& building) {
+        return AreSkirtsAdjacent(building.blueprint->GetSkirtRect(SCoordsVec2{building.x, building.z}), unitSkirt) &&
+          unit->DoOnDetectAdjacencyBonusFor(building.blueprint);
+      });
+
+      DrawUnitSkirt(heightField, iunit->GetBlueprint(), view, unitPosition, session, batcher, color);
+    }
+
+    for (const griff::skirts::Building& building : draft.buildings) {
+      DrawUnitSkirt(
+        heightField,
+        building.blueprint,
+        view,
+        Wm3::Vector3f{building.x, building.y, building.z},
+        session,
+        batcher,
+        building.color
+      );
+    }
+
+    batcher->Flush();
+  }
+
+  /**
    * Address: 0x00853DC0 (FUN_00853DC0, Moho::DrawCommandGraph)
    *
    * IDA signature:
@@ -579,6 +652,9 @@ namespace moho
       // `mode` going out of scope here runs CommandModeData::~CommandModeData(),
       // which unlinks mMouseDragStart/mMouseDragEnd - the binary inlines that
       // unlink by hand at this exact point (0x00853E8B..0x00853EE8).
+    } else {
+      // Engine addition (issue #480): the touch scheme Griff's draft, where FAF's build mode draws nothing.
+      DrawDraftSkirts(camera, buildDrag.mSession, batcher);
     }
   }
 

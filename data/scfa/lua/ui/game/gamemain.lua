@@ -250,3 +250,28 @@ function CreateUI(isReplay)
         end
     end
 end
+
+-- ============================================================================
+-- Touch screens (issue #480, docs/TOUCH_CONTROLS.md): each game says whose its fingers are, the menus' for the
+-- launcher's background battle, the game's otherwise. The touch scheme Griff follows the game's UI at the HUD's factor:
+-- its module reports the selection for Griff's handle each frame and shows Griff's pieces in FAF's UI while a touch
+-- screen plays with Griff (Griff_Wanted). A desktop has no touch layer, so nothing of Griff's shows there.
+-- ============================================================================
+local touchCreateUI = CreateUI
+function CreateUI(isReplay)
+    local menuBattle = not isReplay and MenuBattle()
+    if rawget(_G, 'Touch_SetFingers') then
+        Touch_SetFingers(menuBattle)
+    end
+    touchCreateUI(isReplay)
+    if menuBattle or not rawget(_G, 'Griff_Box') then
+        return
+    end
+    local ok, why = pcall(function()
+        Touch_SetHud(import('/lua/maui/layouthelpers.lua').GetPixelScaleFactor())
+        import('/scfa/modules/lua/ui/griff/griff.lua').Start(GetGameParent())
+    end)
+    if not ok then
+        WARN('Griff: ' .. tostring(why))
+    end
+end

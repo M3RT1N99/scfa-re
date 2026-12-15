@@ -33,6 +33,7 @@
 #include "moho/console/CConCommand.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/sim/COGrid.h"
+#include "moho/ui/GriffCameraClear.h"
 #include "moho/task/CTaskEvent.h"
 #include "moho/math/MathReflection.h"
 #include "moho/math/Vector3f.h"
@@ -1501,13 +1502,60 @@ void moho::CameraImpl::SetupHermite()
   mHermiteZoomEndDelta = zoomDelta;
 }
 
+namespace
+{
+  namespace camera_clear = moho::griff::camera_clear;
+
+  /**
+   * Engine addition (issue #480, docs/TOUCH_CONTROLS.md "Past the map's edges"): how near the world camera's focus may
+   * come to the map's edges at `zoom`, where the game's panels cover the view along them (camera_clear::gWorldCamera,
+   * which the touch scheme Griff measures): the engine's own spans, or less, so that each edge can come out from under
+   * the panels into the view clear of them. The ground under that view's corners is where the camera's last frame
+   * showed it, on the plane of its focus, from the target that the clamp holds, at `zoom`. The target lies on the
+   * view's middle at a height of its own, and the focus is where the view shows the ground there (ClampFocusPos), as
+   * over the sea, below a target the land left higher. A camera turned, or turning back after each drag
+   * (CameraRevertRotation), shows other ground under the corners, by which it goes as well. Without margins, and for
+   * the minimap's camera and any other, the engine's own spans. The rules, with their tests: camera_clear::ClearSpans;
+   * here what the camera knows, its last frame's rays through the view and its zoom.
+   */
+  [[nodiscard]] camera_clear::Spans ClearSpans(
+    const moho::CameraImpl& camera,
+    const float zoom,
+    const float spanX,
+    const float spanZ
+  )
+  {
+    const camera_clear::Spans own{spanX, spanX, spanZ, spanZ};
+    if (camera_clear::gWorldCamera.None() || std::strcmp(camera.mName.c_str(), "WorldCamera") != 0) {
+      return own;
+    }
+    const moho::GeomCamera3& view = camera.mCam;
+    const float width = view.viewport.r[3].z;
+    const float height = view.viewport.r[3].w;
+    if (!(width > 0.0f && height > 0.0f)) {
+      return own;
+    }
+    // The view's width at the focus as the frame drew it.
+    const float drawnZoom = 2.0f * camera.mZoom * std::tan(camera.mFarFov * 0.5f);
+    const auto through = [&view, width, height](const float partX, const float partY) {
+      const moho::GeomLine3 ray =
+        view.Unproject(Wm3::Vector2f(view.viewport.r[3].x + partX * width, view.viewport.r[3].y + partY * height));
+      return camera_clear::Ray{ray.pos.x, ray.pos.y, ray.pos.z, ray.dir.x, ray.dir.y, ray.dir.z};
+    };
+    return camera_clear::ClearSpans(
+      camera_clear::gWorldCamera, zoom, drawnZoom, camera.mTargetLocation.y, camera.mOffset.y, spanX, spanZ, through
+    );
+  }
+} // namespace
+
 /**
  * Address: 0x007A9320 (FUN_007A9320, Moho::CameraImpl::ClampTargetPos)
  * Mangled: ?ClampTargetPos@CameraImpl@Moho@@QAEXXZ
  *
  * What it does:
  * Clamps target X/Z to map or playable-rect bounds using zoom-proportional
- * extents.
+ * extents. Engine addition (issue #480): the world camera's, less where the
+ * game's panels would cover the map's edges (ClearSpans).
  */
 void moho::CameraImpl::ClampTargetPos()
 {
@@ -1553,8 +1601,10 @@ void moho::CameraImpl::ClampTargetPos()
   }
 
   const float halfSpanX = (clampedZoom / maxZoom) * (static_cast<float>(maxX - minX) * 0.5f);
-  const float maxTargetX = static_cast<float>(maxX) - halfSpanX;
-  const float minTargetX = static_cast<float>(minX) + halfSpanX;
+  const float halfSpanZ = (clampedZoom / maxZoom) * (static_cast<float>(maxZ - minZ) * 0.5f);
+  const camera_clear::Spans spans = ClearSpans(*this, clampedZoom, halfSpanX, halfSpanZ);
+  const float maxTargetX = static_cast<float>(maxX) - spans.maxX;
+  const float minTargetX = static_cast<float>(minX) + spans.minX;
 
   float targetX = mTargetLocation.x;
   if (maxTargetX <= targetX) {
@@ -1565,9 +1615,8 @@ void moho::CameraImpl::ClampTargetPos()
   }
   mTargetLocation.x = targetX;
 
-  const float halfSpanZ = (clampedZoom / maxZoom) * (static_cast<float>(maxZ - minZ) * 0.5f);
-  const float maxTargetZ = static_cast<float>(maxZ) - halfSpanZ;
-  const float minTargetZ = static_cast<float>(minZ) + halfSpanZ;
+  const float maxTargetZ = static_cast<float>(maxZ) - spans.maxZ;
+  const float minTargetZ = static_cast<float>(minZ) + spans.minZ;
 
   float targetZ = mTargetLocation.z;
   if (maxTargetZ <= targetZ) {

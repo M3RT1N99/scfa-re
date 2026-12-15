@@ -1218,4 +1218,17 @@ set(SCFA_ENGINE_SOURCES
   platform/sdl/TestInput.cpp
   platform/sdl/PowerSdl.cpp
   platform/windows/WindowSdlWindows.cpp
+  # The touch controls (issue #480, docs/TOUCH_CONTROLS.md): the window system's touch host, the gestures, the touch
+  # layer and the touch scheme Griff: client only (sim_sources.cmake).
+  platform/sdl/TouchSdl.cpp
+  platform/touch/Draft.cpp
+  platform/touch/PageInput.cpp
+  platform/touch/Rail.cpp
+  platform/touch/Stroke.cpp
+  platform/touch/TouchInput.cpp
+  moho/ui/Griff.cpp
+  moho/ui/GriffShown.cpp
+  moho/ui/TouchLayer.cpp
+  moho/ui/TouchMenus.cpp
+  moho/ui/TouchMouse.cpp
 )

@@ -1,9 +1,14 @@
 package dev.draiget.scfare;
 
+import android.content.Context;
+import android.util.DisplayMetrics;
+import android.view.Display;
+import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 /**
  * The game: SDL's activity running the engine's client (libscfa_client.so, src/platform/posix/ClientMainPosix.cpp) on
@@ -26,10 +31,47 @@ public class GameActivity extends SDLActivity {
             Logs.current(this).getPath()};
     }
 
+    @Override
+    protected SDLSurface createSDLSurface(Context context) {
+        return new GameSurface(context);
+    }
+
     /** The engine's ShareLogs (platform/Process.h, through JNI from its thread): the logs to the share sheet. */
     public boolean shareLogs() {
         Logs.share(this, null);
         return true;
+    }
+
+    /** The touch layer's buzz (WindowSdlPosix.cpp, from the engine's thread): a hold, a rest, a group stored. */
+    public void buzz() {
+        runOnUiThread(() -> {
+            if (mSurface != null) {
+                mSurface.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            }
+        });
+    }
+
+    /**
+     * What the screen says of its size, for the touch layer's millimetre (src/platform/touch/ScreenSize.h, from the
+     * engine's thread): the short side of the active display mode and of the largest in pixels, the panel's dots per
+     * inch, the short side the apps see in pixels and their dots per inch. Phones that scale their panel down say the
+     * largest mode's dots per inch in a smaller one, so the engine needs them all to tell.
+     */
+    @SuppressWarnings("deprecation") // the real metrics are the panel's numbers the engine's rule was measured on
+    public float[] screenNumbers() {
+        Display display = getDisplay();
+        DisplayMetrics metrics = new DisplayMetrics();
+        display.getRealMetrics(metrics);
+        int largest = 0;
+        for (Display.Mode mode : display.getSupportedModes()) {
+            largest = Math.max(largest, shortSide(mode));
+        }
+        return new float[] {shortSide(display.getMode()), largest, (metrics.xdpi + metrics.ydpi) / 2,
+            Math.min(metrics.widthPixels, metrics.heightPixels), metrics.densityDpi};
+    }
+
+    private static int shortSide(Display.Mode mode) {
+        return Math.min(mode.getPhysicalWidth(), mode.getPhysicalHeight());
     }
 
     @Override

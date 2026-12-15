@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
+#include <cstdint>
+
 // Engine addition (issue #407): what src/platform/sdl/WindowSdl.cpp asks of the system it runs on.
 // src/platform/windows/WindowSdlWindows.cpp and src/platform/posix/WindowSdlPosix.cpp implement it;
 // the shared file holds nothing that only one system needs.
@@ -63,6 +65,15 @@ namespace platform::window::sdl
   // From the system file: an event the system reported outside SDL's queue (a system-menu
   // command), returned by the next PollEvent.
   void QueueEvent(const Event& event);
+  // From the touch host (src/platform/sdl/TouchSdl.cpp): the fingers moved the pointer to x, y in `window`'s pixels,
+  // as a mouse's motion; with the relative mouse mode on, as the engine's camera drag wants it.
+  void QueueFingerMove(SDL_Window* window, int x, int y, std::uint32_t buttonsDown, std::uint32_t modifiers);
+  // For the touch host: whether the fingers are its own, SDL making no mouse of them (OnInit's hint).
+  [[nodiscard]] bool TouchHosted();
+  // For the touch host: a short buzz where the device can (a phone's vibration); nothing elsewhere.
+  void Buzz();
+  // For the touch host: the screen's short side in millimetres; 0 where the system can't say.
+  [[nodiscard]] float ScreenMillimetres();
   // The handler platform::window::SetCursorRequestHandler set, or null.
   [[nodiscard]] bool CallCursorRequestHandler(SDL_Window* window);
   // A size the engine gives in pixels (as GetBounds reports it) in SDL's window units, which are

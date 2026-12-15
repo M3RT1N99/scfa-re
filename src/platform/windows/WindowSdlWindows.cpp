@@ -264,6 +264,13 @@ namespace platform::window::sdl
     (void)down;
   }
 
+  void Buzz() {}
+
+  float ScreenMillimetres()
+  {
+    return 0.0f; // the touch host runs where the system half takes SDL's mouse from the fingers, not on Windows
+  }
+
   bool IsSystemShortcut(
     const int virtualKey,
     const unsigned int sdlModifiers
