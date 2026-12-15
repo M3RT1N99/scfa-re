@@ -230,6 +230,25 @@ set_target_properties(scfa_own_unit_predictor_tests PROPERTIES FOLDER "Tests/Hea
 add_test(NAME own_unit_predictor COMMAND scfa_own_unit_predictor_tests)
 set_tests_properties(own_unit_predictor PROPERTIES LABELS "Headless")
 
+# Engine addition (issue #480, docs/TOUCH_CONTROLS.md): the touch controls' gestures (src/platform/touch) and the rules
+# of the touch scheme Griff (src/moho/ui/Griff*.h), on scripted fingers; no engine, SDL or system needed. scfa_codegen
+# holds the floating point to the engine's rules: the gestures' numbers are compared exactly.
+add_executable(scfa_touch_tests EXCLUDE_FROM_ALL
+  touch/TouchInputTests.cpp touch/TouchStrokeTests.cpp touch/TouchRailTests.cpp touch/TouchDraftTests.cpp
+  touch/TouchUndoTests.cpp touch/TouchGriffHandleTests.cpp touch/TouchCoversTests.cpp touch/TouchPageInputTests.cpp
+  touch/TapTargetTests.cpp touch/ListDragTests.cpp touch/GriffDraftTests.cpp touch/GriffUndoTests.cpp
+  touch/GriffGroupsTests.cpp touch/GriffPlaceTests.cpp touch/GriffTapTests.cpp touch/GriffCameraTests.cpp
+  touch/GriffSkirtsTests.cpp touch/GriffCameraClearTests.cpp touch/HostQueueTests.cpp touch/ScreenSizeTests.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/touch/TouchInput.cpp ${CMAKE_SOURCE_DIR}/src/platform/touch/Stroke.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/touch/Rail.cpp ${CMAKE_SOURCE_DIR}/src/platform/touch/Draft.cpp
+  ${CMAKE_SOURCE_DIR}/src/platform/touch/PageInput.cpp)
+target_include_directories(scfa_touch_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(scfa_touch_tests PRIVATE cxx_std_20)
+target_link_libraries(scfa_touch_tests PRIVATE scfa_codegen gtest_main)
+set_target_properties(scfa_touch_tests PROPERTIES FOLDER "Tests/Touch")
+add_test(NAME touch_controls COMMAND scfa_touch_tests)
+set_tests_properties(touch_controls PROPERTIES LABELS "Touch")
+
 # Engine addition: where UserDecal:SetOrientation puts a decal's corner so it stays centred.
 add_executable(scfa_scripted_decal_tests EXCLUDE_FROM_ALL scripted_decal/PlacementTests.cpp)
 target_include_directories(scfa_scripted_decal_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
