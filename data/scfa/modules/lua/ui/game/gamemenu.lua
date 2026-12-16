@@ -21,16 +21,6 @@ local kIcons = { ScfaSaveVote = 'download', Save = 'download', Load = 'upload', 
     Customiser = 'bell', ShowObj = 'info', ScfaShareLogs = 'upload', RestartGame = 'refresh', RestartReplay = 'refresh', RehostGame = 'refresh',
     EndSPGame = 'logout', EndMPGame = 'logout', ExitSPGame = 'close', ExitMPGame = 'close', Return = 'arrowLeft' }
 
---- Esc runs `handler` while the menu or dialog shows; nil gives Esc back (FAF's uimain keeps one handler; the game's
---- strict globals make a missing name an error, so every name is looked up with rawget).
-local function Escape(handler)
-    local ok, UiMain = pcall(import, '/lua/ui/uimain.lua')
-    local set = ok and rawget(UiMain, 'SetEscapeHandler')
-    if set then
-        set(handler)
-    end
-end
-
 --- A layer over the whole game, above its HUD and overlays (the unit preview's panel, chat), for one dialog: the
 --- launcher's Modal sits 500 above its root, which in a game is under some of FAF's own controls.
 local function Layer()
@@ -102,14 +92,13 @@ function Open(entries, actions, onClose, gameOver)
         if current == menu then
             current = false
         end
-        Escape(nil)
         root:Destroy()
         if onClose then
             pcall(onClose)
         end
     end
 
-    Escape(function() menu:Close() end)
+    cover.Close = function() menu:Close() end
     LOG('GAME MENU: open, ' .. count .. ' entries')
     return menu
 end
@@ -235,11 +224,10 @@ function OpenOptions(tab)
         if currentOptions == dialog then
             currentOptions = false
         end
-        Escape(nil)
         root:Destroy()
     end
 
-    Escape(function() dialog:Close() end)
+    cover.Close = function() dialog:Close() end
     LOG('GAME MENU: options open' .. (tab and (', tab ' .. tab) or ''))
     return dialog
 end

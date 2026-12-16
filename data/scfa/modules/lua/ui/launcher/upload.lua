@@ -20,6 +20,7 @@ function Open(launcher, subject)
     local panel = cover.panel
     local view = { cover = cover, subject = subject }
     current = view
+    cover.Close = function() view:Close() end
     local x = 26
     local title = Theme.Title(panel, 'Upload to FAF\'s vault', 18, C.text)
     LayoutHelpers.AtLeftTopIn(title, panel, x + (subject.icon and 36 or 0), 22)

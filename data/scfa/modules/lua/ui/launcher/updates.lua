@@ -706,9 +706,9 @@ function Updates:Open(list, heading)
         self.dialog = nil
     end
     local launcher = self.launcher
-    local width, height = Widgets.FrameUnits()
-    local cover = Widgets.Modal(launcher.root, 820, math.min(640, height - 60))
+    local cover = Widgets.Modal(launcher.root, 820, Widgets.DialogHeight(640))
     self.dialog = cover
+    cover.Close = function() self:Close() end
     local panel = cover.panel
     local running = self:Running()
     local newest = list[1]

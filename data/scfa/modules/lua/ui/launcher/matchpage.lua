@@ -543,13 +543,14 @@ function Build(launcher, page)
         end
         local cover = Widgets.Modal(launcher.root, 520, 460)
         self.picker = cover
+        cover.Close = function()
+            cover:Destroy()
+            view.picker = nil
+        end
         local panel = cover.panel
         local heading = Theme.Title(panel, 'Invite a friend', 16, C.text)
         LayoutHelpers.AtLeftTopIn(heading, panel, 24, 20)
-        local close = Theme.Button(panel, '', function()
-            cover:Destroy()
-            view.picker = nil
-        end, 'ghost', { icon = 'close', width = 40 })
+        local close = Theme.Button(panel, '', cover.Close, 'ghost', { icon = 'close', width = 40 })
         LayoutHelpers.AtRightTopIn(close, panel, 12, 12)
         local note = Theme.Text(panel, Theme.Clicks('Friends online now. A click sends the invite.'), 12, C.muted)
         note.Left:Set(heading.Left)
@@ -568,8 +569,7 @@ function Build(launcher, page)
             local ok, why = FafOnline_PartyInvite(item.id)
             view.notice = ok and nil or ('Not invited: ' .. tostring(why) .. '.')
             view.invited = ok and item.login or nil
-            cover:Destroy()
-            view.picker = nil
+            cover.Close()
             view:Refresh()
         end)
         list.Left:Set(heading.Left)

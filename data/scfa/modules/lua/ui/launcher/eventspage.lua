@@ -927,11 +927,13 @@ function Suggest(launcher, view)
     if currentSuggest then
         currentSuggest:Close()
     end
-    local width, height = Widgets.FrameUnits()
-    local cover = Widgets.Modal(launcher.root, 760, math.min(620, height - 60))
+    local low = Theme.Low()
+    local width = low and math.min(940, Widgets.FrameUnits() - 16) or 760
+    local cover = Widgets.Modal(launcher.root, width, Widgets.DialogHeight(620))
     local panel = cover.panel
     local form = { category = 'meetup', repeats = 'none', cover = cover }
     currentSuggest = form
+    cover.Close = function() form:Close() end
     local x = 26
     local title = Theme.Title(panel, 'Suggest an event', 18, C.text)
     LayoutHelpers.AtLeftTopIn(title, panel, x, 22)
@@ -944,6 +946,7 @@ function Suggest(launcher, view)
     intro:SetText('The calendar is a public list people add to through GitHub. Fill this in and the launcher opens a ' ..
         'ready issue in your browser; you send it from there, and a reviewer adds it.', C.muted)
 
+    local gap = low and 11 or 14 -- between two rows
     local function Field(caption, widthUnits, hint, maxChars, above, left)
         local label = Theme.Text(panel, string.upper(caption), 10, C.accent, true)
         local field = Theme.TextField(panel, widthUnits, hint, nil, maxChars)
@@ -952,26 +955,32 @@ function Suggest(launcher, view)
         else
             label.Left:Set(title.Left)
         end
-        label.Top:Set(function() return above.Bottom() + Scale(14) end)
+        label.Top:Set(function() return above.Bottom() + Scale(gap) end)
         field.Left:Set(label.Left)
         field.Top:Set(function() return label.Bottom() + Scale(6) end)
         return field
     end
-    form.title = Field('Title', 708, 'What is it called?', 120, intro)
-    form.day = Field('Date', 200, '2026-12-05', 10, form.title)
-    form.time = Field('Starts (your time)', 200, '19:30, or empty for all day', 5, form.title, form.day)
-    form.endTime = Field('Ends', 200, '22:00 (optional)', 5, form.title, form.time)
-    form.host = Field('Who runs it', 346, 'You, a clan, a caster...', 80, form.day)
-    form.url = Field('Link', 348, 'https://... (optional)', 300, form.day, form.host)
-    form.summary = Field('In a sentence or two', 708, 'What happens, who it is for', 280, form.host)
+    -- Rows of fields one under the other, or in a low window two rows of them across its whole width.
+    local across = width - 2 * x
+    local half, quarter = math.floor((across - 14) / 2), math.floor((across - 24) / 4)
+    local owner = math.floor((across - 110 - 180 - 124 - 4 * 14) / 2)
+    form.title = Field('Title', low and half or 708, 'What is it called?', 120, intro)
+    form.day = Field('Date', low and 110 or 200, '2026-12-05', 10, form.title)
+    form.time = Field('Starts (your time)', low and 180 or 200, '19:30, or empty for all day', 5, form.title, form.day)
+    form.endTime = Field('Ends', low and 124 or 200, '22:00 (optional)', 5, form.title, form.time)
+    form.host = Field('Who runs it', low and owner or 346, 'You, a clan, a caster...', 80,
+        low and form.title or form.day, low and form.endTime or nil)
+    form.url = Field('Link', low and owner or 348, 'https://... (optional)', 300, low and form.title or form.day, form.host)
+    form.summary = Field('In a sentence or two', low and half or 708, 'What happens, who it is for', 280,
+        low and intro or form.host, low and form.title or nil)
     local kindLabel = Theme.Text(panel, 'KIND', 10, C.accent, true)
     kindLabel.Left:Set(title.Left)
-    kindLabel.Top:Set(function() return form.summary.Bottom() + Scale(14) end)
+    kindLabel.Top:Set(function() return (low and form.day or form.summary).Bottom() + Scale(gap) end)
     form.kinds = {}
     local before = nil
     for _, key in { 'meetup', 'cgn', 'tournament', 'other' } do
         local value = key
-        local choice = Theme.Choice(panel, kCategories[key][1], 166, function()
+        local choice = Theme.Choice(panel, kCategories[key][1], low and quarter or 166, function()
             form.category = value
             form:Paint()
         end)
@@ -984,13 +993,13 @@ function Suggest(launcher, view)
     end
     local repeatLabel = Theme.Text(panel, 'REPEATS', 10, C.accent, true)
     repeatLabel.Left:Set(title.Left)
-    repeatLabel.Top:Set(function() return form.kinds[1].Bottom() + Scale(14) end)
+    repeatLabel.Top:Set(function() return form.kinds[1].Bottom() + Scale(gap) end)
     form.repeatChoices = {}
     before = nil
     for _, entry in { { 'none', 'Once' }, { 'weekly', 'Every week' }, { 'fortnightly', 'Every two weeks' },
         { 'monthly', 'Every month' } } do
         local value = entry[1]
-        local choice = Theme.Choice(panel, entry[2], 166, function()
+        local choice = Theme.Choice(panel, entry[2], low and quarter or 166, function()
             form.repeats = value
             form:Paint()
         end)

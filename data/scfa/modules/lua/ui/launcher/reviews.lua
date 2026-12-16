@@ -56,11 +56,11 @@ function Open(launcher, subject)
         current.cover:Destroy()
         current = false
     end
-    local width, height = Widgets.FrameUnits()
-    local cover = Widgets.Modal(launcher.root, 900, math.min(680, height - 60))
+    local cover = Widgets.Modal(launcher.root, 900, Widgets.DialogHeight(680))
     local panel = cover.panel
     local view = { launcher = launcher, subject = subject, cover = cover, jobs = {}, score = 0 }
     current = view
+    cover.Close = function() view:Close() end
 
     local x = 26
     local title = Theme.Title(panel, 'Reviews: ' .. tostring(subject.name or subject.id), 18, C.text)

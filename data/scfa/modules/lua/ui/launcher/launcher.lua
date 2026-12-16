@@ -1259,7 +1259,6 @@ function OpenWaitingBox(launcher, summary)
             launcher.waitingBox = false
         end
         cover:Destroy()
-        launcher:SetHomeEscape()
     end
     local hide = Theme.Button(panel, 'Hide', Close, 'secondary', { width = 110 })
     LayoutHelpers.AtRightIn(hide, panel, 26)
@@ -1401,7 +1400,7 @@ function OpenWaitingBox(launcher, summary)
         end
     end
     Update()
-    import('/lua/ui/uimain.lua').SetEscapeHandler(Close)
+    cover.Close = Close
     return cover
 end
 
@@ -1445,17 +1444,31 @@ local function MapFolder(scenarioPath)
     return folder and string.lower(folder) or nil
 end
 
+-- Where the pieces of Create game stand, in units from its panel's corner: `edge` the margin at the sides, the captions
+-- of the fields as {left, top} with each field 16 under its own, `side` the right end of the fields and `maps` the left
+-- one of the maps. In one column, or in a low window in two, with the buttons under them and the maps down the whole
+-- right side.
+local kHostRoomy = { edge = 26, head = 22, note = 52, places = 14, title = { 26, 84 }, second = { 26, 144 },
+    seatsNote = { 204, 168 }, mods = { 26, 204 }, modNote = 92, sees = { 26, 322 }, rating = { 26, 382 }, side = 366,
+    maps = 400, mapTop = 100, field = 340, choice = 166, limit = 100, picture = 124, bottom = 22 }
+local kHostLow = { edge = 22, head = 14, note = 42, places = 10, title = { 22, 64 }, second = { 214, 64 },
+    seatsNote = { 214, 118 }, mods = { 22, 124 }, modNote = 52, sees = { 22, 200 }, rating = { 214, 200 }, side = 398,
+    maps = 428, mapTop = 64, field = 184, choice = 88, limit = 52, picture = 84, bottom = 14 }
+
 local function OpenHostDialog(launcher)
     local status = FafOnline_Status()
     local frameWidth, frameHeight = FrameUnits()
-    local cover = Modal(launcher.root, math.min(820, frameWidth - 24), math.max(452, math.min(580, frameHeight - 24)))
+    local low = Theme.Low()
+    local at = low and kHostLow or kHostRoomy
+    local cover = Modal(launcher.root, math.min(low and 940 or 820, frameWidth - (low and 16 or 24)),
+        low and frameHeight - 16 or math.max(452, math.min(580, frameHeight - 24)))
     local panel = cover.panel
     launcher.hostDialog = cover
 
-    local head = Theme.Title(panel, 'Create game', 20)
-    LayoutHelpers.AtLeftTopIn(head, panel, 26, 22)
+    local head = Theme.Title(panel, 'Create game', low and 18 or 20)
+    LayoutHelpers.AtLeftTopIn(head, panel, at.edge, at.head)
     local note = Theme.Text(panel, 'Hosted on FAF: players on FAF\'s own client see it and can join.', 12, C.muted)
-    LayoutHelpers.AtLeftTopIn(note, panel, 26, 52)
+    LayoutHelpers.AtLeftTopIn(note, panel, at.edge, at.note)
     -- Where it runs: on FAF (the players' games link to each other), or on one of our servers, which runs the game and
     -- sends each player what their army sees. Our servers only when a control service of ours is set up.
     local where = 'faf'
@@ -1482,37 +1495,41 @@ local function OpenHostDialog(launcher)
             choice.value = value
             choice.selected = value == where
             choice:Paint(false)
-            -- Above the description's line (it starts at 52), so a long one never runs under them.
-            LayoutHelpers.AtRightTopIn(choice, panel, 26 + (count - i) * 158, 14)
+            -- Above the description's line, so a long one never runs under them.
+            LayoutHelpers.AtRightTopIn(choice, panel, at.edge + (count - i) * 158, at.places)
             whereChoices[i] = choice
         end
     end
     cover.whereChoices = whereChoices -- for the test walk
 
-    local function Label(text, top)
+    --- Places `control` right and down of the caption that stands at `spot`.
+    local function Place(control, spot, right, down)
+        LayoutHelpers.AtLeftTopIn(control, panel, spot[1] + right, spot[2] + down)
+    end
+    local function Label(text, spot)
         local caption = Theme.Caption(panel, text)
-        LayoutHelpers.AtLeftTopIn(caption, panel, 26, top)
+        Place(caption, spot, 0, 0)
         return caption
     end
 
-    Label('Title', 84)
-    local titleField = Theme.TextField(panel, 340, 'The game\'s name', nil, 60)
+    Label('Title', at.title)
+    local titleField = Theme.TextField(panel, at.field, 'The game\'s name', nil, 60)
     titleField.edit:SetText(Prefs.GetFromCurrentProfile('scfa_host_title') or
         ((status.login ~= '' and status.login or 'My') .. '\'s game'))
     titleField:Refresh()
-    LayoutHelpers.AtLeftTopIn(titleField, panel, 26, 100)
+    Place(titleField, at.title, 0, 16)
 
-    local passwordLabel = Label('Password', 144)
-    local passwordField = Theme.TextField(panel, 340, 'None: anyone can join', 'lock', 40)
-    LayoutHelpers.AtLeftTopIn(passwordField, panel, 26, 160)
+    local passwordLabel = Label('Password', at.second)
+    local passwordField = Theme.TextField(panel, at.field, 'None: anyone can join', 'lock', 40)
+    Place(passwordField, at.second, 0, 16)
 
-    Label('Featured mod', 204)
+    Label('Featured mod', at.mods)
     local modChoices = {}
     local modNoteRefresh = nil -- set once the note exists
     local chosenMod = status.loadedMod ~= '' and status.loadedMod or 'faf'
     for i, mod in FeaturedMods do
         local id = mod.id
-        local choice = Theme.Choice(panel, mod.name, 166, function(self)
+        local choice = Theme.Choice(panel, mod.name, at.choice, function(self)
             chosenMod = id
             for _, other in modChoices do
                 other.selected = other.id == id
@@ -1528,12 +1545,13 @@ local function OpenHostDialog(launcher)
         choice.why = why
         choice.selected = id == chosenMod
         choice:Paint(false)
-        LayoutHelpers.AtLeftTopIn(choice, panel, 26 + math.mod(i - 1, 2) * 174, 220 + math.floor((i - 1) / 2) * 38)
+        local perRow = low and 4 or 2
+        Place(choice, at.mods, math.mod(i - 1, perRow) * (at.choice + 8), 16 + math.floor((i - 1) / perRow) * 38)
         modChoices[i] = choice
     end
     local modNote = Theme.Cell(panel, 11, C.subtle)
-    LayoutHelpers.AtLeftTopIn(modNote, panel, 26, 296)
-    modNote.Right:Set(function() return panel.Left() + Scale(366) end)
+    Place(modNote, at.mods, 0, at.modNote)
+    modNote.Right:Set(function() return panel.Left() + Scale(at.side) end)
     local tip = Theme.Tip(panel, 340)
     -- What the pick means (a restart on another featured mod's files) under the choices; why a greyed one can't be
     -- picked in a tip by it.
@@ -1560,12 +1578,12 @@ local function OpenHostDialog(launcher)
     ModNote()
     cover.modChoices = modChoices -- for the test walk
 
-    local visLabel = Label('Who sees it', 322)
+    local visLabel = Label('Who sees it', at.sees)
     local visibility = 'public'
     local visChoices = {}
     for i, entry in { { 'public', 'Everyone' }, { 'friends', 'Friends only' } } do
         local value = entry[1]
-        local choice = Theme.Choice(panel, entry[2], 166, function(self)
+        local choice = Theme.Choice(panel, entry[2], at.choice, function(self)
             visibility = value
             for _, other in visChoices do
                 other.selected = other.value == value
@@ -1575,13 +1593,13 @@ local function OpenHostDialog(launcher)
         choice.value = value
         choice.selected = value == visibility
         choice:Paint(false)
-        LayoutHelpers.AtLeftTopIn(choice, panel, 26 + (i - 1) * 174, 338)
+        Place(choice, at.sees, (i - 1) * (at.choice + 8), 16)
         visChoices[i] = choice
     end
 
     -- On our server: how many of the map's start spots are players. Our servers host players against players, so 2
     -- or more; the AI (Rush) takes the spots left. Remembered between dialogs (0: every spot a player).
-    local seatsLabel = Label('Players', 144)
+    local seatsLabel = Label('Players', at.second)
     local wantedPlayers = Prefs.GetFromCurrentProfile('scfa_server_players') or 0
     local shownSpots = 0 -- the picked map's start spots (ShowMap, below)
     local function PlayersOn(spots)
@@ -1592,9 +1610,9 @@ local function OpenHostDialog(launcher)
     end
     local playersButton
     local playersNote = Theme.Cell(panel, 11, C.subtle)
-    playersNote.Left:Set(function() return panel.Left() + Scale(204) end)
-    playersNote.Right:Set(function() return panel.Left() + Scale(366) end)
-    LayoutHelpers.AtTopIn(playersNote, panel, 168)
+    playersNote.Left:Set(function() return panel.Left() + Scale(at.seatsNote[1]) end)
+    playersNote.Right:Set(function() return panel.Left() + Scale(at.side) end)
+    LayoutHelpers.AtTopIn(playersNote, panel, at.seatsNote[2])
     local function RefreshPlayers()
         if shownSpots < kMinServerPlayers then
             playersButton:SetLabel('Players')
@@ -1627,18 +1645,18 @@ local function OpenHostDialog(launcher)
             SetPlayers(item.key)
         end, { width = 166 })
     end, 'secondary', { width = 166, icon = 'chevronDown', size = 12 })
-    LayoutHelpers.AtLeftTopIn(playersButton, panel, 26, 160)
+    Place(playersButton, at.second, 0, 16)
     cover.SetPlayers = SetPlayers -- for the test walk
 
-    local ratingLabel = Label('Rating range', 382)
-    local minField = Theme.TextField(panel, 100, 'Any', nil, 5)
-    LayoutHelpers.AtLeftTopIn(minField, panel, 26, 398)
+    local ratingLabel = Label('Rating range', at.rating)
+    local minField = Theme.TextField(panel, at.limit, 'Any', nil, 5)
+    Place(minField, at.rating, 0, 16)
     local dash = Theme.Text(panel, '-', 14, C.subtle)
-    LayoutHelpers.AtLeftTopIn(dash, panel, 134, 405)
-    local maxField = Theme.TextField(panel, 100, 'Any', nil, 5)
-    LayoutHelpers.AtLeftTopIn(maxField, panel, 148, 398)
+    Place(dash, at.rating, at.limit + (low and 4 or 8), 23)
+    local maxField = Theme.TextField(panel, at.limit, 'Any', nil, 5)
+    Place(maxField, at.rating, at.limit + (low and 14 or 22), 16)
     local enforce = Theme.Checkbox(panel, 'Enforce', function() end)
-    LayoutHelpers.AtLeftTopIn(enforce, panel, 262, 398)
+    Place(enforce, at.rating, 2 * at.limit + (low and 22 or 36), 16)
 
     -- What each place takes: FAF's own settings, or the seats on our server (its game runs FAF's files, open to all).
     local fafOnly = { passwordLabel, passwordField, minField, dash, maxField, enforce, visLabel, ratingLabel }
@@ -1647,9 +1665,9 @@ local function OpenHostDialog(launcher)
     end
     local serverOnly = { seatsLabel, playersButton, playersNote }
     -- On the player's own computer: the join code others need (the master server hands out seats only with it).
-    local codeLabel = Label('Join code', 322)
-    local codeField = Theme.TextField(panel, 340, 'None: anyone signed in can join', 'lock', 40)
-    LayoutHelpers.AtLeftTopIn(codeField, panel, 26, 338)
+    local codeLabel = Label('Join code', at.sees)
+    local codeField = Theme.TextField(panel, at.side - at.edge, 'None: anyone signed in can join', 'lock', 40)
+    Place(codeField, at.sees, 0, 16)
     local ownOnly = { codeLabel, codeField }
     ApplyWhere = function()
         local onServer = where == 'server' or where == 'own'
@@ -1688,16 +1706,18 @@ local function OpenHostDialog(launcher)
     ApplyWhere()
 
     -- The map: its picture, a search and the maps on this computer, by name.
-    local right = function() return panel.Right() - Scale(26) end
-    local mapLeft = function() return panel.Left() + Scale(400) end
-    local mapCaption = Theme.Caption(panel, 'Map')
-    mapCaption.Left:Set(mapLeft)
-    LayoutHelpers.AtTopIn(mapCaption, panel, 84)
+    local right = function() return panel.Right() - Scale(at.edge) end
+    local mapLeft = function() return panel.Left() + Scale(at.maps) end
+    if not low then
+        local mapCaption = Theme.Caption(panel, 'Map')
+        mapCaption.Left:Set(mapLeft)
+        LayoutHelpers.AtTopIn(mapCaption, panel, 84)
+    end
     local frame = Theme.Panel(panel, C.field, C.line)
     frame.Left:Set(mapLeft)
-    LayoutHelpers.AtTopIn(frame, panel, 100)
-    frame.Height:Set(Scale(124))
-    frame.Width:Set(Scale(124))
+    LayoutHelpers.AtTopIn(frame, panel, at.mapTop)
+    frame.Height:Set(Scale(at.picture))
+    frame.Width:Set(Scale(at.picture))
     MapPicture(frame)
     local mapTitle = Theme.Cell(panel, 15, C.text, true)
     mapTitle.Left:Set(function() return frame.Right() + Scale(14) end)
@@ -1707,11 +1727,12 @@ local function OpenHostDialog(launcher)
     mapInfo.Left:Set(mapTitle.Left)
     mapInfo.Right:Set(right)
     mapInfo.Top:Set(function() return mapTitle.Bottom() + Scale(4) end)
+    -- Under the picture, or beside it under the map's name.
     local mapSearch = Theme.TextField(panel, 300, 'Search maps', 'search', 40)
-    mapSearch.Left:Set(mapLeft)
+    mapSearch.Left:Set(low and mapTitle.Left or mapLeft)
     mapSearch.Right:Set(right)
     mapSearch.Width:Set(function() return mapSearch.Right() - mapSearch.Left() end)
-    mapSearch.Top:Set(function() return frame.Bottom() + Scale(12) end)
+    mapSearch.Top:Set(function() return frame.Bottom() + (low and -mapSearch.Height() or Scale(12)) end)
     -- Under the search: how many players, how big, in which order (remembered between dialogs).
     local mapPlayers = Prefs.GetFromCurrentProfile('scfa_host_map_players') or 0
     local mapSize = Prefs.GetFromCurrentProfile('scfa_host_map_size') or 0
@@ -1818,7 +1839,7 @@ local function OpenHostDialog(launcher)
     mapList.Left:Set(mapLeft)
     mapList.Right:Set(right)
     mapList.Top:Set(function() return mapSearch.Bottom() + Scale(8 + 34 + 10) end)
-    mapList.Bottom:Set(function() return panel.Bottom() - Scale(76) end)
+    mapList.Bottom:Set(function() return panel.Bottom() - Scale(low and at.bottom or 76) end)
     mapList.selectedKey = last
     FillMaps = function()
         local filter = string.lower(mapSearch.edit:GetText())
@@ -1864,20 +1885,23 @@ local function OpenHostDialog(launcher)
         end
     end
 
-    -- Why Create game didn't go: wrapped onto lines left of the buttons.
+    -- Why Create game didn't go: wrapped onto lines left of the buttons, or over them.
     local errorText = Theme.Paragraph(panel, 12, C.bad)
-    errorText.Left:Set(function() return panel.Left() + Scale(26) end)
-    errorText.Right:Set(function() return panel.Right() - Scale(340) end)
-    errorText.Top:Set(function() return panel.Bottom() - Scale(62) end)
+    errorText.Left:Set(function() return panel.Left() + Scale(at.edge) end)
+    errorText.Right:Set(function() return low and panel.Left() + Scale(at.side) or panel.Right() - Scale(340) end)
+    errorText.Top:Set(function() return panel.Bottom() - Scale(low and 88 or 62) end)
 
     local function Close()
         launcher.hostDialog = false
         cover:Destroy()
-        launcher:SetHomeEscape()
     end
+    cover.Close = Close
     local cancel = Theme.Button(panel, 'Cancel', Close, 'secondary', { width = 120 })
-    LayoutHelpers.AtRightIn(cancel, panel, 26)
-    LayoutHelpers.AtBottomIn(cancel, panel, 22)
+    LayoutHelpers.AtRightIn(cancel, panel, at.edge)
+    if low then
+        cancel.Right:Set(function() return panel.Left() + Scale(at.side) end)
+    end
+    LayoutHelpers.AtBottomIn(cancel, panel, at.bottom)
     local host = Theme.Button(panel, 'Create game', function()
         local map = mapList:Selected()
         if not map then
@@ -1953,7 +1977,7 @@ local function OpenHostDialog(launcher)
         launcher:Refresh()
     end, 'primary', { width = 170 })
     host.Right:Set(function() return cancel.Left() - Scale(12) end)
-    LayoutHelpers.AtBottomIn(host, panel, 22)
+    LayoutHelpers.AtBottomIn(host, panel, at.bottom)
     cover.createButton = host -- for the test walk
     cover.PickMap = function(folder) -- for the test walk
         for _, item in mapList.items do
@@ -1967,7 +1991,6 @@ local function OpenHostDialog(launcher)
         return false
     end
 
-    import('/lua/ui/uimain.lua').SetEscapeHandler(Close)
     return cover
 end
 

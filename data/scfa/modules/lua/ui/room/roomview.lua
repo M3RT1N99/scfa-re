@@ -2016,6 +2016,7 @@ function OnClosed(text, leave)
         cover:Destroy()
         leave()
     end
+    cover.Close = Leave
     local back = Theme.Button(panel, 'Back to the launcher', Leave, 'primary', { width = 220, icon = 'arrowLeft' })
     LayoutHelpers.AtRightIn(back, panel, 26)
     LayoutHelpers.AtBottomIn(back, panel, 22)

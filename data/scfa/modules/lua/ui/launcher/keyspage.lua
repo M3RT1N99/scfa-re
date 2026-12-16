@@ -451,6 +451,7 @@ function Build(launcher, parent, options)
             catcher:AbandonKeyboardFocus()
             cover:Destroy()
         end
+        cover.Close = Close
         local assign = Theme.Button(panel, 'Use this key', function()
             if pattern then
                 Close()
@@ -478,6 +479,10 @@ function Build(launcher, parent, options)
             end
             if key ~= 'Shift' and modifiers.Shift then
                 text = text .. names['10'] .. '-'
+            end
+            if key == 'Esc' and pattern == key then
+                Close() -- Esc can be chosen as any key; the second one leaves, and so does a phone's Back
+                return
             end
             pattern = text .. key
             Theme.SetText(keyText, KeyText(pattern))

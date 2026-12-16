@@ -50,14 +50,14 @@ function Heading(parent, text)
     return caption
 end
 
---- Label and value on one line inside `box`, the value to the right; :Set(value, color).
-function FactRow(box, label, top)
+--- Label and value on one line inside `box`, the value to the right, `height` units high (30); :Set(value, color).
+function FactRow(box, label, top, height)
     local row = Group(box)
     row:DisableHitTest()
     row.Left:Set(function() return box.Left() + Scale(16) end)
     row.Right:Set(function() return box.Right() - Scale(16) end)
     row.Top:Set(function() return box.Top() + Scale(top) end)
-    LayoutHelpers.SetHeight(row, 30)
+    LayoutHelpers.SetHeight(row, height or 30)
     row.label = Theme.Text(row, label, 13, C.muted)
     LayoutHelpers.AtLeftIn(row.label, row, 0)
     LayoutHelpers.AtVerticalCenterIn(row.label, row)
@@ -78,18 +78,25 @@ function FactRow(box, label, top)
     return row
 end
 
---- One leaderboard's card: name, rating, mean and deviation, games, wins, win rate, and a link to its history.
-function RatingCard(parent, onHistory)
+kLowCard = 92 -- a compact rating card's height
+
+--- One leaderboard's card: name, rating, mean and deviation, games, wins, win rate, and a link to its history. compact:
+--- kLowCard units high, the games and the win rate in one line and the link a mark in the corner.
+function RatingCard(parent, onHistory, compact)
     local card = Theme.Panel(parent, 'ff08121a', C.line)
-    LayoutHelpers.SetHeight(card, 212)
+    LayoutHelpers.SetHeight(card, compact and kLowCard or 212)
     card.name = Theme.Text(card, '', 11, C.muted, true)
-    LayoutHelpers.AtLeftTopIn(card.name, card, 14, 14)
-    card.rating = Theme.Text(card, '', 30, C.gold, true)
-    LayoutHelpers.AtLeftTopIn(card.rating, card, 14, 34)
+    LayoutHelpers.AtLeftTopIn(card.name, card, compact and 10 or 14, compact and 9 or 14)
+    card.rating = Theme.Text(card, '', compact and 22 or 30, C.gold, true)
+    LayoutHelpers.AtLeftTopIn(card.rating, card, compact and 10 or 14, compact and 24 or 34)
     card.spread = Theme.Text(card, '', 11, C.subtle)
-    LayoutHelpers.AtLeftTopIn(card.spread, card, 14, 74)
+    LayoutHelpers.AtLeftTopIn(card.spread, card, compact and 10 or 14, compact and 54 or 74)
     card.rows = {}
-    for i, label in { 'Games', 'Wins', 'Win rate' } do
+    if compact then
+        card.games = Theme.Text(card, '', 11, C.muted)
+        LayoutHelpers.AtLeftTopIn(card.games, card, 10, 70)
+    end
+    for i, label in compact and {} or { 'Games', 'Wins', 'Win rate' } do
         local offset = 98 + (i - 1) * 26 -- Lua 5.0: a closure keeps the loop's last value, not this one
         local row = Group(card)
         row:DisableHitTest()
@@ -105,9 +112,13 @@ function RatingCard(parent, onHistory)
         LayoutHelpers.AtVerticalCenterIn(row.value, row)
         card.rows[i] = row
     end
-    card.link = Theme.Text(card, 'View history  >', 12, C.accent)
-    LayoutHelpers.AtLeftIn(card.link, card, 14)
-    LayoutHelpers.AtBottomIn(card.link, card, 14)
+    card.link = Theme.Text(card, compact and '>' or 'View history  >', 12, C.accent)
+    if compact then
+        LayoutHelpers.AtRightTopIn(card.link, card, 10, 8)
+    else
+        LayoutHelpers.AtLeftIn(card.link, card, 14)
+        LayoutHelpers.AtBottomIn(card.link, card, 14)
+    end
     Theme.HitArea(card, function(self, event)
         if not card.board then
             return false
@@ -131,6 +142,10 @@ function RatingCard(parent, onHistory)
         Theme.SetText(self.rating, tostring(board.rating))
         Theme.SetText(self.spread, string.format('%d  +/-  %d', math.floor(board.mean + 0.5),
             math.floor(board.deviation + 0.5)))
+        if compact then
+            Theme.SetText(self.games, Thousands(board.games) .. ' games  -  ' .. Percent(board.wins, board.games))
+            return
+        end
         Theme.SetText(self.rows[1].value, Thousands(board.games))
         Theme.SetText(self.rows[2].value, Thousands(board.wins))
         Theme.SetText(self.rows[3].value, Percent(board.wins, board.games))
@@ -213,7 +228,11 @@ function Chart(parent)
     local meanText = Theme.Text(chart, 'Mean', 12, C.muted)
     meanText.Left:Set(function() return meanKey.Right() + Scale(8) end)
     LayoutHelpers.AtVerticalCenterIn(meanText, meanKey)
-    chart.hint = Theme.Text(chart, 'Wheel: zoom  -  drag: move  -  double click: all games', 11, C.subtle)
+    local hint = 'Wheel: zoom  -  drag: move  -  double click: all games'
+    if Theme.Touch() then
+        hint = 'Drag up or down: zoom  -  sideways: move  -  double-tap: all games'
+    end
+    chart.hint = Theme.Text(chart, hint, 11, C.subtle)
     LayoutHelpers.AtRightIn(chart.hint, chart, 16)
     LayoutHelpers.AtBottomIn(chart.hint, chart, 8)
     chart.empty = Theme.Text(chart, '', 13, C.subtle)

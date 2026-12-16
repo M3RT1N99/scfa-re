@@ -200,6 +200,17 @@ if not DiskGetFileInfo('/lua/ui/game/replay_timeline.lua') then
     end
 end
 
+-- Esc, and Back on a phone, first closes our dialog or list on top, the newest of them: a profile, a lobby's map picker,
+-- the game menu. Only with none open does it do what the screen under them wants of it: ask to exit, leave the lobby.
+do
+    local OldEscapeHandler = EscapeHandler
+    function EscapeHandler()
+        if not import('/scfa/modules/lua/ui/launcher/widgets.lua').CloseNewest() then
+            OldEscapeHandler()
+        end
+    end
+end
+
 -- Issue #190: in a game on a game server, the engine calls this with true once the server has sent nothing for 3 s,
 -- and with false when it is heard from again. A server sends a player's score history (Sync.ScoreAccum) when that
 -- player's game is over: their defeat in a game whose defeated players leave, or the game's end. Then the score screen

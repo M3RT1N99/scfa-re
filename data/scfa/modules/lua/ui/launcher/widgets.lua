@@ -889,20 +889,45 @@ function PlayerTag(parent, size, onClick)
     return tag
 end
 
--- The dialogs open now (weak: a destroyed one goes by itself), for "is the player busy in a dialog".
-local openModals = setmetatable({}, { __mode = 'k' })
+-- What is open over the page now, the newest last: the covers of dialogs (Modal, with their panel) and of lists
+-- (Dropdown).
+local covers = {}
 
---- How many Modal dialogs are open.
+--- Those still there: one that went with its screen drops out here.
+local function OpenCovers()
+    for i = table.getn(covers), 1, -1 do
+        if IsDestroyed(covers[i]) then
+            table.remove(covers, i)
+        end
+    end
+    return covers
+end
+
+--- How many Modal dialogs are open, for "is the player busy in a dialog".
 function OpenModals()
     local count = 0
-    for cover in openModals do
-        if IsDestroyed(cover) then
-            openModals[cover] = nil
-        else
+    for _, cover in OpenCovers() do
+        if cover.panel then
             count = count + 1
         end
     end
     return count
+end
+
+--- Closes the newest open dialog or list, through its cover's Close where it has one, and says whether there was one:
+--- what Esc does, and Back on a phone, before anything the screen under it makes of them (uimain.lua).
+function CloseNewest()
+    local open = OpenCovers()
+    local cover = open[table.getn(open)]
+    if not cover then
+        return false
+    end
+    if cover.Close then
+        cover:Close()
+    else
+        cover:Destroy()
+    end
+    return true
 end
 
 --- What the open dialogs cover, in pixels: left, top, right and bottom of each in one list; the whole screen for a
@@ -910,9 +935,9 @@ end
 function ModalBoxes()
     local boxes = {}
     local frame = GetFrame(0)
-    for cover, panel in openModals do
-        if not IsDestroyed(cover) then
-            local box = (panel ~= true and not IsDestroyed(panel)) and panel or frame
+    for _, cover in OpenCovers() do
+        if cover.panel then
+            local box = cover.see and not IsDestroyed(cover.panel) and cover.panel or frame
             table.insert(boxes, box.Left())
             table.insert(boxes, box.Top())
             table.insert(boxes, box.Right())
@@ -924,7 +949,8 @@ end
 
 --- A dimmed cover over the whole screen that takes every click, with a bracketed panel in its middle, no larger than the
 --- screen leaves it. opts.see: no dimming, and the screen around the panel keeps its clicks; opts.place(panel, rise):
---- where the panel rests (see Anim.DialogIn).
+--- where the panel rests (see Anim.DialogIn). A dialog with more to end than its controls sets cover.Close, which Esc
+--- calls.
 function Modal(root, width, height, opts)
     opts = opts or {}
     local dim = 'e0020508'
@@ -949,7 +975,8 @@ function Modal(root, width, height, opts)
     panel.Depth:Set(function() return cover.Depth() + 1 end)
     Theme.Brackets(panel, C.accent, true)
     cover.panel = panel
-    openModals[cover] = opts.see and panel or true
+    cover.see = opts.see
+    table.insert(covers, cover)
     import('/scfa/modules/lua/ui/launcher/anim.lua').DialogIn(cover, panel, root, opts.place)
     return cover
 end
@@ -1102,9 +1129,11 @@ function Message(root, title, text)
     local panel = cover.panel
     local head = Theme.Title(panel, title, 16, C.text)
     LayoutHelpers.AtLeftTopIn(head, panel, 24, 20)
-    local body = Theme.Cell(panel, 13, C.muted)
-    LayoutHelpers.AtLeftTopIn(body, panel, 24, 60)
-    LayoutHelpers.AtRightIn(body, panel, 24)
+    local body = Theme.Paragraph(panel, 13, C.muted)
+    body.Left:Set(function() return panel.Left() + Scale(24) end)
+    body.Right:Set(function() return panel.Right() - Scale(24) end)
+    body.Top:Set(function() return panel.Top() + Scale(60) end)
+    body.maxLines = 4 -- down to the button
     body:SetText(text)
     local ok = Theme.Button(panel, 'OK', function() cover:Destroy() end, 'primary', { width = 120 })
     LayoutHelpers.AtRightIn(ok, panel, 24)
@@ -1116,6 +1145,12 @@ end
 function FrameUnits()
     local frame = GetFrame(0)
     return LayoutHelpers.InvScaleNumber(frame.Width()), LayoutHelpers.InvScaleNumber(frame.Height())
+end
+
+--- The height in units of a dialog that takes up to `most`: the page shows around it, unless the window is low.
+function DialogHeight(most)
+    local _, height = FrameUnits()
+    return math.min(most, height - (Theme.Low() and 16 or 60))
 end
 
 --- Lets a finger dragged over `area` take `list` along, row by row (docs/TOUCH_CONTROLS.md, "Menus"): area says what
@@ -1769,7 +1804,6 @@ function VirtualList(parent, columns, onPick, opts)
 end
 
 
-local openDropdowns = 0
 
 --- Cards in rows over `area`, scrolled by `view.top` rows (0 at the first) with view:Paint(): the wheel, a finger that
 --- takes the rows along, and in a low window a scroll bar, beside which the cards grow to fill the area.
@@ -1824,7 +1858,7 @@ end
 
 --- How many dropdown lists are open now (the launcher's test walk checks none outlives its screen).
 function OpenDropdowns()
-    return openDropdowns
+    return table.getn(OpenCovers()) - OpenModals()
 end
 
 --- A list that opens under `anchor` and closes on a pick or a click anywhere else. items: { {text, key, color,
@@ -1857,12 +1891,9 @@ function Dropdown(anchor, items, onPick, opts)
     end)
     local list = { top = 1 }
     local rows = {}
-    local closed = false
-    openDropdowns = openDropdowns + 1
+    table.insert(covers, catcher)
     local function Close()
-        if not closed then
-            closed = true
-            openDropdowns = openDropdowns - 1
+        if not IsDestroyed(catcher) then
             catcher:Destroy()
         end
     end
@@ -1981,7 +2012,7 @@ function Dropdown(anchor, items, onPick, opts)
     end
     list.mark = ScrollMark(panel, list)
     list:Paint()
-    catcher.Close = Close -- tests close it with this
+    catcher.Close = Close
     return catcher
 end
 
