@@ -25,6 +25,7 @@
 #if SCFA_PLATFORM_ANDROID // KeepToFastCores
 #include <chrono>
 #include <cstdint>
+#include <ctime>
 
 #include "moho/core/FastCores.h"
 #include "platform/posix/SystemPosix.h"
@@ -332,8 +333,62 @@ namespace moho
     }
   } // namespace
 
+  [[nodiscard]] int REN_GetGameTick(); // CD3DDevice.h
+
+  // Test build only: while a game runs, the fast cores alone and all cores take turns of 30 seconds, and each turn's
+  // frames, sim speed and processor time go to the log.
+  static void CompareCores()
+  {
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point sStart = Clock::now();
+    static Clock::time_point sLast = sStart;
+    static int sFrames = 0;
+    static int sLong = 0;
+    static double sLongest = 0.0;
+    static int sTick = REN_GetGameTick();
+    static std::clock_t sCpu = std::clock();
+
+    const Clock::time_point now = Clock::now();
+    const double frame = std::chrono::duration<double, std::milli>(now - sLast).count();
+    sLast = now;
+    if (frame > 2000.0) {
+      sStart = now; // the app was away or loading
+      sFrames = 0;
+    }
+    ++sFrames;
+    sLong += frame > 50.0 ? 1 : 0;
+    sLongest = std::max(sLongest, frame);
+    const double seconds = std::chrono::duration<double>(now - sStart).count();
+    if (seconds < 30.0) {
+      return;
+    }
+    const int tick = REN_GetGameTick();
+    const std::clock_t cpu = std::clock();
+    if (tick > sTick) {
+      scfa::Logf(
+        "CoresTest: %s, %.1f s: %.1f frames a second, longest %.0f ms, %d over 50 ms, %.1f sim ticks a second, "
+        "%.2f cores busy",
+        sys_FastCores ? "fast cores" : "all cores ",
+        seconds,
+        sFrames / seconds,
+        sLongest,
+        sLong,
+        (tick - sTick) / seconds,
+        static_cast<double>(cpu - sCpu) / CLOCKS_PER_SEC / seconds
+      );
+      sys_FastCores = !sys_FastCores;
+    }
+    sStart = now;
+    sFrames = 0;
+    sLong = 0;
+    sLongest = 0.0;
+    sTick = tick;
+    sCpu = cpu;
+  }
+
   void KeepToFastCores()
   {
+    CompareCores();
     using Clock = std::chrono::steady_clock;
     static const std::uint64_t sFast = ReadFastCores();
     static Clock::time_point sNextLook;
