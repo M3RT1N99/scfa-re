@@ -12,8 +12,12 @@ local Scale = Theme.Scale
 
 local kPollSeconds = 0.5
 local kQuiet = 4 -- the light border around a QR code that readers need, in modules
-local kQrUnits = 264
-local kLowQrUnits = 176 -- in a low window, whose height the address and the PIN under the code need too
+-- In units: the code, the PIN's and the texts' sizes, and the gaps over each piece, in a window with room and in a low
+-- one, which has the code's smaller neighbours and the steps on the glass but no title.
+local kRoomy = { code = 264, address = 18, pinCaption = 12, pin = 26, other = 12, about = 10, button = 18, status = 14,
+    stepsCaption = 22, step = 8, note = 18, text = 14, noteText = 12 }
+local kLow = { code = 150, address = 8, pinCaption = 6, pin = 22, other = 6, about = 0, button = 8, status = 8,
+    stepsCaption = 10, step = 4, note = 8, text = 12, noteText = 11 }
 local kLight = 'ffffffff'
 local kDark = 'ff000000'
 
@@ -25,7 +29,8 @@ end
 function Build(launcher, parent, options)
     local view = { address = 1 }
     options.phoneView = view
-    local qrUnits = Theme.Low() and kLowQrUnits or kQrUnits
+    local low = Theme.Low()
+    local at = low and kLow or kRoomy
 
     local root = Group(parent)
     root.Left:Set(parent.Left)
@@ -39,8 +44,8 @@ function Build(launcher, parent, options)
     local qr = Theme.Rect(root, kLight)
     qr.Right:Set(root.Right)
     qr.Top:Set(function() return root.Top() + Scale(4) end)
-    qr.Width:Set(function() return Scale(qrUnits) end)
-    qr.Height:Set(function() return Scale(qrUnits) end)
+    qr.Width:Set(function() return Scale(at.code) end)
+    qr.Height:Set(function() return Scale(at.code) end)
     qr:DisableHitTest()
     view.qr = qr
     view.modules = {}
@@ -56,19 +61,19 @@ function Build(launcher, parent, options)
     view.qrHint.centered = true
     view.qrHint.Left:Set(qr.Left)
     view.qrHint.Right:Set(qr.Right)
-    view.qrHint.Top:Set(function() return qr.Top() + Scale(qrUnits / 2 - 20) end)
+    view.qrHint.Top:Set(function() return qr.Top() + Scale(at.code / 2 - 20) end)
 
     -- Under the code: the address and the PIN for the app's From computer.
     local addressCaption = Theme.Caption(root, 'Address')
     addressCaption.Left:Set(qrFrame.Left)
-    addressCaption.Top:Set(function() return qrFrame.Bottom() + Scale(18) end)
+    addressCaption.Top:Set(function() return qrFrame.Bottom() + Scale(at.address) end)
     view.addressText = Theme.Text(root, '', 18, C.text, true)
     view.addressText.Left:Set(qrFrame.Left)
     view.addressText.Top:Set(function() return addressCaption.Bottom() + Scale(4) end)
     local pinCaption = Theme.Caption(root, 'PIN')
     pinCaption.Left:Set(qrFrame.Left)
-    pinCaption.Top:Set(function() return view.addressText.Bottom() + Scale(12) end)
-    view.pinText = Theme.Text(root, '', 26, C.gold, true)
+    pinCaption.Top:Set(function() return view.addressText.Bottom() + Scale(at.pinCaption) end)
+    view.pinText = Theme.Text(root, '', at.pin, C.gold, true)
     view.pinText.Left:Set(qrFrame.Left)
     view.pinText.Top:Set(function() return pinCaption.Bottom() + Scale(2) end)
     -- A computer on several networks (a VPN, a virtual switch): the player picks the phone's.
@@ -77,7 +82,7 @@ function Build(launcher, parent, options)
         view:Update()
     end, 'ghost', { icon = 'refresh', width = 170 })
     view.otherButton.Left:Set(qrFrame.Left)
-    view.otherButton.Top:Set(function() return view.pinText.Bottom() + Scale(12) end)
+    view.otherButton.Top:Set(function() return view.pinText.Bottom() + Scale(at.other) end)
     view.details = { addressCaption, view.addressText, pinCaption, view.pinText }
 
     -- On the left: what it does, the button, and how it goes.
@@ -88,42 +93,46 @@ function Build(launcher, parent, options)
     column.Bottom:Set(root.Bottom)
     Theme.SizeFromEdges(column)
     column:DisableHitTest()
-    local title = Theme.Text(column, 'Set up the Android app from this computer', 20, C.text, true)
-    LayoutHelpers.AtLeftTopIn(title, column, 0, 6)
-    local about = Theme.Paragraph(column, 14, C.muted)
+    local over = column.Top
+    if not low then
+        local title = Theme.Text(column, 'Set up the Android app from this computer', 20, C.text, true)
+        LayoutHelpers.AtLeftTopIn(title, column, 0, 6)
+        over = title.Bottom
+    end
+    local about = Theme.Paragraph(column, at.text, C.muted)
     about.Left:Set(column.Left)
     about.Right:Set(column.Right)
-    about.Top:Set(function() return title.Bottom() + Scale(10) end)
+    about.Top:Set(function() return over() + Scale(at.about) end)
 
     view.button = Theme.Button(column, 'Start sharing', function() view:Toggle() end, 'primary',
         { icon = 'upload', width = 220 })
     view.button.Left:Set(column.Left)
-    view.button.Top:Set(function() return about.Bottom() + Scale(18) end)
+    view.button.Top:Set(function() return about.Bottom() + Scale(at.button) end)
 
-    view.status = Theme.Paragraph(column, 14, C.muted)
+    view.status = Theme.Paragraph(column, at.text, C.muted)
     view.status.Left:Set(column.Left)
     view.status.Right:Set(column.Right)
-    view.status.Top:Set(function() return view.button.Bottom() + Scale(14) end)
+    view.status.Top:Set(function() return view.button.Bottom() + Scale(at.status) end)
 
     local stepsCaption = Theme.Caption(column, 'On the phone')
     stepsCaption.Left:Set(column.Left)
-    stepsCaption.Top:Set(function() return view.status.Bottom() + Scale(22) end)
+    stepsCaption.Top:Set(function() return view.status.Bottom() + Scale(at.stepsCaption) end)
     local below = stepsCaption
     local steps = {}
     for i = 1, 3 do
-        local step = Theme.Paragraph(column, 14, C.text)
+        local step = Theme.Paragraph(column, at.text, C.text)
         local above = below
         step.Left:Set(column.Left)
         step.Right:Set(column.Right)
-        step.Top:Set(function() return above.Bottom() + Scale(8) end)
+        step.Top:Set(function() return above.Bottom() + Scale(at.step) end)
         steps[i] = step
         below = step
     end
 
-    local note = Theme.Paragraph(column, 12, C.subtle)
+    local note = Theme.Paragraph(column, at.noteText, C.subtle)
     note.Left:Set(column.Left)
     note.Right:Set(column.Right)
-    note.Top:Set(function() return below.Bottom() + Scale(18) end)
+    note.Top:Set(function() return below.Bottom() + Scale(at.note) end)
 
     -- Wrapped to the column's width each time the tab shows, which follows the window.
     view.texts = {
