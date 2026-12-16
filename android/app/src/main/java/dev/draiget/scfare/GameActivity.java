@@ -1,5 +1,6 @@
 package dev.draiget.scfare;
 
+import android.app.GameManager;
 import android.content.Context;
 import android.util.DisplayMetrics;
 import android.view.Display;
@@ -83,6 +84,14 @@ public class GameActivity extends SDLActivity {
         }
         return new float[] {shortSide(display.getMode()), largest, (metrics.xdpi + metrics.ydpi) / 2,
             Math.min(metrics.widthPixels, metrics.heightPixels), metrics.densityDpi};
+    }
+
+    /**
+     * The mode the player gave this game on the phone (platform/Power.h, from the engine's thread): GameManager's
+     * GAME_MODE_... numbers.
+     */
+    public int gameMode() {
+        return getSystemService(GameManager.class).getGameMode();
     }
 
     private static int shortSide(Display.Mode mode) {

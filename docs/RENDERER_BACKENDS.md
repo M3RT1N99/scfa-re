@@ -293,6 +293,7 @@ A cap on the frames per second, for power, heat and fan noise, and against the c
 - **Where:** `src/moho/render/FrameLimiter.{h,cpp}` decides the shortest frame: `FrameLimiterShortestFrameMs()` is 1000 / the limit while a limit is set, else `sc_FrameTimeClamp` (4 ms, 250 FPS). A limit above 250 FPS therefore lets the loop run faster than `sc_FrameTimeClamp` does.
 - **Setting:** Options > Video > Frame Rate Limit (Off, 30, 60, 90, 120, 144, 165, 200, 240; Off is `sc_FrameTimeClamp`: 250 FPS, or what FAF's Frametime slider set), `ren_FpsLimit` (the level), `ren_MaxFps N` (any value, wins over the level) or `/maxfps N` on the command line.
 - **Vsync:** with vsync on, the display's refresh rate paces the frames too; a limit that divides the refresh rate keeps them evenly spaced, and a limit above it changes nothing.
+- **A phone's game mode:** *battery saver*, which the player sets for this game in Android's game dashboard, holds the limit to 30 whatever the settings say; *standard* and *performance* leave it to them. `platform/Power.h` asks the phone once a second, so it takes effect beside the running game.
 - **Needs** the 1 ms timer resolution the movie manager raises at start (see `/hrtimer` in [SWITCHES.md](SWITCHES.md)); without it a frame waits a whole system tick.
 
 **Verified 2026-11-12** (RX 7900 XTX, windowed 1600x900, a static scene, a 240 Hz display with vsync on, no frame dumps; frame times are those of `WaitFrames(1)` in the interface thread, 8 s per setting, in milliseconds; "Off" is the 250 FPS clamp held back to 240 by vsync):

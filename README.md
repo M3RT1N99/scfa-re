@@ -302,6 +302,8 @@ cd android && ./gradlew assembleRelease   # app/build/outputs/apk/release/app-re
 
 The app's first start asks for Forged Alliance's folder, which it copies onto the phone, and downloads FAF's game files from FAF's update server (about 700 MB); every start after that goes straight to the game's menu. The fingers play by the touch scheme Griff, which gives the selection a route from a handle beside it, or as the mouse (Options → Gameplay → Touch controls; see [docs/TOUCH_CONTROLS.md](docs/TOUCH_CONTROLS.md)). Back is Escape. A player who leaves the app finds a game played alone, a replay or the campaign as they left it, for two hours; loading and downloads go on until they are done, and a lobby or a game with others for half an hour (`KeepRunning.java`, `src/moho/app/BackgroundRule.h`). Share log, in the game menu, on the launcher's bar and on the app icon's menu, hands the game's logs to the system's share sheet for a bug report. A release's app updates itself: the launcher downloads the next release's APK, and a tap on its notice hands it to Android's installer, which asks first. FAF's lobby can't be joined yet: FAF's unique_id has no Android version.
 
+The game mode a player gives the game on the phone counts: *battery saver* holds it to 30 frames a second, *standard* and *performance* play by the game's own settings. `adb shell cmd game mode battery dev.draiget.scfare` sets one without the phone's panel.
+
 ### IDEs
 
 - **Visual Studio 2022:** File → Open → Folder, then pick a preset.

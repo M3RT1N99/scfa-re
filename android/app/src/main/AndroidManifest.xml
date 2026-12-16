@@ -30,6 +30,9 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Setup">
 
+        <!-- The phone's game modes, which the engine acts on itself (GameActivity.gameMode). -->
+        <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
+
         <!-- The first start asks for the game files; every start after it goes on into the game. Landscape, as the
              game is. A computer's share is plain HTTP on the local network, behind its PIN (usesCleartextTraffic
              above); its page's link opens this activity, in the app's own task, so a second page never runs a second

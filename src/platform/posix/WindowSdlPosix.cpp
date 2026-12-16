@@ -14,7 +14,7 @@
 
 #include <SDL3/SDL.h>
 #if SCFA_PLATFORM_ANDROID // the app's Java side shares the logs (ShareLogsHook)
-#include <jni.h>
+#include "platform/posix/AndroidActivity.h"
 #endif
 
 #include <Windows.h>
@@ -230,34 +230,7 @@ namespace
     return SDL_RunOnMainThread(open, &request, true) && request.opened;
   }
 
-  // Calls the game's activity's (android/app's GameActivity) method `name` of `signature` with `call`, which gets the
-  // JNI environment, the activity and the method, from any thread SDL's JNI attaches.
-  template <class Call>
-  bool CallActivity(
-    const char* const name,
-    const char* const signature,
-    Call&& call
-  )
-  {
-    auto* const env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
-    const auto activity = static_cast<jobject>(SDL_GetAndroidActivity()); // a local reference, released below
-    if (env == nullptr || activity == nullptr) {
-      return false;
-    }
-    const jclass type = env->GetObjectClass(activity);
-    const jmethodID method = env->GetMethodID(type, name, signature);
-    const bool found = method != nullptr;
-    if (found) {
-      call(env, activity, method);
-    }
-    const bool failed = env->ExceptionCheck() == JNI_TRUE;
-    if (failed) {
-      env->ExceptionClear();
-    }
-    env->DeleteLocalRef(type);
-    env->DeleteLocalRef(activity);
-    return found && !failed;
-  }
+  using platform::android::CallActivity;
 
   bool ShareLogsHook()
   {
