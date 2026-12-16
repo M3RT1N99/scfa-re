@@ -376,7 +376,8 @@ namespace moho
         (tick - sTick) / seconds,
         static_cast<double>(cpu - sCpu) / CLOCKS_PER_SEC / seconds
       );
-      sys_FastCores = !sys_FastCores;
+      static int sCompared = 0; // eight turns of half a minute, then the fast cores for good
+      sys_FastCores = ++sCompared >= 8 || !sys_FastCores;
     }
     sStart = now;
     sFrames = 0;
