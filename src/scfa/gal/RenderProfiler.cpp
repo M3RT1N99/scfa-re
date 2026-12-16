@@ -235,9 +235,17 @@ namespace scfa::gal
     mStateChanges += frame.stateChanges;
     mDrawCalls += frame.drawCalls;
     static const int sInterval = ReadInterval();
-    if (++mFrames < static_cast<std::uint32_t>(sInterval)) {
+    ++mFrames;
+#if SCFA_PLATFORM_ANDROID // the test build: a report every 20 s, however slow the frames are
+    (void)sInterval;
+    if (TicksToMilliseconds(now - mIntervalStartTicks) < 20000.0) {
       return;
     }
+#else
+    if (mFrames < static_cast<std::uint32_t>(sInterval)) {
+      return;
+    }
+#endif
 
     const double frames = static_cast<double>(mFrames);
     const double wallMilliseconds = TicksToMilliseconds(NowTicks() - mIntervalStartTicks);
