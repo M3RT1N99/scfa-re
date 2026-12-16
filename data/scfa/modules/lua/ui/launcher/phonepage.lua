@@ -13,6 +13,7 @@ local Scale = Theme.Scale
 local kPollSeconds = 0.5
 local kQuiet = 4 -- the light border around a QR code that readers need, in modules
 local kQrUnits = 264
+local kLowQrUnits = 176 -- in a low window, whose height the address and the PIN under the code need too
 local kLight = 'ffffffff'
 local kDark = 'ff000000'
 
@@ -24,6 +25,7 @@ end
 function Build(launcher, parent, options)
     local view = { address = 1 }
     options.phoneView = view
+    local qrUnits = Theme.Low() and kLowQrUnits or kQrUnits
 
     local root = Group(parent)
     root.Left:Set(parent.Left)
@@ -37,8 +39,8 @@ function Build(launcher, parent, options)
     local qr = Theme.Rect(root, kLight)
     qr.Right:Set(root.Right)
     qr.Top:Set(function() return root.Top() + Scale(4) end)
-    qr.Width:Set(function() return Scale(kQrUnits) end)
-    qr.Height:Set(function() return Scale(kQrUnits) end)
+    qr.Width:Set(function() return Scale(qrUnits) end)
+    qr.Height:Set(function() return Scale(qrUnits) end)
     qr:DisableHitTest()
     view.qr = qr
     view.modules = {}
@@ -54,7 +56,7 @@ function Build(launcher, parent, options)
     view.qrHint.centered = true
     view.qrHint.Left:Set(qr.Left)
     view.qrHint.Right:Set(qr.Right)
-    view.qrHint.Top:Set(function() return qr.Top() + Scale(kQrUnits / 2 - 20) end)
+    view.qrHint.Top:Set(function() return qr.Top() + Scale(qrUnits / 2 - 20) end)
 
     -- Under the code: the address and the PIN for the app's From computer.
     local addressCaption = Theme.Caption(root, 'Address')

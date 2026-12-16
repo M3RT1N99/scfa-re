@@ -4281,8 +4281,9 @@ local function Build(launcher)
         LayoutHelpers.AtCenterIn(movie, root)
         movie:Loop(true)
         movie:Play()
-        movie.Height:Set(root.Height)
-        movie.Width:Set(function() return 1824 * root.Height() / 1024 end)
+        -- The film is 1824 by 1024. It covers the window, also one wider than that, as a phone's is.
+        movie.Width:Set(function() return math.max(1824 * root.Height() / 1024, root.Width()) end)
+        movie.Height:Set(function() return 1024 * movie.Width() / 1824 end)
         movie:DisableHitTest()
         launcher.movie = movie
         -- The game's own space behind the panels, dimmed so the panels read.

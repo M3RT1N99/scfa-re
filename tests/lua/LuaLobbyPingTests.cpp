@@ -48,8 +48,9 @@ namespace
   )
   {
     Run(R"(
-      local function Control()
-        local control = { Depth = { Set = function() end } }
+      local function Control(depth)
+        local control = { Depth = setmetatable({ Set = function(self, value) self.value = value end },
+                                               { __call = function(self) return self.value and self.value() or depth end }) }
         function control:SetText(text) self.text = text end
         function control:SetDropShadow() end
         function control:DisableHitTest() end
@@ -59,8 +60,8 @@ namespace
       UIUtil = { CreateText = function() local cell = Control() table.insert(cells, cell) return cell end }
       LayoutHelpers = { AtCenterIn = function() end }
       GUI.labelGroup = {}
-      GUI.slots = { { pingGroup = {}, pingStatus = Control() }, { pingGroup = {}, pingStatus = Control() },
-                    { pingGroup = {}, pingStatus = Control() } }
+      GUI.slots = { { pingGroup = {}, pingStatus = Control(10) }, { pingGroup = {}, pingStatus = Control(20) },
+                    { pingGroup = {}, pingStatus = Control(30) } }
       gameInfo.PlayerOptions[1] = { Human = true, OwnerID = '10' }
       gameInfo.PlayerOptions[2] = { Human = true, OwnerID = '20' }
       peers = { { id = '20', ping = 55 } }
@@ -70,6 +71,8 @@ namespace
     EXPECT_EQ(Str("return cells[1].text"), "-");
     EXPECT_EQ(Str("return cells[2].text"), "55 ms");
     EXPECT_EQ(Str("return cells[3].text"), "");
+    // Each over its own slot's bar.
+    EXPECT_EQ(Str("return cells[1].Depth() .. ',' .. cells[2].Depth() .. ',' .. cells[3].Depth()"), "12,22,32");
     Run("peers[1].ping = 60 RunThreads()");
     EXPECT_EQ(Str("return cells[2].text"), "60 ms");
     Run("GUI.labelGroup = {} RunThreads()");

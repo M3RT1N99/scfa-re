@@ -41,10 +41,20 @@ Outside a game the fingers read and scroll screens (`src/platform/touch/PageInpu
 
 - A tap is a click, also after a rest, as a careful finger is slow.
 - A finger that rests 500 ms (it buzzes a second time) and lifts without moving is a click of the right button.
-- A finger that moves mainly up or down scrolls the list under it and presses nothing. FAF's lists, which say where they are, follow the finger one to one by whole lines (`src/platform/touch/ListDrag.h`). A list that only the wheel scrolls, as the launcher's do, gets one notch for every 5 mm of the finger's way, at the place the finger came down.
+- A finger that moves mainly up or down scrolls the list under it and presses nothing. A list that says where it is, as FAF's and the launcher's do, follows the finger one to one by whole lines (`src/platform/touch/ListDrag.h`). One that only the wheel scrolls gets one notch for every 5 mm of the finger's way, at the place the finger came down.
 - A finger that moves mainly sideways is a mouse's drag from where it came down: a slider.
 - A finger that rested 300 ms and then moves is a mouse's drag in any direction: a scroll bar's thumb, a window.
 - Two fingers do nothing.
+- The phone's Back is Esc: it closes the newest open dialog or list, and asks whether to leave when none is open. While the keyboard is up, the first Back only hides that.
+
+### A phone's window
+
+A phone's screen is about a fifth as high as a desktop's, so the launcher, the lobby's room and the match's menu have a second layout for a low window (`Low` in `data/scfa/modules/lua/ui/launcher/theme.lua`), which a small window on a desktop gets too. A window counts as low below 600 units of height; one unit is one pixel at 100 % menu scale, and a phone has 410 to 580 of them, by its shape.
+
+- **The scale** comes from the system's own display scale at the first start, and the largest step that leaves the match's panels their room is used (`data/scfa/modules/lua/ui/uiscale.lua`). A touch screen has steps up to 400 % for that. So everything is as large on the glass of a sharp screen as on that of a coarse one.
+- **The lines belong to the lists.** The top bar is narrower and names the page, the page's own tabs stand beside the strip of pages, the headings and captions are gone, and details stand beside a list from the top.
+- **FAF's own dialogs** with one layout for every window (save, load, the replays' list, Notify, the score screen) are laid out at the scale that fits the window, when it is too small for the chosen one (`Fitted` and `BeginScore` in `uiscale.lua`).
+- **With a touch screen**, whatever the window, a list's and a dropdown's rows are 36 units high instead of 28, a checkbox's mark is larger, a tap on an option shows its help, and the texts say tap instead of click (`Touch` in `theme.lua`).
 
 ## Tap help
 
