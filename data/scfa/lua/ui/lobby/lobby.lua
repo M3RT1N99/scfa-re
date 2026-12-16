@@ -400,7 +400,9 @@ do
         local header = GUI.labelGroup
         local slots = GUI.slots
         local cells = {}
-        for index, slot in ipairs(slots) do
+        for index, loopSlot in ipairs(slots) do
+            -- Lua 5.0 keeps one loop variable for every pass: the closure needs its own copy.
+            local slot = loopSlot
             local cell = UIUtil.CreateText(slot.pingGroup, '', 13, 'Arial')
             LayoutHelpers.AtCenterIn(cell, slot.pingGroup)
             cell.Depth:Set(function() return slot.pingStatus.Depth() + 2 end)
@@ -621,6 +623,14 @@ do
                 local view = import('/scfa/modules/lua/ui/room/roomview.lua')
                 if view.Wanted() then
                     view.Create(api)
+                    -- FAF's chat line has the keyboard here, and its Esc (a phone's Back) asks about leaving: the
+                    -- dialog or list on top goes first, our screen's or FAF's.
+                    local escPressed = GUI.chatEdit.OnEscPressed
+                    GUI.chatEdit.OnEscPressed = function(self, text)
+                        return import('/scfa/modules/lua/ui/launcher/widgets.lua').CloseNewest()
+                            or import('/lua/ui/controls/popups/popup.lua').CloseNewest()
+                            or escPressed(self, text)
+                    end
                 end
             end)
             if not ok then

@@ -225,7 +225,7 @@ local kLayouts = {
         ready = { right = 38, width = 36 },
         color = { right = 74, width = 36 },
         faction = { right = 112, width = 52 },
-        team = { right = 168, width = 76 },
+        team = { right = 168, width = 80 },
     },
     phoneSkirmish = {
         finger = true,
@@ -234,7 +234,7 @@ local kLayouts = {
         ready = { right = 2, width = 36 },
         color = { right = 38, width = 36 },
         faction = { right = 76, width = 52 },
-        team = { right = 132, width = 76 },
+        team = { right = 132, width = 80 },
     },
 }
 -- Where a name starts: after the slot number and the flag's place.
@@ -964,11 +964,14 @@ function LobbyView:OpenMapPicker()
     local frameWidth, frameHeight = Widgets.FrameUnits()
     local cover = Widgets.Modal(self.root, math.min(760, frameWidth - 24), math.max(420, math.min(560, frameHeight - 24)))
     local panel = cover.panel
+    -- A low window's lines go to the list.
+    local low = Theme.Low()
+    local top, foot = low and 50 or 64, low and 14 or 20
     local head = Theme.Title(panel, 'Change map', 18)
-    LayoutHelpers.AtLeftTopIn(head, panel, 24, 20)
+    LayoutHelpers.AtLeftTopIn(head, panel, 24, low and 14 or 20)
     local frame = Theme.Panel(panel, C.field, C.line)
     LayoutHelpers.SetDimensions(frame, 180, 180)
-    LayoutHelpers.AtLeftTopIn(frame, panel, 24, 64)
+    LayoutHelpers.AtLeftTopIn(frame, panel, 24, top)
     Widgets.MapPicture(frame)
     local title = Theme.Cell(panel, 15, C.text, true)
     title.Left:Set(function() return frame.Left() end)
@@ -982,7 +985,7 @@ function LobbyView:OpenMapPicker()
     search.Left:Set(function() return panel.Left() + Scale(228) end)
     search.Right:Set(function() return panel.Right() - Scale(24) end)
     search.Width:Set(function() return search.Right() - search.Left() end)
-    LayoutHelpers.AtTopIn(search, panel, 64)
+    LayoutHelpers.AtTopIn(search, panel, top)
     local names = {}
     local function NameOf(path)
         if names[path] == nil then
@@ -1027,7 +1030,7 @@ function LobbyView:OpenMapPicker()
     list.Left:Set(search.Left)
     list.Right:Set(search.Right)
     list.Top:Set(function() return search.Bottom() + Scale(10) end)
-    list.Bottom:Set(function() return panel.Bottom() - Scale(70) end)
+    list.Bottom:Set(function() return panel.Bottom() - Scale(foot + 50) end)
     local currentFile = string.lower(api.GameInfo().GameOptions.ScenarioFile or '')
     local function Fill()
         local filter = string.lower(search.edit:GetText())
@@ -1054,7 +1057,7 @@ function LobbyView:OpenMapPicker()
     end
     local cancel = Theme.Button(panel, 'Cancel', function() cover:Destroy() end, 'secondary', { width = 120 })
     LayoutHelpers.AtRightIn(cancel, panel, 24)
-    LayoutHelpers.AtBottomIn(cancel, panel, 20)
+    LayoutHelpers.AtBottomIn(cancel, panel, foot)
     local pick = Theme.Button(panel, 'Use this map', function()
         local item = list:Selected() or chosen
         if item then
@@ -1063,7 +1066,7 @@ function LobbyView:OpenMapPicker()
         cover:Destroy()
     end, 'primary', { width = 170 })
     pick.Right:Set(function() return cancel.Left() - Scale(12) end)
-    LayoutHelpers.AtBottomIn(pick, panel, 20)
+    LayoutHelpers.AtBottomIn(pick, panel, foot)
 end
 
 -- ---------------------------------------------------------------------------------------------------------------
@@ -1078,8 +1081,9 @@ function LobbyView:OpenSaves()
     for _, save in restore.List() or {} do
         table.insert(saves, 1, save)
     end
-    local shown = math.min(table.getn(saves), 7)
-    local cover = Widgets.Modal(self.root, 640, 150 + math.max(shown, 1) * 46 + (restore.Active() and 46 or 0))
+    local rest = 150 + (restore.Active() and 46 or 0) -- all but the saves' rows
+    local shown = math.min(table.getn(saves), 7, math.floor((Widgets.DialogHeight(1000) - rest) / 46))
+    local cover = Widgets.Modal(self.root, 640, rest + math.max(shown, 1) * 46)
     local panel = cover.panel
     local title = Theme.Title(panel, 'Continue a saved game', 18, C.text)
     LayoutHelpers.AtLeftTopIn(title, panel, 24, 20)
@@ -1707,16 +1711,22 @@ function LobbyView:Build()
     self.chatBack = 0
     self.chatCount = 0
     -- Older lines than the panel has room for: a finger and the wheel go back to them.
-    local older = {}
-    function older:Scrolled()
+    local history = Group(chat)
+    history.Left:Set(chat.Left)
+    history.Right:Set(chat.Right)
+    history.Top:Set(chat.Top)
+    history.Bottom:Set(field.Top)
+    Theme.SizeFromEdges(history)
+    function history:Scrolled()
         local shown = math.min(view.chatFit, view.chatCount)
         return view.chatCount - view.chatBack - shown + 1, shown, view.chatCount
     end
-    Widgets.FollowFinger(chat, older, function(first)
-        view.chatBack = math.max(0, view.chatCount - math.min(view.chatFit, view.chatCount) + 1 - first)
+    Widgets.FollowFinger(history, history, function(first)
+        local _, shown, total = history:Scrolled()
+        view.chatBack = total - shown + 1 - first
         view:PaintChat()
     end)
-    Theme.WheelArea(chat, function(up) chat:ScrollLines('Vert', up and -3 or 3) end)
+    Theme.WheelArea(history, function(up) history:ScrollLines('Vert', up and -3 or 3) end)
 
     -- Right: map, mods and restrictions, options.
     local modsHeight = low and 70 or 64
