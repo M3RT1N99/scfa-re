@@ -163,10 +163,9 @@ local function ScfaClassDefaults()
     end
 end
 
-local function ScfaFollowDeviceClass()
-    local current = scfaDevice and Prefs.GetFromCurrentProfile('options')
-    local filledFor = current and Prefs.GetFromCurrentProfile(scfaDeviceClassField)
-    if not current or filledFor == scfaDevice.class then
+local function ScfaFollowDeviceClass(current)
+    local filledFor = Prefs.GetFromCurrentProfile(scfaDeviceClassField)
+    if filledFor == scfaDevice.class then
         return
     end
     filledFor = filledFor or scfaDevice.olderProfile
@@ -395,9 +394,11 @@ do
 
     local baseGetCurrent = GetCurrent
     function GetCurrent()
-        GetOptionsData()
-        ScfaFollowDeviceClass()
-        return baseGetCurrent()
+        local current = baseGetCurrent()
+        if scfaDevice then
+            ScfaFollowDeviceClass(current)
+        end
+        return current
     end
 
     local baseSetValue = SetValue

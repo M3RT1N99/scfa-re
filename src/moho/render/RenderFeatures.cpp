@@ -164,8 +164,8 @@ namespace moho::render
       gpu.device = ClassifyDevice(facts, gpu.facts, gpu.verdict, ren_DeviceClass);
       gpu.olderProfile = ClassOfOlderProfile(facts, gpu.facts, gpu.verdict);
       scfa::Logf(
-        "render features: graphics card '%s' (%s, %llu MiB of its own memory%s), %d processors, %llu MiB of memory: new "
-        "settings start on the %s class%s%s%s",
+        "render features: graphics card '%s' (%s, %llu MiB of its own memory%s), %d processors, %llu MiB of memory: "
+        "new settings start on the %s class%s%s%s",
         gpu.adapter.c_str(),
         gpu.facts.integrated ? "integrated" : "discrete",
         static_cast<unsigned long long>(gpu.facts.dedicatedVideoMemory >> 20U),
@@ -249,8 +249,8 @@ namespace moho::render
         }
         LuaPlus::LuaObject entry;
         entry.AssignNewTable(state, 0, 0);
-        for (int index = 0; index < kDeviceClassCount; ++index) {
-          entry.SetString(DeviceClassKey(static_cast<DeviceClass>(index)), keys[static_cast<std::size_t>(index)].c_str());
+        for (std::size_t index = 0; index < keys.size(); ++index) {
+          entry.SetString(DeviceClassKey(static_cast<DeviceClass>(index)), keys[index].c_str());
         }
         options.SetObject(option.c_str(), entry);
       };
@@ -259,9 +259,9 @@ namespace moho::render
         if (!Supported(feature, api)) {
           continue;
         }
-        for (int index = 0; index < kDeviceClassCount; ++index) {
+        for (std::size_t index = 0; index < keys.size(); ++index) {
           const int level = StartingLevel(feature, api, static_cast<DeviceClass>(index));
-          keys[static_cast<std::size_t>(index)] = feature.states[static_cast<std::size_t>(level)].key;
+          keys[index] = feature.states[static_cast<std::size_t>(level)].key;
         }
         add(feature.key, keys);
       }
@@ -270,8 +270,8 @@ namespace moho::render
         if (FindFeature(option) != nullptr) {
           continue;
         }
-        for (int index = 0; index < kDeviceClassCount; ++index) {
-          keys[static_cast<std::size_t>(index)] = StartingStateKey(option, static_cast<DeviceClass>(index));
+        for (std::size_t index = 0; index < keys.size(); ++index) {
+          keys[index] = StartingStateKey(option, static_cast<DeviceClass>(index));
         }
         add(option, keys);
       }

@@ -52,7 +52,8 @@ namespace moho::render
   struct DeviceVerdict
   {
     DeviceClass deviceClass = DeviceClass::High;
-    std::string reason; // why: "phone or tablet", "integrated, 4 processors", GpuVerdict's, "ren_DeviceClass"; "" if High
+    // Why: "phone or tablet", "integrated, 4 processors", the GpuVerdict's, "ren_DeviceClass"; empty for High.
+    std::string reason;
   };
 
   // Integrated graphics are in the Low class with this many processors or fewer, or with less memory than this: a

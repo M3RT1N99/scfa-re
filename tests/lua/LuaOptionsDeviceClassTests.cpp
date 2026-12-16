@@ -117,6 +117,7 @@ namespace
   {
     EXPECT_EQ(Str("return Held()"), "0 fps60 false false 1");
     EXPECT_EQ(Str("return profile.options.fps_limit"), "fps60");
+    EXPECT_EQ(Str("return profile.scfa_device_class"), "low");
     // As the options' states have them: a number and a boolean, not their text.
     EXPECT_EQ(Str("return type(profile.options.render_scale)"), "number");
     EXPECT_EQ(Str("return type(profile.options.scfa_menu_battle)"), "boolean");
@@ -155,12 +156,12 @@ namespace
       " fidelity = 2, graphics_api = 'd3d12' } }"
     );
     EXPECT_EQ(Str("return Held()"), "75 fps60 false false 2");
+    EXPECT_EQ(Str("return profile.options.fps_limit"), "fps60");
     EXPECT_EQ(Str("return profile.scfa_device_class"), "low");
-    EXPECT_EQ(Num("return saves"), 1.0);
-    // What the player turns back on stays on.
-    Run("profile.options.scfa_menu_battle = true profile.options.fps_limit = 'off'");
+    // What the player turns back on stays on, and nothing is written again.
+    Run("profile.options.scfa_menu_battle = true profile.options.fps_limit = 'off' saves = 0");
     EXPECT_EQ(Str("return Held()"), "75 off false true 2");
-    EXPECT_EQ(Num("return saves"), 1.0);
+    EXPECT_EQ(Num("return saves"), 0.0);
   }
 
   TEST_F(
@@ -200,7 +201,7 @@ namespace
   {
     Run("api = '' profile = { options = { fps_limit = 'off' } } GetCurrent()");
     EXPECT_TRUE(Bool("return profile.scfa_device_class == nil and profile.options.fps_limit == 'off'"));
-    Run("profile = nil api = 'vulkan'"); // no profile at all
+    Run("api = 'vulkan' profile = nil"); // and no profile at all
     EXPECT_EQ(Str("return Held()"), "0 fps60 false false 1");
   }
 } // namespace
