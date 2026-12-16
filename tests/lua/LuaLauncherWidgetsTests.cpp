@@ -31,13 +31,13 @@ namespace
         local function Edge()
           return { Set = function(self, value) self.value = value end }
         end
-        -- A layout value as MAUI's: a number or a function of others, read by calling it.
+        -- A layout value as MAUI's: a number, a function of others or another value, read by calling it.
         function Var(value)
           local var = { value = value }
           function var:Set(v) self.value = v end
           return setmetatable(var, { __call = function(self)
-            if type(self.value) == 'function' then return self.value() end
-            return self.value
+            if type(self.value) == 'number' then return self.value end
+            return self.value()
           end })
         end
         function Control()
@@ -341,7 +341,8 @@ namespace
     EXPECT_TRUE(Bool("return area:IsScrollable('Vert') and not area:IsScrollable('Horz')"));
     Run("area:ScrollLines('Vert', 3)");
     EXPECT_EQ(Num("return list.first"), 4.0);
-    EXPECT_EQ(Str("return table.concat({ area:GetScrollValues('Vert') }, ',')"), "0,20,3,8");
+    Run("least, most, top, bottom = area:GetScrollValues('Vert')");
+    EXPECT_EQ(Str("return least .. ',' .. most .. ',' .. top .. ',' .. bottom"), "0,20,3,8");
     Run("area:ScrollLines('Vert', 100)");
     EXPECT_EQ(Num("return list.first"), 16.0);
     Run("area:ScrollLines('Vert', -100)");

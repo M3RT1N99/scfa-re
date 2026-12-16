@@ -140,7 +140,7 @@ namespace
     Run("room:AddChat('Ann', 'short')");
     EXPECT_EQ(Str("return Lines()"), "||Ann: short");
     Run("room:AddChat('Bob', 'this one needs more than one line of the panel')");
-    EXPECT_EQ(Str("return Lines()"), "Bob: this one needs|more than one line of|the panel");
+    EXPECT_EQ(Str("return Lines()"), "Bob: this one needs more|than one line of the|panel");
   }
 
   TEST_F(

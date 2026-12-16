@@ -158,8 +158,9 @@ namespace
   {
     Run(kPhone);
     Start();
+    // The profile keeps the step nearest the display's scale, the layout takes the largest the window has room for.
+    EXPECT_EQ(Num("return options.menu_scale"), 3);
     EXPECT_EQ(Num("return layout"), 2.5);
-    EXPECT_EQ(Num("return options.menu_scale"), 2.5);
     Run("options = {} Window(3088, 1440, 3.75)");
     Start();
     EXPECT_EQ(Num("return layout"), 3.5);
@@ -182,8 +183,8 @@ namespace
     EXPECT_EQ(Num("return layout"), 2.5);
     EXPECT_TRUE(Bool("return options.ui_scale == nil"));
     Run("profile = 1 Seed()");
-    EXPECT_EQ(Num("return options.ui_scale"), 2.5);
-    EXPECT_EQ(Num("return options.menu_scale"), 2.5);
+    EXPECT_EQ(Num("return options.ui_scale"), 3);
+    EXPECT_EQ(Num("return options.menu_scale"), 3);
     EXPECT_TRUE(Bool("return options.ui_scale_auto"));
     // What the player chose since stays.
     Run("options.menu_scale = 2 options.ui_scale_auto = false options.ui_scale = 1.5 Seed()");
@@ -199,7 +200,7 @@ namespace
     Run(kPhone);
     Start();
     Run("BeginScreen(false) BeginScore()");
-    EXPECT_EQ(Num("return layout"), 1080.0 / 768.0);
+    EXPECT_FLOAT_EQ(Num("return layout"), 1080.0 / 768.0);
     EXPECT_TRUE(Bool("return charts == layout"));
     Run("BeginScreen(true)");
     EXPECT_EQ(Num("return layout"), 2.5);
@@ -232,7 +233,7 @@ namespace
     )");
     Start();
     Run("button = Control() dialog = Fitted(800, 600, function() built = layout return Control({ button }) end)");
-    EXPECT_EQ(Num("return built"), 1.8);
+    EXPECT_FLOAT_EQ(Num("return built"), 1.8);
     EXPECT_EQ(Num("return layout"), 2.5);
     EXPECT_EQ(Num("return Width(dialog)"), 180);
     EXPECT_EQ(Num("return Width(button)"), 180);

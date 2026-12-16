@@ -36,6 +36,8 @@ namespace
             return { GetVersion = function() return '3840' end }
           elseif path == '/scfa/modules/lua/ui/launcher/battle.lua' then
             return battle
+          elseif path == '/scfa/modules/lua/ui/launcher/theme.lua' then
+            return { Clicks = function(text) return text end }
           end
           return {}
         end
@@ -932,8 +934,10 @@ namespace
     Run(R"(
       function GetDisplayScale() return 1 end
       function FafOnline_DesktopNotice() end
-      function import(path) return {} end
-      options = { ui = { items = { { key = 'ui_scale', custom = { states = {} } } } } }
+      function import(path)
+        return path == '/scfa/modules/lua/ui/uiscale.lua' and { Steps = { 1, 2, 2.5 } } or {}
+      end
+      options = { ui = { items = { { key = 'ui_scale', custom = { states = { { key = 2 } } } } } } }
     )");
     for (const char* file : {"/../../../../lua/options/options.lua", "/optionspage.lua"}) {
       std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + file, std::ios::binary);
@@ -964,6 +968,16 @@ namespace
     EXPECT_TRUE(Bool("return menu.scfa_steam_status ~= nil and menu.scfa_steam_overlay ~= nil"));
     // The pre-game sizes go to Menu Settings, the in-game UI scale stays under Interface.
     EXPECT_TRUE(Bool("return menu.menu_scale ~= nil and menu.menu_text_scale ~= nil and menu.ui_scale == nil"));
+    // Each has the steps a touch screen adds to the 200 % it ends at, once.
+    Run(R"(
+      function Largest(item)
+        local states = item.custom.states
+        return states[table.getn(states) - 1].key .. ' ' .. states[table.getn(states)].text
+      end
+    )");
+    EXPECT_EQ(Str("return Largest(view.ui.items[1])"), "2 250%");
+    EXPECT_EQ(Str("return Largest(menu.menu_scale)"), "2 250%");
+    EXPECT_EQ(Str("return Largest(menu.menu_text_scale)"), "2 250%");
     EXPECT_TRUE(Bool("return view.menu.items[1].type == 'header' and view.menu.items[2].key == 'menu_scale'"));
     EXPECT_TRUE(Bool("return menu.scfa_menu_battle and menu.scfa_auto_update and menu.scfa_reduce_motion ~= nil"));
   }
