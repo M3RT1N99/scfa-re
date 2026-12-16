@@ -46,7 +46,11 @@ namespace scfa::gal
     char text[16] = {};
     std::size_t length = 0;
     if (::getenv_s(&length, text, sizeof(text), SCFA_ENV("GPU_PROFILE")) != 0 || length == 0U) {
+#if SCFA_PLATFORM_ANDROID // the test build measures by itself: a phone has no environment to set
+      return 1800;
+#else
       return 0;
+#endif
     }
     return std::max(0, std::atoi(text));
   }
