@@ -378,22 +378,22 @@ namespace scfa::online
     const std::string& session
   )
   {
-#if SCFA_PLATFORM_ANDROID // faf-uid has no Android version (FAForever/uid#18): Linux's sources are "invalid" there
-    // FAF's lobby would get details that hardly tell one phone from another, so none is sent.
-    static_cast<void>(session);
-    return std::unexpected(std::string("FAF's unique_id has no Android version yet: FAF's lobby can't be joined here"));
-#else
     if (!kFafUidKeyBuiltIn) {
       return std::unexpected(std::string("this build has no key for the unique_id"));
     }
+    const FafUidMachine machine = FafUid_ReadMachine();
+#if SCFA_PLATFORM_ANDROID // its other details are the same on every phone of a model
+    if (machine.uuid == "invalid") {
+      return std::unexpected(std::string("this phone gives the app no id for FAF's unique_id"));
+    }
+#endif
     if (!kFafUidPublicKeyPem.empty()) {
       const auto modulus = FafUid_ModulusFromPem(kFafUidPublicKeyPem);
       if (!modulus) {
         return std::unexpected(modulus.error());
       }
-      return FafUid_Encrypt(FafUid_Json(session, FafUid_ReadMachine()), *modulus);
+      return FafUid_Encrypt(FafUid_Json(session, machine), *modulus);
     }
-    return FafUid_Encrypt(FafUid_Json(session, FafUid_ReadMachine()), kFafUidModulus);
-#endif
+    return FafUid_Encrypt(FafUid_Json(session, machine), kFafUidModulus);
   }
 } // namespace scfa::online

@@ -2010,6 +2010,13 @@ TEST(
   if (!scfa::online::FafUid_KeyBuiltIn()) {
     GTEST_SKIP() << "this build has no key for the unique_id";
   }
+
+#if SCFA_PLATFORM_ANDROID // only the app can ask for the phone's id, and there is no unique_id without one
+  if (std::getenv("SCFA_ANDROID_ID") == nullptr) {
+    EXPECT_FALSE(scfa::online::FafUid_Make("1234"));
+    GTEST_SKIP() << "SCFA_ANDROID_ID isn't set";
+  }
+#endif
   const auto made = scfa::online::FafUid_Make("1234");
   ASSERT_TRUE(made) << made.error();
   const std::string whole = Base64Decode(*made);

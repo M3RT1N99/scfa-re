@@ -44,8 +44,12 @@ else()
     "${PROJECT_SOURCE_DIR}/src/platform/posix/HttpPosix.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/posix/LocalSocketPosix.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/posix/ProcessPosix.cpp"
-    "${PROJECT_SOURCE_DIR}/src/platform/posix/SecretStorePosix.cpp"
-    FafUidMachinePosix.cpp)
+    "${PROJECT_SOURCE_DIR}/src/platform/posix/SecretStorePosix.cpp")
+  if(SCFA_PLATFORM_ANDROID)
+    target_sources(scfa_online PRIVATE FafUidMachineAndroid.cpp)
+  else()
+    target_sources(scfa_online PRIVATE FafUidMachinePosix.cpp)
+  endif()
   find_package(Threads REQUIRED)
   # dlopen for the Steam client's library (SteamLink.cpp), in libdl before glibc 2.34.
   target_link_libraries(scfa_online PUBLIC scfa_mbedtls Threads::Threads ${CMAKE_DL_LIBS})

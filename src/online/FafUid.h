@@ -17,7 +17,7 @@
  *   base64 and the encrypted key in base64 (344 characters).
  *
  * The details are read as faf-uid reads them on each system (FafUidMachine*.cpp); one it can't read is "invalid",
- * as faf-uid writes it.
+ * as faf-uid writes it. FAF has released no faf-uid for Android: there they are what an app is told of its phone.
  */
 
 #include <array>
@@ -76,8 +76,8 @@ namespace scfa::online
   [[nodiscard]] bool FafUid_KeyBuiltIn();
 
   /**
-   * The unique_id for `session`, made from this computer's details and FAF's key; why not, without the key or on
-   * Android, which faf-uid has no version for.
+   * The unique_id for `session`, made from this computer's details and FAF's key; why not, without the key or on a
+   * phone that gives the app no id.
    */
   [[nodiscard]] std::expected<std::string, std::string> FafUid_Make(const std::string& session);
 } // namespace scfa::online
