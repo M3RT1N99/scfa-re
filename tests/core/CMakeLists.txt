@@ -19,6 +19,7 @@ add_executable(scfa_core_tests EXCLUDE_FROM_ALL
   TelemetryTests.cpp
   LoggingTests.cpp
   HeapTests.cpp
+  FastCoresTests.cpp
   ConsoleTests.cpp
   LocFormatTests.cpp
   LaunchArgsTests.cpp
