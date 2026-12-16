@@ -50,6 +50,7 @@
 #include "moho/net/CRejoinFeed.h"
 #include "moho/net/LauncherLink.h"
 #include "moho/net/Common.h"
+#include "moho/app/BackgroundRule.h"
 #include "moho/app/CWaitHandleSet.h"
 #include "moho/app/OnlineLauncher.h"
 #include "moho/app/SteamStatus.h"
@@ -62,6 +63,7 @@
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/render/Backdrop.h"
 #include "moho/render/FrameLimiter.h"
 #include "moho/render/RenderFeatures.h"
 #include "moho/task/CTaskThread.h"
@@ -1468,6 +1470,29 @@ namespace
     "cap is held on average, or doesn't (0). Read each frame.",
     &sc_FrameTimeCarry
   );
+
+#if SCFA_PLATFORM_ANDROID // a phone stops an app the player leaves (platform/Background.h)
+  /** Added in our engine implementation: says what would have to go on if the player left the app now. */
+  void TellWhatGoesOn()
+  {
+    using moho::EWldFrameAction;
+    const EWldFrameAction action = moho::WLD_GetFrameAction();
+    const bool playing = action == EWldFrameAction::Playing && !moho::REN_BackdropActive();
+    const moho::CWldSession* const game = playing ? moho::WLD_GetActiveSession() : nullptr;
+
+    moho::UnderWay underWay;
+    underWay.here = platform::background::PlayerIsHere();
+    underWay.playing = playing;
+    underWay.loading =
+      action != EWldFrameAction::Playing && action != EWldFrameAction::Inactive && action != EWldFrameAction::Exit;
+    underWay.network = moho::NET_UDPConnectorOpen() && (game == nullptr || game->IsGameOver == 0);
+    underWay.asking = moho::ONLINE_Asking();
+    underWay.downloading = moho::LIBRARY_Downloading() || moho::UPDATES_Downloading();
+
+    static moho::BackgroundRule rule;
+    platform::background::Set(rule.NeedOf(underWay, moho::BackgroundRule::Clock::now()));
+  }
+#endif
 } // namespace
 
 void CScApp::Main()
@@ -1565,6 +1590,9 @@ void CScApp::Main()
     }
   }
 
+#if SCFA_PLATFORM_ANDROID // a phone stops an app the player leaves (platform/Background.h)
+  TellWhatGoesOn(); // before the session's step, which loads for seconds with the window system's events read in it
+#endif
   if (!moho::WLD_Frame(smoothedFrameSeconds) && gShellApp != nullptr) {
     gShellApp->ExitMainLoop();
   }

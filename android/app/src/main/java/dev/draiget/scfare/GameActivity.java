@@ -44,6 +44,11 @@ public class GameActivity extends SDLActivity {
         return true;
     }
 
+    /** What goes on once the player has left the app (src/platform/Background.h, from the engine's thread). */
+    public void keepRunning(int need) {
+        runOnUiThread(() -> KeepRunning.need(this, KeepRunning.Need.values()[need]));
+    }
+
     /**
      * The engine's update (platform/Process.h InstallPackage, through JNI from its thread): the downloaded APK to the
      * system's installer (SelfUpdate). Null when it took the APK, else why not.
@@ -94,6 +99,18 @@ public class GameActivity extends SDLActivity {
                 event.getSource());
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        KeepRunning.entered(this);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        KeepRunning.left(this);
     }
 
     @Override

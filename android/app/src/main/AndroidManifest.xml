@@ -8,6 +8,12 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <!-- FAF's sign-in, its vaults and the games online. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- KeepRunning: what the player left behind goes on, with the screen off too. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Its notification, for players who allow the app's in Android's settings: the app works without, and doesn't ask. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The engine's updates: a release's APK to the system's installer, which asks the player (SelfUpdate). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Hearing a computer's share announce itself (PcShare.Finder): many phones drop multicast without this lock. -->
@@ -56,6 +62,16 @@
             android:taskAffinity="${applicationId}.logs"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|density|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+        <!-- Android has no kind of service for a game: dataSync is for transfers and ends after six hours a day. -->
+        <service
+            android:name=".KeepRunning"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps what the player left behind in the game: a game played alone until they are back, loading and downloads until they are done, and a game with others, who wait for this phone." />
+        </service>
 
         <!-- Share log's zips (Logs), read-only, for the app the share sheet hands one to. -->
         <provider

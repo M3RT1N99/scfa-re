@@ -30,6 +30,11 @@ final class Exits {
         A process listed twice crashed first and was closed later.
         """;
     private static final String TIME = "yyyy-MM-dd HH:mm:ss"; // as in scfa_diag.log
+    /** The note's end for a process that KeepRunning ended for the player. */
+    private static final String SWIPED_AWAY = ", swiped away";
+
+    /** What Android keeps with this process, first set on the engine's thread. */
+    private static volatile String sNote = "";
 
     private Exits() {}
 
@@ -44,7 +49,16 @@ final class Exits {
         } catch (PackageManager.NameNotFoundException e) {
             throw new IllegalStateException(e);
         }
-        String note = "game " + version + ", started " + format(TIME, System.currentTimeMillis());
+        note(context, "game " + version + ", started " + format(TIME, System.currentTimeMillis()));
+    }
+
+    /** Just before KeepRunning ends the process of an app the player swiped away: for Android that is a kill like any. */
+    static void noteSwipedAway(Context context) {
+        note(context, sNote + SWIPED_AWAY);
+    }
+
+    private static void note(Context context, String note) {
+        sNote = note;
         context.getSystemService(ActivityManager.class).setProcessStateSummary(note.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -60,10 +74,13 @@ final class Exits {
             text.append("\nNone yet.\n");
         }
         for (ApplicationExitInfo exit : exits) {
-            text.append('\n').append(format(TIME, exit.getTimestamp())).append("  ").append(reason(exit)).append('\n');
-            byte[] note = exit.getProcessStateSummary();
-            if (note != null) {
-                line(text, new String(note, StandardCharsets.UTF_8));
+            byte[] summary = exit.getProcessStateSummary();
+            String note = summary != null ? new String(summary, StandardCharsets.UTF_8) : "";
+            String game = note.replace(SWIPED_AWAY, "");
+            text.append('\n').append(format(TIME, exit.getTimestamp())).append("  ")
+                .append(game.equals(note) ? reason(exit) : "swiped away, on the user's request").append('\n');
+            if (!game.isEmpty()) {
+                line(text, game);
             }
             boolean onScreen = exit.getImportance() <= RunningAppProcessInfo.IMPORTANCE_VISIBLE;
             long memory = exit.getRss(); // in kB, 0 when Android hadn't measured it yet

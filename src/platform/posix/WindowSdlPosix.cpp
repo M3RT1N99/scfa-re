@@ -8,6 +8,7 @@
 #include "platform/sdl/WindowSdlPlatform.h"
 
 #include <cstdint>
+#include <ctime>
 #include <string>
 #include <vector>
 
@@ -22,9 +23,11 @@
 #include "platform/Window.h"
 #include "platform/posix/Win32WindowPosix.h"
 #include "platform/sdl/SetFocusRaise.h"
-#if SCFA_PLATFORM_ANDROID // the activity's numbers for the touch layer's millimetre
+#if SCFA_PLATFORM_ANDROID // the activity's numbers for the touch layer's millimetre, the player's leaving the app
+#include "platform/Background.h"
 #include "platform/sdl/TouchSdl.h"
 #include "platform/touch/ScreenSize.h"
+#include "scfa/core/utils/Logging.h"
 #endif
 
 namespace
@@ -268,6 +271,51 @@ namespace
     return called && taken;
   }
 
+  /// What goes on once the player has left the app (platform::background::Set), and whether they are in it.
+  platform::background::Need gGoesOn = platform::background::Need::Nothing;
+  bool gPlayerIsHere = true;
+
+  [[nodiscard]] const char* GoesOnText()
+  {
+    using platform::background::Need;
+    switch (gGoesOn) {
+    case Need::Moment:
+      return "nothing is under way yet";
+    case Need::Kept:
+      return "the game waits";
+    case Need::Work:
+      return "loading or a download goes on";
+    case Need::Network:
+      return "the network goes on";
+    default:
+      return "nothing goes on";
+    }
+  }
+
+  // The player leaves the app or comes back. The engine's log says when, with the phone's time: a game Android ended in
+  // between stops in the middle of whatever it did. SDL gives these events to its watchers alone, on the game's thread,
+  // before it holds that thread.
+  bool SDLCALL OnLeaving(
+    void*,
+    SDL_Event* const event
+  )
+  {
+    if (event->type == SDL_EVENT_DID_ENTER_BACKGROUND || event->type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+      const std::time_t now = std::time(nullptr);
+      std::tm local{};
+      (void)::localtime_r(&now, &local);
+      char clock[16] = {};
+      (void)std::strftime(clock, sizeof(clock), "%H:%M:%S", &local);
+      gPlayerIsHere = event->type == SDL_EVENT_DID_ENTER_FOREGROUND;
+      if (gPlayerIsHere) {
+        scfa::Logf("The player is back in the app at %s", clock);
+      } else {
+        scfa::Logf("The player left the app at %s: %s", clock, GoesOnText());
+      }
+    }
+    return true;
+  }
+
   std::string InstallPackageHook(
     const char* const utf8Apk
   )
@@ -340,6 +388,8 @@ namespace platform::window::sdl
     platform::process::gOpenInBrowserHook = &OpenInBrowserHook;
     platform::process::gShareLogsHook = &ShareLogsHook;
     platform::process::gInstallPackageHook = &InstallPackageHook;
+    (void)SDL_AddEventWatch(&OnLeaving, nullptr);
+    platform::background::Set(platform::background::Need::Moment); // the engine's own start, until its first frame
 #endif
   }
 
@@ -609,7 +659,7 @@ namespace platform::window::sdl
   }
 } // namespace platform::window::sdl
 
-#if SCFA_PLATFORM_ANDROID // the game's surface marks its touch events for the touch layer (GameSurface.java)
+#if SCFA_PLATFORM_ANDROID // the app's Java side: the surface marks its touch events (GameSurface.java), KeepRunning
 // The game's surface (android/app's GameSurface) marks what SDL does not pass on of its touch events, on the thread
 // that gives SDL the fingers, around SDL's own events of that touch event (platform/sdl/TouchSdl.h).
 extern "C" JNIEXPORT void JNICALL Java_dev_draiget_scfare_GameSurface_moveDone(
@@ -628,5 +678,31 @@ extern "C" JNIEXPORT void JNICALL Java_dev_draiget_scfare_GameSurface_palm(
 {
   // SDL's finger is Android's pointer id + 1 (SDL_androidtouch.c, Android_OnTouch).
   platform::window::touch::MarkPalm(static_cast<std::uint64_t>(pointer) + 1);
+}
+
+void platform::background::Set(
+  const Need need
+)
+{
+  if (need == gGoesOn) {
+    return;
+  }
+  gGoesOn = need;
+  if (!gPlayerIsHere) {
+    scfa::Logf("The player is away: %s", GoesOnText());
+  }
+  // SDL holds the game's thread once the player has left the app, unless the hint says no; it reads it at every pump
+  // (dependencies/patches/sdl3_3_4_18_scfa_android_background.md).
+  const bool held = need == Need::Nothing || need == Need::Kept;
+  (void)SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, held ? "1" : "0");
+  // And the app sees to it that Android leaves the game its process and its network (KeepRunning.java).
+  (void)CallActivity("keepRunning", "(I)V", [need](JNIEnv* const env, const jobject activity, const jmethodID method) {
+    env->CallVoidMethod(activity, method, static_cast<jint>(need));
+  });
+}
+
+bool platform::background::PlayerIsHere() noexcept
+{
+  return gPlayerIsHere;
 }
 #endif

@@ -4517,6 +4517,17 @@ bool moho::ONLINE_Running()
   return static_cast<bool>(gService);
 }
 
+bool moho::ONLINE_Asking()
+{
+  if (!gService) {
+    return false;
+  }
+  const FafAuth::State signIn = gService->auth.GetState();
+  return signIn == FafAuth::State::Working || signIn == FafAuth::State::WaitingForApproval ||
+    gService->matchmaking == "searching" || gService->matchmaking == "found" ||
+    gService->match == MatchState::Preparing || (gServerRequest && !gServerRequest->done.load());
+}
+
 void moho::ONLINE_Frame()
 {
   // SCFA_ONLINE_AUTOTEST=screens (a test hook): the launcher walks through every screen it opens and back, then quits

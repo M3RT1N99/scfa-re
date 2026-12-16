@@ -34,7 +34,15 @@ namespace
    * boost's `weak_ptr` copy, which takes `px` through `lock()` so a dead pointee isn't copied. Callers lock
    * `mNatTraversalProvider` directly, which gives the same empty result once the provider is gone.
    */
+
+  // Added in our engine implementation: NET_UDPConnectorOpen's count.
+  std::atomic<int> gOpenConnectors{0};
 } // namespace
+
+bool moho::NET_UDPConnectorOpen() noexcept
+{
+  return gOpenConnectors.load() > 0;
+}
 
 /**
  * Returns UDP transport protocol tag for this connector implementation.
@@ -99,6 +107,8 @@ CNetUDPConnector::~CNetUDPConnector()
 
   // Release weak_ptr to NAT traversal provider
   mNatTraversalProvider.reset();
+
+  --gOpenConnectors;
 }
 
 /**
@@ -161,6 +171,7 @@ CNetUDPConnector::CNetUDPConnector(
     });
     threadStarted->store(true);
   }
+  ++gOpenConnectors; // only now: a constructor that threw has no destructor to count it out again
 
   const auto natProviderWeak = mNatTraversalProvider;
   if (const auto natProvider = natProviderWeak.lock()) {

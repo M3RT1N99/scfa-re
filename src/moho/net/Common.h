@@ -306,6 +306,12 @@ namespace moho
   INetConnector* NET_MakeUDPConnector(u_short port, std::weak_ptr<INetNATTraversalProvider> prov);
 
   /**
+   * Added in our engine implementation: whether a UDP connector is open in this process, as one is in a lobby or a game
+   * with other computers. One played alone has none.
+   */
+  [[nodiscard]] bool NET_UDPConnectorOpen() noexcept;
+
+  /**
    * Creates non-blocking TCP listening connector bound to `port`.
    */
   INetConnector* NET_MakeTCPConnector(u_short port);

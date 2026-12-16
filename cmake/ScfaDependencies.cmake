@@ -617,7 +617,8 @@ scfa_dependency_patches(libjuice download
 scfa_dependency_patches(libdatachannel download
   libdatachannel_0_24_6_scfa_algorithm_include.patch)
 scfa_dependency_patches(SDL3 download
-  sdl3_3_4_18_scfa_clipboard_window.patch)
+  sdl3_3_4_18_scfa_clipboard_window.patch
+  sdl3_3_4_18_scfa_android_background.patch)
 if(NOT SCFA_FREETYPE_DIR AND NOT DEFINED ENV{SCFA_FREETYPE_DIR})
   scfa_dependency_patches(freetype download
     freetype_2_15_0_scfa_oom.patch)

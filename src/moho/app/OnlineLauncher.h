@@ -84,4 +84,15 @@ namespace moho
 
   /** Ends the update and game files downloads (moho/app/LauncherUpdates.cpp). */
   void UPDATES_Shutdown();
+
+  // What goes on once the player has left the app on a phone (moho/app/BackgroundRule.h), on the main thread.
+
+  /**
+   * Whether the launcher waits for an answer the player asked for: a sign-in in the browser, a match, a server's lobby.
+   */
+  [[nodiscard]] bool ONLINE_Asking();
+  /** Whether a map, a mod or a replay is being downloaded or unpacked. */
+  [[nodiscard]] bool LIBRARY_Downloading();
+  /** Whether an update or FAF's game files are being downloaded. */
+  [[nodiscard]] bool UPDATES_Downloading();
 } // namespace moho

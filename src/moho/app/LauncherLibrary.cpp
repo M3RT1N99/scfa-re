@@ -2596,6 +2596,14 @@ namespace
     return 1;
   }
 
+  /** A map's, mod's or replay's download, until it is unpacked; the searches are none. */
+  [[nodiscard]] bool IsDownloadUnderWay(
+    const Job& job
+  )
+  {
+    return (job.kind == "map" || job.kind == "mod" || job.kind == "replay") && !job.done.load();
+  }
+
   /** table FafLibrary_Downloads(): the map, mod and replay downloads under way, oldest first. */
   int DownloadsBody(
     lua_State* const L
@@ -2605,7 +2613,7 @@ namespace
     {
       std::lock_guard<std::mutex> guard(gJobsLock);
       for (const auto& [id, job] : gJobs) {
-        if ((job->kind == "map" || job->kind == "mod" || job->kind == "replay") && !job->done.load()) {
+        if (IsDownloadUnderWay(*job)) {
           list.push_back(job);
         }
       }
@@ -2909,6 +2917,14 @@ void moho::LIBRARY_Shutdown()
   }
   // A switch to another server shuts the library down too, and its downloads after it go on as usual.
   gJobsStop = false;
+}
+
+bool moho::LIBRARY_Downloading()
+{
+  std::lock_guard<std::mutex> guard(gJobsLock);
+  return std::ranges::any_of(gJobs, [](const auto& entry) {
+    return IsDownloadUnderWay(*entry.second);
+  });
 }
 
 bool moho::LIBRARY_HasMap(

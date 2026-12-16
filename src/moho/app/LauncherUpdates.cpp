@@ -1344,6 +1344,11 @@ namespace
   UpdateLuaFuncDefBootstrap gUpdateLuaFuncDefBootstrap;
 } // namespace
 
+bool moho::UPDATES_Downloading()
+{
+  return gUpdate.busy.load() || gFiles.busy.load() || gLatest.busy.load();
+}
+
 void moho::UPDATES_Shutdown()
 {
   // A download gives up at its next piece or wait; the part it hadn't finished stays, and the next check goes on from

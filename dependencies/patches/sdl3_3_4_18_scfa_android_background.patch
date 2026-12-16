@@ -1,0 +1,50 @@
+diff -ruN a/src/video/android/SDL_androidevents.c b/src/video/android/SDL_androidevents.c
+--- a/src/video/android/SDL_androidevents.c
++++ b/src/video/android/SDL_androidevents.c
+@@ -79,7 +79,6 @@
+  * Android_ResumeSem and Android_PauseSem are signaled from Java_org_libsdl_app_SDLActivity_nativePause and Java_org_libsdl_app_SDLActivity_nativeResume
+  */
+ static bool Android_EventsInitialized;
+-static bool Android_BlockOnPause = true;
+ static bool Android_Paused;
+ static bool Android_PausedAudio;
+ static bool Android_Destroyed;
+@@ -87,7 +86,6 @@
+ void Android_InitEvents(void)
+ {
+     if (!Android_EventsInitialized) {
+-        Android_BlockOnPause = SDL_GetHintBoolean(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, true);
+         Android_Paused = false;
+         Android_Destroyed = false;
+         Android_EventsInitialized = true;
+@@ -128,10 +126,8 @@
+     }
+ #endif
+ 
+-    if (Android_BlockOnPause) {
+-        // We're blocking, also pause audio
+-        Android_PauseAudio();
+-    }
++    // scfa-re: blocking or not, as the game may block later in the same pause.
++    Android_PauseAudio();
+ 
+     Android_Paused = true;
+ }
+@@ -201,12 +197,11 @@
+ 
+ static Sint64 GetLifecycleEventTimeout(bool paused, Sint64 timeoutNS)
+ {
+-    if (Android_Paused) {
+-        if (Android_BlockOnPause) {
+-            timeoutNS = -1;
+-        } else if (timeoutNS == 0) {
+-            timeoutNS = SDL_MS_TO_NS(100);
+-        }
++    /* scfa-re: the hint as it is now, not as it was when SDL started: the game goes on while it loads, and blocks once it
++     * has loaded. When it doesn't block, a pump that isn't to wait doesn't: the game paces its own loop, and 100 ms in
++     * every pump ran it at half its speed. */
++    if (Android_Paused && SDL_GetHintBoolean(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, true)) {
++        timeoutNS = -1;
+     }
+     return timeoutNS;
+ }
