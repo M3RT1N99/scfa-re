@@ -88,6 +88,7 @@ end
 function Build(launcher, page)
     local view = { missions = nil, results = {}, jobs = {}, thumbJobs = {}, tab = 'mission' }
     launcher.coopView = view
+    local low = Theme.Low()
 
     local body = Group(page)
     body.Left:Set(page.Left)
@@ -96,12 +97,13 @@ function Build(launcher, page)
     body.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(body)
 
-    -- On the right the chosen mission, or the chosen game; on the left the missions over the games open now.
+    -- On the right the chosen mission, or the chosen game; on the left the missions over the games open now. A low
+    -- window has room for one of the lists: the tabs, over them there, turn both sides.
     local side = Group(body)
     side.Right:Set(body.Right)
     side.Top:Set(body.Top)
     side.Bottom:Set(body.Bottom)
-    side.Width:Set(function()
+    side.Width:Set(low and Scale(340) or function()
         local room = LayoutHelpers.InvScaleNumber(body.Width())
         return Scale(room >= 1300 and 380 or (room >= 900 and 320 or 270))
     end)
@@ -111,15 +113,24 @@ function Build(launcher, page)
     listArea.Left:Set(body.Left)
     listArea.Top:Set(body.Top)
     listArea.Bottom:Set(body.Bottom)
-    listArea.Right:Set(function() return side.Left() - Scale(24) end)
+    listArea.Right:Set(function() return side.Left() - Scale(low and 12 or 24) end)
     Theme.SizeFromEdges(listArea)
+    view.tabs = Widgets.Tabs(low and listArea or side, low and { { 'mission', 'Missions' }, { 'game', 'Open games' } } or
+        { { 'mission', 'Mission' }, { 'game', 'Game' } }, function(key)
+        view.tab = key
+        view:Paint()
+    end)
 
     -- The missions.
-    view.list = Widgets.VirtualList(listArea, {
-        { 'Mission', 0.46, function(item) return item.name end },
-        { 'Campaign', 0.36, function(item) return item.campaign end, C.muted },
+    local missionColumns = {
+        { 'Mission', low and 0.56 or 0.46, function(item) return item.name end },
+        { 'Campaign', low and 0.44 or 0.36, function(item) return item.campaign end, C.muted },
         { 'Faction', 0.18, function(item) return item.faction end, C.subtle },
-    }, function(item, double)
+    }
+    if low then
+        table.remove(missionColumns, 3) -- the details say it
+    end
+    view.list = Widgets.VirtualList(listArea, missionColumns, function(item, double)
         view.tab = 'mission'
         view:Choose(item)
         if double then
@@ -128,13 +139,18 @@ function Build(launcher, page)
     end, { sort = 'coop_missions' })
     view.list.Left:Set(listArea.Left)
     view.list.Right:Set(listArea.Right)
-    view.list.Top:Set(listArea.Top)
-    view.list.Bottom:Set(function() return listArea.Top() + math.floor(listArea.Height() * 0.46) end)
+    if low then
+        view.list.Top:Set(function() return view.tabs.Bottom() + Scale(4) end)
+        view.list.Bottom:Set(function() return listArea.Bottom() - Scale(20) end)
+    else
+        view.list.Top:Set(listArea.Top)
+        view.list.Bottom:Set(function() return listArea.Top() + math.floor(listArea.Height() * 0.46) end)
+    end
     Theme.SizeFromEdges(view.list)
     view.listNote = Theme.Paragraph(listArea, 13, C.subtle)
     view.listNote.Left:Set(listArea.Left)
     view.listNote.Right:Set(listArea.Right)
-    view.listNote.Top:Set(function() return listArea.Top() + Scale(40) end)
+    view.listNote.Top:Set(function() return view.list.Top() + Scale(40) end)
     view.loader = Theme.Loader(listArea)
     LayoutHelpers.AtHorizontalCenterIn(view.loader, listArea)
     view.loader.Top:Set(function() return view.list.Top() + math.floor(view.list.Height() / 2) end)
@@ -146,17 +162,17 @@ function Build(launcher, page)
     view.gamesCount = Theme.Text(listArea, '', 11, C.subtle)
     view.gamesCount.Left:Set(function() return gamesCaption.Right() + Scale(10) end)
     LayoutHelpers.AtVerticalCenterIn(view.gamesCount, gamesCaption)
-    view.games = Widgets.VirtualList(listArea, {
-        { 'Mission', 0.20, function(item) return GameCards.MapName(item.map) end, least = 100 },
-        { 'Title', 0.18, function(item) return item.title end, C.muted, least = 110 },
-        { 'Players', 0.08, function(item) return string.format('%d / %d', item.seats, item.maxPlayers) end, C.text,
-            sort = function(item) return item.seats end },
+    local gameColumns = {
+        { 'Mission', low and 0.34 or 0.20, function(item) return GameCards.MapName(item.map) end, least = 100 },
+        { 'Title', low and 0.28 or 0.18, function(item) return item.title end, C.muted, least = 110 },
+        { 'Players', low and 0.15 or 0.08, function(item) return string.format('%d / %d', item.seats, item.maxPlayers) end,
+            C.text, sort = function(item) return item.seats end },
         { 'Avg. rating', 0.10, function(item) return item.average and tostring(item.average) or '-' end, C.gold,
             sort = function(item) return item.average end },
         { 'Host', 0.11, function(item) return item.host end, C.muted, least = 70 },
         { 'Lifetime', 0.07, function(item) return GameCards.OpenFor(item) end, C.subtle,
             sort = function(item) return item.openSeconds end },
-        { 'Access', 0.08, function(item)
+        { 'Access', low and 0.23 or 0.08, function(item)
             if item.password then
                 return { 'Password', C.bad }
             elseif item.visibility == 'friends' then
@@ -168,7 +184,14 @@ function Build(launcher, page)
             local count = table.getn(item.mods or {})
             return count > 1 and (count .. ': ' .. item.modsText) or item.modsText
         end, C.warn, sort = function(item) return item.modsText end, least = 80 },
-    }, function(item, double)
+    }
+    if low then -- the rest is in the details
+        table.remove(gameColumns, 8)
+        for _ = 1, 3 do
+            table.remove(gameColumns, 4)
+        end
+    end
+    view.games = Widgets.VirtualList(listArea, gameColumns, function(item, double)
         view.gameKey = item.key
         view.tab = 'game'
         launcher.lastError = false
@@ -183,14 +206,14 @@ function Build(launcher, page)
         end
     end, {
         sort = 'coop_games',
-        onHover = function(item, row)
+        onHover = not low and function(item, row) -- the details beside the list show it
             view.hover:Want(item, row)
-        end,
+        end or nil,
     })
     view.games.Left:Set(listArea.Left)
     view.games.Right:Set(listArea.Right)
-    view.games.Top:Set(function() return gamesCaption.Bottom() + Scale(8) end)
-    view.games.Bottom:Set(function() return listArea.Bottom() - Scale(26) end)
+    view.games.Top:Set(low and view.list.Top or function() return gamesCaption.Bottom() + Scale(8) end)
+    view.games.Bottom:Set(low and view.list.Bottom or function() return listArea.Bottom() - Scale(26) end)
     Theme.SizeFromEdges(view.games)
     view.gamesNote = Theme.Text(listArea, '', 13, C.subtle)
     view.gamesNote.Left:Set(function() return listArea.Left() + Scale(10) end)
@@ -202,16 +225,18 @@ function Build(launcher, page)
     view.hover = GameCards.HoverCard(body, launcher)
 
     -- The chosen mission and the chosen game, a tab each.
-    view.tabs = Widgets.Tabs(side, { { 'mission', 'Mission' }, { 'game', 'Game' } }, function(key)
-        view.tab = key
-        view:Paint()
-    end)
-    view.tabs.Left:Set(side.Left)
-    view.tabs.Right:Set(side.Right)
-    view.tabs.Top:Set(function() return side.Top() - Scale(12) end)
+    if low then
+        view.tabs.Left:Set(listArea.Left)
+        view.tabs.Right:Set(listArea.Right)
+        view.tabs.Top:Set(listArea.Top)
+    else
+        view.tabs.Left:Set(side.Left)
+        view.tabs.Right:Set(side.Right)
+        view.tabs.Top:Set(function() return side.Top() - Scale(12) end)
+    end
     view.gamePanel = GameCards.DetailsPanel(side, launcher, {
         hint = 'Pick an open game to see its players.',
-        joinHint = 'Or double-click it in the list.',
+        joinHint = Theme.Clicks('Or double-click it in the list.'),
         onJoin = function()
             if view.game then
                 launcher:JoinGame(view.game)
@@ -225,7 +250,7 @@ function Build(launcher, page)
         local panel = loopPanel
         panel.Left:Set(side.Left)
         panel.Right:Set(side.Right)
-        panel.Top:Set(function() return view.tabs.Bottom() + Scale(4) end)
+        panel.Top:Set(low and side.Top or function() return view.tabs.Bottom() + Scale(4) end)
         panel.Bottom:Set(side.Bottom)
         Theme.SizeFromEdges(panel)
     end
@@ -235,47 +260,62 @@ function Build(launcher, page)
         control.Left:Set(function() return detail.Left() + Scale(gap or 20) end)
         control.Right:Set(function() return detail.Right() - Scale(gap or 20) end)
     end
-    -- The picture is square (FAF's mission thumbnails are): smaller on a short screen.
+    -- The picture is square (FAF's mission thumbnails are): smaller on a short screen. In a low window the name, the
+    -- facts and Host stand beside it, the story and the completions under it.
     view.picture = Theme.Panel(detail, 'ff08121a', C.line)
-    view.picture.Width:Set(function() return math.min(Scale(170), math.floor(detail.Height() * 0.22)) end)
+    view.picture.Width:Set(low and Scale(82) or function() return math.min(Scale(170), math.floor(detail.Height() * 0.22)) end)
     view.picture.Height:Set(view.picture.Width)
     view.picture.Left:Set(function()
-        return detail.Left() + math.floor((detail.Width() - view.picture.Width()) / 2)
+        return detail.Left() + (low and Scale(14) or math.floor((detail.Width() - view.picture.Width()) / 2))
     end)
-    LayoutHelpers.AtTopIn(view.picture, detail, 20)
+    LayoutHelpers.AtTopIn(view.picture, detail, low and 14 or 20)
     view.pictureMap = Bitmap(view.picture)
     view.pictureMap:DisableHitTest()
     LayoutHelpers.FillParentFixedBorder(view.pictureMap, view.picture, 1)
     view.pictureMap.Depth:Set(function() return view.picture.Depth() + 2 end)
     view.placeholder = Theme.Icon(view.picture, 'maps', 40, C.subtle, 1.5)
     LayoutHelpers.AtCenterIn(view.placeholder, view.picture)
-    view.name = Theme.Cell(detail, 18, C.text, true)
-    Inside(view.name)
-    view.name.Top:Set(function() return view.picture.Bottom() + Scale(14) end)
+    view.name = Theme.Cell(detail, low and 15 or 18, C.text, true)
     view.facts = Theme.Cell(detail, 12, C.muted)
-    Inside(view.facts)
-    view.facts.Top:Set(function() return view.name.Bottom() + Scale(4) end)
+    view.facts.Top:Set(function() return view.name.Bottom() + Scale(low and 2 or 4) end)
     view.story = Theme.Paragraph(detail, 13, C.muted)
-    Inside(view.story)
-    view.story.Top:Set(function() return view.facts.Bottom() + Scale(10) end)
+    Inside(view.story, low and 14 or 20)
     view.hostButton = Theme.Button(detail, 'Host this mission', function() view:Host() end, 'primary',
-        { icon = 'plus', height = 40 })
-    Inside(view.hostButton)
+        { icon = 'plus', height = low and 36 or 40 })
     view.hostButton.Width:Set(function() return view.hostButton.Right() - view.hostButton.Left() end)
-    LayoutHelpers.AtBottomIn(view.hostButton, detail, 18)
+    if low then
+        for _, control in { view.name, view.facts, view.hostButton } do
+            control.Left:Set(function() return view.picture.Right() + Scale(12) end)
+            control.Right:Set(function() return detail.Right() - Scale(14) end)
+        end
+        view.name.Top:Set(view.picture.Top)
+        view.hostButton.Bottom:Set(view.picture.Bottom)
+        view.story.Top:Set(function() return view.picture.Bottom() + Scale(8) end)
+    else
+        Inside(view.name)
+        view.name.Top:Set(function() return view.picture.Bottom() + Scale(14) end)
+        Inside(view.facts)
+        view.story.Top:Set(function() return view.facts.Bottom() + Scale(10) end)
+        Inside(view.hostButton)
+        LayoutHelpers.AtBottomIn(view.hostButton, detail, 18)
+    end
+    --- Where the story and the completions end: over Host, in a low window at the panel's foot.
+    local function Foot()
+        return low and detail.Bottom() - Scale(2) or view.hostButton.Top()
+    end
 
     -- The fastest completions under the story, in what room it leaves.
     view.timesCaption = Theme.Caption(detail, 'Fastest completions', C.accent)
     view.timesCaption.Left:Set(view.story.Left)
-    view.timesCaption.Top:Set(function() return view.story.Bottom() + Scale(16) end)
+    view.timesCaption.Top:Set(function() return view.story.Bottom() + Scale(low and 8 or 16) end)
     view.times = Widgets.VirtualList(detail, {
         { 'Time', 0.22, function(item) return item.time end, C.gold, sort = function(item) return item.seconds end },
         { 'Players', 0.50, function(item) return item.players end },
         { 'Secondary', 0.28, function(item) return item.secondary end, C.muted },
-    }, function(item) end)
-    Inside(view.times)
-    view.times.Top:Set(function() return view.timesCaption.Bottom() + Scale(6) end)
-    view.times.Bottom:Set(function() return view.hostButton.Top() - Scale(12) end)
+    }, function(item) end, low and { rowHeight = 24 } or nil)
+    Inside(view.times, low and 14 or 20)
+    view.times.Top:Set(function() return view.timesCaption.Bottom() + Scale(low and 0 or 6) end)
+    view.times.Bottom:Set(function() return Foot() - Scale(12) end)
     Theme.SizeFromEdges(view.times)
 
     ----------------------------------------------------------------------------------------------------------------
@@ -405,7 +445,15 @@ function Build(launcher, page)
             self.list:SetItems(self.missions)
         end
         self.list:Paint()
-        self.tabs:Set(self.tab, {})
+        if low then
+            Theme.SetVisible(self.list, self.tab == 'mission')
+            Theme.SetVisible(self.listNote, self.tab == 'mission')
+            Theme.SetVisible(self.loader, self.tab == 'mission' and self.missions == nil and not self.failure)
+            Theme.SetVisible(self.games, self.tab == 'game')
+            Theme.SetVisible(self.gamesNote, self.tab == 'game')
+            Theme.SetVisible(gamesCaption, false)
+            Theme.SetVisible(self.gamesCount, false)
+        end
         Theme.SetVisible(self.missionPanel, self.tab == 'mission')
         Theme.SetVisible(self.gamePanel, self.tab == 'game')
         Theme.SetText(self.name, mission and mission.name or '')
@@ -414,7 +462,7 @@ function Build(launcher, page)
             mission.version) or '')) or '')
         -- The story takes the lines that leave the completions a few rows; on a short screen the completions go, then
         -- the story.
-        local room = self.hostButton.Top() - self.story.Top()
+        local room = Foot() - self.story.Top()
         local showTimes = room >= Scale(130 + 2 * 17)
         local lines = math.max(0, math.floor((room - Scale(showTimes and 130 or 12)) / Scale(17)))
         Theme.SetVisible(self.timesCaption, showTimes)
@@ -487,8 +535,10 @@ function Build(launcher, page)
         self.games:SetItems(games)
         self.hover:Follow(games)
         local count = table.getn(games)
-        Theme.SetText(self.gamesCount, count == 0 and '' or string.format('%d %s, %d %s  -  double-click to join', count,
-            count == 1 and 'game' or 'games', players, players == 1 and 'player' or 'players'))
+        self.tabs:Set(self.tab, low and { mission = self.missions and table.getn(self.missions), game = count } or {})
+        Theme.SetText(self.gamesCount, count == 0 and '' or string.format('%d %s, %d %s  -  %s', count,
+            count == 1 and 'game' or 'games', players, players == 1 and 'player' or 'players',
+            Theme.Clicks('double-click to join')))
         Theme.SetText(self.gamesNote, count > 0 and '' or (status.lobby == 'signedin' and
             'No open co-op game right now. Host a mission.' or 'Connect to FAF on Custom games to see the open games.'))
         if self.tab == 'game' then

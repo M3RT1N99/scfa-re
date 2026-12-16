@@ -74,8 +74,6 @@ function Build(launcher, page)
         active = true, mine = {} }
     launcher.leaderboardsView = view
 
-    local title = Theme.Title(page, 'Leaderboards', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
     local tabEntries = {}
     for _, board in kBoards do
         table.insert(tabEntries, { board[1], board[2] })
@@ -83,32 +81,24 @@ function Build(launcher, page)
     view.tabs = Widgets.Tabs(page, tabEntries, function(key)
         view:Choose(key)
     end)
-    view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
-    LayoutHelpers.AtTopIn(view.tabs, page, 0)
-    view.tabs.Right:Set(page.Right)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return view.tabs.Bottom() end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    local top = Widgets.Heading(page, 'Leaderboards', view.tabs, launcher.rankStrip)
+    local low = Theme.Low()
 
-    view.search = Theme.TextField(page, 340, 'Find a player by name', 'search', 60)
+    view.search = Theme.TextField(page, low and 190 or 340, 'Find a player by name', 'search', 60)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
-    view.search.Top:Set(function() return divider.Bottom() + Scale(16) end)
+    view.search.Top:Set(top)
     view.search.edit.OnEnterPressed = function()
         view.pageNumber = 1
         view:Load()
         return true
     end
-    view.activeBox = Theme.Checkbox(page, 'Played in the last ' .. kActiveDays .. ' days', function(box)
+    view.activeBox = Theme.Checkbox(page, (low and 'Last ' or 'Played in the last ') .. kActiveDays .. ' days', function(box)
         view.active = box.on
         view.pageNumber = 1
         view.mine = {}
         view:Load()
     end)
-    view.activeBox.Left:Set(function() return view.search.Right() + Scale(24) end)
+    view.activeBox.Left:Set(function() return view.search.Right() + Scale(low and 14 or 24) end)
     LayoutHelpers.AtVerticalCenterIn(view.activeBox, view.search)
     view.activeBox:SetOn(true)
     view.pageText = Theme.Text(page, '', 12, C.subtle)
@@ -116,18 +106,11 @@ function Build(launcher, page)
     view.next = Theme.Button(page, '', function() view:Turn(1) end, 'ghost', { icon = 'arrowRight', width = 36 })
 
     -- The ranking on the left, the signed-in player and the chosen one on the right.
-    local detail = Theme.Panel(page, C.panel, C.line)
-    Theme.Brackets(detail, C.accent)
-    detail.Right:Set(page.Right)
-    detail.Top:Set(function() return view.search.Bottom() + Scale(18) end)
-    detail.Bottom:Set(page.Bottom)
-    LayoutHelpers.SetWidth(detail, 400)
-    detail.Left:Set(function() return detail.Right() - detail.Width() end)
-    detail.Height:Set(function() return detail.Bottom() - detail.Top() end)
+    local area, detail = Widgets.ListAndDetails(page, top, view.search, low and 330 or 400)
     -- Right-aligned over the list, but never over the checkbox on a narrow window.
     view.next.Right:Set(function()
-        return math.max(detail.Left() - Scale(24), view.activeBox.Right() + Scale(24 + 10 + 4) + view.pageText.Width() +
-            view.prev.Width() + view.next.Width())
+        return math.max(area.Right(), view.activeBox.Right() + Scale((low and 10 or 24) + 10 + 4) +
+            view.pageText.Width() + view.prev.Width() + view.next.Width())
     end)
     view.next.Top:Set(view.search.Top)
     view.prev.Right:Set(function() return view.next.Left() - Scale(4) end)
@@ -135,12 +118,6 @@ function Build(launcher, page)
     view.pageText.Right:Set(function() return view.prev.Left() - Scale(10) end)
     LayoutHelpers.AtVerticalCenterIn(view.pageText, view.search)
 
-    local area = Group(page)
-    area.Left:Set(page.Left)
-    area.Right:Set(function() return detail.Left() - Scale(24) end)
-    area.Top:Set(detail.Top)
-    area.Bottom:Set(page.Bottom)
-    Theme.SizeFromEdges(area)
     view.list = Widgets.VirtualList(area, {
         { 'Rank', 0.1, function(item) return item.rank and ('#' .. item.rank) or '' end, C.subtle },
         { 'Player', 0.4, function(item) return { login = item.login, country = item.country, clan = item.clan } end,
@@ -164,23 +141,29 @@ function Build(launcher, page)
     view.loader = Theme.Loader(area)
     LayoutHelpers.AtCenterIn(view.loader, area)
 
-    -- Your standing: the rank big, the numbers under it, Show me beside it. Kept short so the panel fits 900 px.
-    local x = 24
+    -- Your standing: the rank big, the numbers under it, Show me beside it. Kept short so the panel fits 900 px, and
+    -- closer still in a low window.
+    local x = low and 16 or 24
+    local function Gap(units)
+        return Scale(low and math.floor(units * 0.45) or units)
+    end
     local youCaption = Theme.Caption(detail, 'Your standing', C.accent)
-    LayoutHelpers.AtLeftTopIn(youCaption, detail, x, 22)
-    view.youRank = Theme.Title(detail, '', 30, C.text)
+    youCaption.Left:Set(function() return detail.Left() + Scale(x) end)
+    youCaption.Top:Set(function() return detail.Top() + Gap(22) end)
+    view.youRank = Theme.Title(detail, '', low and 20 or 30, C.text)
     view.youRank.Left:Set(youCaption.Left)
-    view.youRank.Top:Set(function() return youCaption.Bottom() + Scale(10) end)
-    view.findMe = Theme.Button(detail, 'Show me', function() view:FindMe() end, 'secondary', { icon = 'user', width = 130 })
+    view.youRank.Top:Set(function() return youCaption.Bottom() + Gap(10) end)
+    view.findMe = Theme.Button(detail, 'Show me', function() view:FindMe() end, 'secondary',
+        { icon = 'user', width = low and 110 or 130 })
     LayoutHelpers.AtRightIn(view.findMe, detail, x)
     LayoutHelpers.AtVerticalCenterIn(view.findMe, view.youRank)
-    view.youFacts = Theme.Text(detail, '', 13, C.muted)
+    view.youFacts = Theme.Text(detail, '', low and 11 or 13, C.muted)
     view.youFacts.Left:Set(youCaption.Left)
-    view.youFacts.Top:Set(function() return view.youRank.Bottom() + Scale(8) end)
+    view.youFacts.Top:Set(function() return view.youRank.Bottom() + Gap(8) end)
     local split = Theme.Rect(detail, C.line)
     split.Left:Set(function() return detail.Left() + Scale(x) end)
     split.Right:Set(function() return detail.Right() - Scale(x) end)
-    split.Top:Set(function() return view.youFacts.Bottom() + Scale(20) end)
+    split.Top:Set(function() return view.youFacts.Bottom() + Gap(20) end)
     split.Height:Set(1)
     split.Width:Set(function() return split.Right() - split.Left() end)
 
@@ -188,20 +171,20 @@ function Build(launcher, page)
     -- numbers in a grid of three columns.
     local chosenCaption = Theme.Caption(detail, 'Player', C.accent)
     chosenCaption.Left:Set(youCaption.Left)
-    chosenCaption.Top:Set(function() return split.Bottom() + Scale(20) end)
+    chosenCaption.Top:Set(function() return split.Bottom() + Gap(20) end)
     view.who = Widgets.PlayerTag(detail, 18, function(login) launcher:ShowProfile(login) end)
     view.who.Left:Set(youCaption.Left)
-    view.who.Top:Set(function() return chosenCaption.Bottom() + Scale(10) end)
+    view.who.Top:Set(function() return chosenCaption.Bottom() + Gap(10) end)
     view.profileButton = Theme.Button(detail, 'Profile', function()
         if view.chosen then
             launcher:ShowProfile(view.chosen.login)
         end
-    end, 'secondary', { icon = 'external', width = 130 })
+    end, 'secondary', { icon = 'external', width = low and 110 or 130 })
     LayoutHelpers.AtRightIn(view.profileButton, detail, x)
     LayoutHelpers.AtVerticalCenterIn(view.profileButton, view.who)
-    view.lastGame = Theme.Text(detail, '', 12, C.subtle)
+    view.lastGame = Theme.Text(detail, '', low and 11 or 12, C.subtle)
     view.lastGame.Left:Set(youCaption.Left)
-    view.lastGame.Top:Set(function() return view.who.Bottom() + Scale(6) end)
+    view.lastGame.Top:Set(function() return view.who.Bottom() + Gap(6) end)
     -- The numbers as the kit's stat boxes, three to a row; then the rating's history as a sparkline.
     view.stats = {}
     local labels = { 'Rank', 'Rating', 'Win rate', 'Games', 'Won', 'Mean +/- dev.' }
@@ -209,7 +192,7 @@ function Build(launcher, page)
     statArea:DisableHitTest()
     statArea.Left:Set(function() return detail.Left() + Scale(x) end)
     statArea.Right:Set(function() return detail.Right() - Scale(x) end)
-    statArea.Top:Set(function() return view.lastGame.Bottom() + Scale(14) end)
+    statArea.Top:Set(function() return view.lastGame.Bottom() + Gap(14) end)
     statArea.Width:Set(function() return statArea.Right() - statArea.Left() end)
     -- Two rows of boxes when the panel has the room for them and the history (1600x900 has room for one).
     local function Short()
@@ -234,7 +217,7 @@ function Build(launcher, page)
     view.spark.Right:Set(function() return statArea.Right() - Scale(6) end)
     view.spark.Top:Set(function() return historyCaption.Bottom() + Scale(Short() and 6 or 10) end)
     view.spark.Width:Set(function() return view.spark.Right() - view.spark.Left() end)
-    view.spark.Height:Set(function() return Scale(Short() and 26 or 44) end)
+    view.spark.Height:Set(function() return Scale(low and 38 or Short() and 26 or 44) end)
     view.history = {} -- by '<board>:<player id>': the ratings after each game, oldest first; false while asked
 
     ----------------------------------------------------------------------------------------------------------------
@@ -410,7 +393,7 @@ function Build(launcher, page)
         end
         self.list:Paint()
         Theme.SetText(self.pageText, self.pages and self.pages > 0 and
-            ('Page ' .. self.pageNumber .. ' of ' .. self.pages) or '')
+            ((low and '' or 'Page ') .. self.pageNumber .. (low and ' / ' or ' of ') .. self.pages) or '')
         self.prev:SetEnabled(self.pageNumber > 1)
         self.next:SetEnabled(self.pages ~= nil and self.pageNumber < self.pages)
 
@@ -473,7 +456,7 @@ function Build(launcher, page)
         end
         local values = historyKey and self.history[historyKey]
         -- Short of room (1600x900): the history's numbers only, without its line.
-        self.spark:Draw(not short and values or {}, C.gold)
+        self.spark:Draw((low or not short) and values or {}, C.gold)
         local count = values and table.getn(values) or 0
         local change = count >= 2 and math.floor(values[count] - values[1] + 0.5) or nil
         Theme.SetText(self.historyNote, not chosen and '' or (values == false and 'asking FAF...') or

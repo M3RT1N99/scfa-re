@@ -18,6 +18,12 @@ local Heading, FactRow, RatingCard, StatBox, Row, Chart = Kit.Heading, Kit.FactR
 
 local kMapGames = 100 -- the Maps tab counts this many of the player's latest games
 
+-- The dialog's own lines, in units, in a window with room and in a low one (Theme.Low), whose tabs also leave out the
+-- headings over what says itself: the head with the name and the facts, the space over and under the tabs, and the
+-- margin at the bottom.
+local kRoomy = { head = 92, name = 18, facts = 59, fields = 26, overTabs = 6, underTabs = 20, bottom = 24 }
+local kLowLines = { head = 60, name = 7, facts = 42, fields = 13, overTabs = 0, underTabs = 10, bottom = 14 }
+
 local current = false -- the profile on screen
 
 ------------------------------------------------------------------------------------------------------------------------
@@ -132,10 +138,14 @@ end
 --- Builds the profile over `launcher`'s screen.
 local function Build(launcher)
     local frameW, frameH = Widgets.FrameUnits()
-    local cover = Widgets.Modal(launcher.root, math.min(1200, frameW - 40), math.min(820, frameH - 40))
+    local low = Theme.Low()
+    local at = low and kLowLines or kRoomy
+    local around = low and 16 or 40
+    local cover = Widgets.Modal(launcher.root, math.min(1200, frameW - around), math.min(820, frameH - around))
     cover.Depth:Set(function() return launcher.root.Depth() + 600 end)
     local panel = cover.panel
     local profile = { cover = cover, panel = panel, launcher = launcher, jobs = {}, errors = {}, generation = 0 }
+    cover.Close = function() profile:Close() end
     for name, fn in Profile do
         profile[name] = fn
     end
@@ -145,15 +155,15 @@ local function Build(launcher)
     head:DisableHitTest()
     LayoutHelpers.AtLeftTopIn(head, panel, 0, 0)
     head.Right:Set(panel.Right)
-    LayoutHelpers.SetHeight(head, 92)
+    LayoutHelpers.SetHeight(head, at.head)
     profile.flag = Bitmap(head)
     profile.flag:DisableHitTest()
     -- The flag after the name, near the size FAF's flag pictures are drawn at (larger they blur).
     LayoutHelpers.SetDimensions(profile.flag, 24, 16)
     profile.clanTag = Theme.Text(head, '', 24, C.accent, true)
     profile.name = Theme.Text(head, '', 24, C.text, true)
-    LayoutHelpers.AtTopIn(profile.clanTag, head, 18)
-    LayoutHelpers.AtTopIn(profile.name, head, 18)
+    LayoutHelpers.AtTopIn(profile.clanTag, head, at.name)
+    LayoutHelpers.AtTopIn(profile.name, head, at.name)
     profile.you = Theme.Tag(head, 'You', C.accent)
     profile.flag.Left:Set(function() return profile.name.Right() + Scale(12) end)
     profile.flag.Top:Set(function() return profile.name.Top() + Scale(9) end)
@@ -161,21 +171,21 @@ local function Build(launcher)
     profile.you.Top:Set(function() return profile.name.Top() + Scale(8) end)
     profile.dot = Theme.Dot(head, 8, C.good)
     profile.dot.Left:Set(profile.clanTag.Left)
-    LayoutHelpers.AtTopIn(profile.dot, head, 59)
+    LayoutHelpers.AtTopIn(profile.dot, head, at.facts)
     profile.facts = Theme.Text(head, '', 13, C.muted)
     profile.facts.Left:Set(function() return profile.dot.Right() + Scale(6) end)
     LayoutHelpers.AtVerticalCenterIn(profile.facts, profile.dot)
 
     local close = Theme.Button(head, '', function() profile:Close() end, 'secondary', { icon = 'close', width = 40 })
-    LayoutHelpers.AtRightTopIn(close, head, 24, 26)
+    LayoutHelpers.AtRightTopIn(close, head, 24, at.fields)
     -- A report to FAF's moderators (report.lua), on another player's profile.
     profile.report = Theme.Button(head, 'Report', function() profile:Report() end, 'ghost', { icon = 'flag', width = 110 })
-    LayoutHelpers.AtTopIn(profile.report, head, 26)
+    LayoutHelpers.AtTopIn(profile.report, head, at.fields)
     profile.another = Theme.TextField(head, 280, 'View another player...', 'search', 40)
     -- TextField places itself at its parent's left: its Left is what moves it.
     profile.another.Left:Set(function() return close.Left() - Scale(12) - profile.another.Width() end)
     profile.report.Right:Set(function() return profile.another.Left() - Scale(12) end)
-    LayoutHelpers.AtTopIn(profile.another, head, 26)
+    LayoutHelpers.AtTopIn(profile.another, head, at.fields)
     profile.another.edit.OnEnterPressed = function(self, text)
         if text and text ~= '' then
             profile:Load(text)
@@ -196,13 +206,13 @@ local function Build(launcher)
     }, function(key) profile:ShowTab(key) end)
     profile.tabs.Left:Set(function() return panel.Left() + Scale(28) end)
     profile.tabs.Right:Set(function() return panel.Right() - Scale(28) end)
-    profile.tabs.Top:Set(function() return head.Bottom() + Scale(6) end)
+    profile.tabs.Top:Set(function() return head.Bottom() + Scale(at.overTabs) end)
 
     local body = Group(panel)
     body.Left:Set(function() return panel.Left() + Scale(28) end)
     body.Right:Set(function() return panel.Right() - Scale(28) end)
-    body.Top:Set(function() return profile.tabs.Bottom() + Scale(20) end)
-    body.Bottom:Set(function() return panel.Bottom() - Scale(24) end)
+    body.Top:Set(function() return profile.tabs.Bottom() + Scale(at.underTabs) end)
+    body.Bottom:Set(function() return panel.Bottom() - Scale(at.bottom) end)
     Theme.SizeFromEdges(body)
     profile.body = body
 
@@ -565,10 +575,10 @@ local kUnitRows = { { 'Land', 'Land' }, { 'Air', 'Air' }, { 'Naval', 'Naval' }, 
     { 'Tech 3', 'T3' }, { 'Experimentals', 'Exp' }, { 'Engineers', 'Eng' } }
 
 --- A labelled bar inside `parent`: :Set(share 0..1, text, color, second share 0..1 drawn fainter behind it).
-local function BarRow(parent)
+local function BarRow(parent, height)
     local row = Group(parent)
     row:DisableHitTest()
-    LayoutHelpers.SetHeight(row, 30)
+    LayoutHelpers.SetHeight(row, height)
     row.label = Theme.Text(row, '', 13, C.text)
     LayoutHelpers.AtLeftIn(row.label, row, 0)
     LayoutHelpers.AtVerticalCenterIn(row.label, row)
@@ -609,16 +619,18 @@ function Profile:BuildStats(body)
     LayoutHelpers.FillParent(page, body)
     page:DisableHitTest()
     self.pages.stats = page
+    local low = Theme.Low()
+    local pitch = low and 22 or 32
     page.boxes = {}
     for i, caption in { 'Time played', 'Custom games', '1v1 games', 'ACUs lost' } do
-        page.boxes[i] = StatBox(page, caption)
+        page.boxes[i] = StatBox(page, caption, low)
     end
     Row(page, page.boxes, 0, 14)
     -- Factions on the left, units on the right.
     local left = Group(page)
     left.Left:Set(page.Left)
     left.Right:Set(function() return page.Left() + math.floor(page.Width() / 2) - Scale(16) end)
-    left.Top:Set(function() return page.boxes[1].Bottom() + Scale(26) end)
+    left.Top:Set(function() return page.boxes[1].Bottom() + Scale(low and 12 or 26) end)
     left.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(left)
     left:DisableHitTest()
@@ -638,21 +650,26 @@ function Profile:BuildStats(body)
     local function Rows(column, heading, count)
         local rows = {}
         for i = 1, count do
-            local row = BarRow(column)
+            local row = BarRow(column, pitch - 2)
             row.Left:Set(column.Left)
             row.Right:Set(column.Right)
             row.Width:Set(function() return row.Right() - row.Left() end)
             local index = i - 1
-            row.Top:Set(function() return heading.Bottom() + Scale(12 + index * 32) end)
+            row.Top:Set(function() return heading.Bottom() + Scale((low and 4 or 12) + index * pitch) end)
             rows[i] = row
         end
         return rows
     end
     page.factions = Rows(left, page.factionHeading, table.getn(kFactionRows))
     page.units = Rows(right, page.unitHeading, table.getn(kUnitRows))
-    page.legend = Theme.Text(page, 'Factions: wins in green over the games played.  Units: lost in orange over the units built.', 11, C.subtle)
+    local legend = 'Factions: wins in green over the games played.  Units: lost in orange over the units built.'
+    page.legend = low and Theme.Paragraph(page, 11, C.subtle) or Theme.Text(page, legend, 11, C.subtle)
     page.legend.Left:Set(left.Left)
     page.legend.Top:Set(function() return page.factions[table.getn(page.factions)].Bottom() + Scale(16) end)
+    if low then
+        page.legend.Right:Set(left.Right)
+        page.legend:SetText(legend, C.subtle)
+    end
     page.empty = Theme.Text(page, '', 13, C.subtle)
     page.empty.Left:Set(left.Left)
     page.empty.Top:Set(function() return page.legend.Bottom() + Scale(10) end)
@@ -719,39 +736,49 @@ function Profile:BuildOverview(body)
     LayoutHelpers.FillParent(page, body)
     page:DisableHitTest()
     self.pages.overview = page
-    local ratings = Heading(page, 'Ratings')
-    LayoutHelpers.AtLeftTopIn(ratings, page, 0, 0)
-    ratings.note:SetText('Every leaderboard this player has played')
+    local low = Theme.Low()
     page.cards = {}
     page.cardArea = Group(page)
     page.cardArea:DisableHitTest()
     page.cardArea.Left:Set(page.Left)
     page.cardArea.Right:Set(page.Right)
-    page.cardArea.Top:Set(function() return ratings.Bottom() + Scale(12) end)
-    LayoutHelpers.SetHeight(page.cardArea, 212)
+    if low then
+        page.cardArea.Top:Set(page.Top)
+    else
+        local ratings = Heading(page, 'Ratings')
+        LayoutHelpers.AtLeftTopIn(ratings, page, 0, 0)
+        ratings.note:SetText('Every leaderboard this player has played')
+        page.cardArea.Top:Set(function() return ratings.Bottom() + Scale(12) end)
+    end
+    LayoutHelpers.SetHeight(page.cardArea, low and Kit.kLowCard or 212)
     page.noRatings = Theme.Text(page, '', 13, C.subtle)
     LayoutHelpers.AtLeftIn(page.noRatings, page, 0)
     page.noRatings.Top:Set(function() return page.cardArea.Top() + Scale(10) end)
 
     -- Account facts on the left, previous names and clan in short on the right.
-    local account = Heading(page, 'Account')
-    account.Left:Set(page.Left)
-    account.Top:Set(function() return page.cardArea.Bottom() + Scale(26) end)
     local box = Theme.Panel(page, 'ff08121a', C.line)
+    local aboutBox = Theme.Panel(page, 'ff08121a', C.line)
     box.Left:Set(page.Left)
     box.Right:Set(function() return page.Left() + math.floor(page.Width() / 2) - Scale(12) end)
-    box.Top:Set(function() return account.Bottom() + Scale(12) end)
-    LayoutHelpers.SetHeight(box, 192)
+    aboutBox.Left:Set(function() return page.Left() + math.floor(page.Width() / 2) + Scale(12) end)
+    if low then
+        box.Top:Set(function() return page.cardArea.Bottom() + Scale(12) end)
+    else
+        local account = Heading(page, 'Account')
+        account.Left:Set(page.Left)
+        account.Top:Set(function() return page.cardArea.Bottom() + Scale(26) end)
+        box.Top:Set(function() return account.Bottom() + Scale(12) end)
+        local about = Heading(page, 'Names and clan')
+        about.Left:Set(aboutBox.Left)
+        about.Top:Set(account.Top)
+    end
+    local factHeight = low and 26 or 30
+    LayoutHelpers.SetHeight(box, 6 * factHeight + 12)
     page.facts = {}
     for i, label in { 'Player ID', 'Registered', 'Account changed', 'Clan', 'Joined clan', 'In FAF\'s lobby now' } do
-        page.facts[i] = FactRow(box, label, 6 + (i - 1) * 30)
+        page.facts[i] = FactRow(box, label, 6 + (i - 1) * factHeight, factHeight)
     end
 
-    local about = Heading(page, 'Names and clan')
-    about.Left:Set(function() return page.Left() + math.floor(page.Width() / 2) + Scale(12) end)
-    about.Top:Set(account.Top)
-    local aboutBox = Theme.Panel(page, 'ff08121a', C.line)
-    aboutBox.Left:Set(about.Left)
     aboutBox.Right:Set(page.Right)
     aboutBox.Top:Set(box.Top)
     aboutBox.Height:Set(box.Height)
@@ -768,21 +795,33 @@ function Profile:BuildHistory(body)
     self.pages.history = page
     page.choices = {}
     page.stats = {}
+    local low = Theme.Low()
     for i, caption in { 'Current', 'Peak', 'Lowest', 'Games', 'Win rate', 'Last 30 games' } do
-        page.stats[i] = StatBox(page, caption)
+        page.stats[i] = StatBox(page, caption, low)
     end
     page.statArea = Group(page)
     page.statArea:DisableHitTest()
-    page.statArea.Left:Set(page.Left)
     page.statArea.Right:Set(page.Right)
-    page.statArea.Top:Set(function() return page.Top() + Scale(48) end)
-    LayoutHelpers.SetHeight(page.statArea, 84)
-    Row(page.statArea, page.stats, 0, 12)
+    page.statArea.Top:Set(function() return page.Top() + Scale(low and 40 or 48) end)
     page.chart = Chart(page)
     page.chart.Left:Set(page.Left)
-    page.chart.Right:Set(page.Right)
-    page.chart.Top:Set(function() return page.statArea.Bottom() + Scale(16) end)
     page.chart.Bottom:Set(page.Bottom)
+    if low then
+        -- Three rows of two beside the chart, which keeps the height.
+        page.statArea.Left:Set(function() return page.Right() - Scale(216) end)
+        page.statArea.Bottom:Set(page.Bottom)
+        for row = 0, 2 do
+            Row(page.statArea, { page.stats[2 * row + 1], page.stats[2 * row + 2] }, row * 68, 8)
+        end
+        page.chart.Right:Set(function() return page.statArea.Left() - Scale(12) end)
+        page.chart.Top:Set(page.statArea.Top)
+    else
+        page.statArea.Left:Set(page.Left)
+        LayoutHelpers.SetHeight(page.statArea, 84)
+        Row(page.statArea, page.stats, 0, 12)
+        page.chart.Right:Set(page.Right)
+        page.chart.Top:Set(function() return page.statArea.Bottom() + Scale(16) end)
+    end
     Theme.SizeFromEdges(page.chart)
 end
 
@@ -790,6 +829,7 @@ function Profile:BuildMaps(body)
     local page = Group(body)
     LayoutHelpers.FillParent(page, body)
     self.pages.maps = page
+    local low = Theme.Low()
     page.heading = Heading(page, 'Maps')
     LayoutHelpers.AtLeftTopIn(page.heading, page, 0, 0)
     page.top = 1
@@ -811,8 +851,8 @@ function Profile:BuildMaps(body)
     local header = Theme.Panel(page, 'ff08121a', C.line)
     header.Left:Set(page.Left)
     header.Right:Set(page.Right)
-    header.Top:Set(function() return page.heading.Bottom() + Scale(14) end)
-    LayoutHelpers.SetHeight(header, 34)
+    header.Top:Set(function() return page.heading.Bottom() + Scale(low and 8 or 14) end)
+    LayoutHelpers.SetHeight(header, low and 26 or 34)
     for index, column in columns do
         local left, right = Edges(index)
         local title = Theme.Text(header, string.upper(column[1]), 11, C.muted, true)
@@ -825,8 +865,8 @@ function Profile:BuildMaps(body)
     end
     page.rowsTop = function() return header.Bottom() end
 
-    -- Rows: as many as fit; the wheel moves through the maps.
-    local kRow = 64
+    -- Rows: as many as fit; the wheel and a finger move through the maps.
+    local kRow = low and 44 or 64
     page.rows = {}
     local function Visible()
         return math.max(1, math.floor((page.Bottom() - header.Bottom()) / Scale(kRow)))
@@ -849,7 +889,7 @@ function Profile:BuildMaps(body)
         line:DisableHitTest()
         -- The map's picture: its own preview when it is on this computer, FAF's thumbnail otherwise.
         row.frame = Theme.Panel(row, 'ff08121a', C.line)
-        LayoutHelpers.SetDimensions(row.frame, 48, 48)
+        LayoutHelpers.SetDimensions(row.frame, kRow - (low and 8 or 16), kRow - (low and 8 or 16))
         LayoutHelpers.AtLeftIn(row.frame, row, 14)
         LayoutHelpers.AtVerticalCenterIn(row.frame, row)
         Widgets.MapPicture(row.frame)
@@ -860,10 +900,10 @@ function Profile:BuildMaps(body)
         row.name = Theme.Cell(row, 14, C.text)
         row.name.Left:Set(function() return row.frame.Right() + Scale(14) end)
         row.name.Right:Set(function() return page.Left() + math.floor(0.34 * page.Width()) - Scale(16) end)
-        row.name.Top:Set(function() return row.Top() + Scale(14) end)
+        row.name.Top:Set(function() return row.Top() + Scale(low and 6 or 14) end)
         row.size = Theme.Text(row, '', 12, C.subtle)
         row.size.Left:Set(row.name.Left)
-        row.size.Top:Set(function() return row.Top() + Scale(35) end)
+        row.size.Top:Set(function() return row.Top() + Scale(low and 24 or 35) end)
         row.cells = {}
         for index = 2, table.getn(columns) do
             local _, right = Edges(index)
@@ -899,6 +939,15 @@ function Profile:BuildMaps(body)
         return false
     end)
     area.profile = self
+    local profile = self
+    local list = {}
+    function list:Scrolled()
+        return page.top, Visible(), profile.maps and table.getn(profile.maps) or 0
+    end
+    Widgets.FollowFinger(area, list, function(first)
+        page.top = first
+        profile:PaintMaps(page)
+    end)
 end
 
 function Profile:BuildNames(body)
@@ -923,29 +972,30 @@ function Profile:BuildClan(body)
     local page = Group(body)
     LayoutHelpers.FillParent(page, body)
     self.pages.clan = page
+    local low = Theme.Low()
     local heading = Heading(page, 'Clan')
     LayoutHelpers.AtLeftTopIn(heading, page, 0, 0)
     local box = Theme.Panel(page, 'ff08121a', C.line)
     box.Left:Set(page.Left)
     box.Right:Set(page.Right)
-    box.Top:Set(function() return heading.Bottom() + Scale(12) end)
-    LayoutHelpers.SetHeight(box, 96)
-    page.tag = Theme.Text(box, '', 22, C.accent, true)
-    LayoutHelpers.AtLeftTopIn(page.tag, box, 20, 18)
-    page.name = Theme.Text(box, '', 22, C.text, true)
+    box.Top:Set(function() return heading.Bottom() + Scale(low and 6 or 12) end)
+    LayoutHelpers.SetHeight(box, low and 56 or 96)
+    page.tag = Theme.Text(box, '', low and 18 or 22, C.accent, true)
+    LayoutHelpers.AtLeftTopIn(page.tag, box, 20, low and 7 or 18)
+    page.name = Theme.Text(box, '', low and 18 or 22, C.text, true)
     page.name.Left:Set(function() return page.tag.Right() + Scale(10) end)
     page.name.Top:Set(page.tag.Top)
     page.since = Theme.Text(box, '', 13, C.muted)
-    LayoutHelpers.AtLeftTopIn(page.since, box, 20, 56)
-    page.count = Theme.Text(box, '', 26, C.text, true)
-    LayoutHelpers.AtRightTopIn(page.count, box, 24, 16)
+    LayoutHelpers.AtLeftTopIn(page.since, box, 20, low and 32 or 56)
+    page.count = Theme.Text(box, '', low and 18 or 26, C.text, true)
+    LayoutHelpers.AtRightTopIn(page.count, box, 24, low and 9 or 16)
     local countCaption = Theme.Text(box, 'MEMBERS', 10, C.muted, true)
     countCaption.Right:Set(page.count.Right)
-    countCaption.Top:Set(function() return page.count.Bottom() + Scale(4) end)
+    countCaption.Top:Set(function() return page.count.Bottom() + Scale(low and 2 or 4) end)
     page.members = Heading(page, 'Members')
     page.members.Left:Set(page.Left)
-    page.members.Top:Set(function() return box.Bottom() + Scale(22) end)
-    page.members.note:SetText('click a member to see their profile')
+    page.members.Top:Set(function() return box.Bottom() + Scale(low and 10 or 22) end)
+    page.members.note:SetText(Theme.Clicks('click a member to see their profile'))
     page.list = Widgets.VirtualList(page, {
         { 'Player', 0.34, function(item) return { login = item.login } end, kind = 'player' },
         { 'Role', 0.16, function(item) return item.role end, C.muted },
@@ -962,7 +1012,7 @@ function Profile:BuildClan(body)
     end)
     page.list.Left:Set(page.Left)
     page.list.Right:Set(page.Right)
-    page.list.Top:Set(function() return page.members.Bottom() + Scale(14) end)
+    page.list.Top:Set(function() return page.members.Bottom() + Scale(low and 6 or 14) end)
     page.list.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(page.list)
     page.none = Theme.Text(page, '', 13, C.subtle)
@@ -1026,7 +1076,7 @@ function Profile:PaintOverview(page)
             card = RatingCard(page.cardArea, function(board)
                 self:AskHistory(board)
                 self:ShowTab('history')
-            end)
+            end, Theme.Low())
             page.cards[i] = card
         end
         card:Set(boards[i])
@@ -1091,7 +1141,9 @@ function Profile:PaintHistory(page)
         local choice = page.choices[i]
         if not choice then
             local index = i
-            choice = Theme.Choice(page, '', 170, function()
+            -- 170 units wide, less where a low window's row has to hold them all.
+            local room = LayoutHelpers.InvScaleNumber(page.Width()) / math.min(7, table.getn(boards)) - 10
+            choice = Theme.Choice(page, '', Theme.Low() and math.min(170, math.floor(room)) or 170, function()
                 self:AskHistory(self.boards[index])
                 self:Paint()
             end)

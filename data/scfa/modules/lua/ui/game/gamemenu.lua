@@ -21,16 +21,6 @@ local kIcons = { ScfaSaveVote = 'download', Save = 'download', Load = 'upload', 
     Customiser = 'bell', ShowObj = 'info', ScfaShareLogs = 'upload', RestartGame = 'refresh', RestartReplay = 'refresh', RehostGame = 'refresh',
     EndSPGame = 'logout', EndMPGame = 'logout', ExitSPGame = 'close', ExitMPGame = 'close', Return = 'arrowLeft' }
 
---- Esc runs `handler` while the menu or dialog shows; nil gives Esc back (FAF's uimain keeps one handler; the game's
---- strict globals make a missing name an error, so every name is looked up with rawget).
-local function Escape(handler)
-    local ok, UiMain = pcall(import, '/lua/ui/uimain.lua')
-    local set = ok and rawget(UiMain, 'SetEscapeHandler')
-    if set then
-        set(handler)
-    end
-end
-
 --- A layer over the whole game, above its HUD and overlays (the unit preview's panel, chat), for one dialog: the
 --- launcher's Modal sits 500 above its root, which in a game is under some of FAF's own controls.
 local function Layer()
@@ -68,15 +58,19 @@ function Open(entries, actions, onClose, gameOver)
     local root = Layer()
     Anim.Attach(root)
     local count = table.getn(entries)
-    local row, gap = Rows(count)
-    local cover = Widgets.Modal(root, 400, 96 + count * (row + gap))
+    -- Two columns in a low window: as one, the rows FAF's menu has are too many for a finger's height.
+    local columns = Theme.Low() and 2 or 1
+    local width = columns == 1 and 344 or 300
+    local perColumn = math.ceil(count / columns)
+    local row, gap = Rows(perColumn)
+    local cover = Widgets.Modal(root, 44 + columns * (width + 12), 96 + perColumn * (row + gap))
     local panel = cover.panel
     local menu = { cover = cover, buttons = {} }
     current = menu
     local title = Theme.Title(panel, 'Game menu', 18, C.text)
     LayoutHelpers.AtLeftTopIn(title, panel, 28, 24)
     local before = nil
-    for _, entry in entries do
+    for i, entry in entries do
         local action = entry.action
         local kind = kDanger[action] and 'danger' or (action == 'Return' and 'ghost' or 'secondary')
         local button = Theme.Button(panel, LOC(entry.label), function()
@@ -88,10 +82,10 @@ function Open(entries, actions, onClose, gameOver)
                     WARN('GAME MENU: ' .. tostring(action) .. ': ' .. tostring(why))
                 end
             end
-        end, kind, { width = 344, height = row, icon = kIcons[action] })
+        end, kind, { width = width, height = row, icon = kIcons[action] })
         button.action = action
-        LayoutHelpers.AtLeftIn(button, panel, 28)
-        local above = before
+        LayoutHelpers.AtLeftIn(button, panel, 28 + math.floor((i - 1) / perColumn) * (width + 12))
+        local above = math.mod(i - 1, perColumn) > 0 and before
         button.Top:Set(function() return above and (above.Bottom() + Scale(gap)) or (title.Bottom() + Scale(22)) end)
         button:SetEnabled(not (gameOver and entry.disableOnGameOver))
         table.insert(menu.buttons, button)
@@ -102,14 +96,13 @@ function Open(entries, actions, onClose, gameOver)
         if current == menu then
             current = false
         end
-        Escape(nil)
         root:Destroy()
         if onClose then
             pcall(onClose)
         end
     end
 
-    Escape(function() menu:Close() end)
+    cover.Close = function() menu:Close() end
     LOG('GAME MENU: open, ' .. count .. ' entries')
     return menu
 end
@@ -139,17 +132,18 @@ end
 
 --- The launcher's options page in a dialog over the game; `tab` 'keys' opens its Key bindings tab. The game stays
 --- undimmed and clickable around it, so a graphics change shows behind it; it moves by its header and resizes by its
---- edges.
+--- edges. In a low window it takes the screen and stays there.
 function OpenOptions(tab)
     if currentOptions then
         currentOptions:Close()
     end
     local root = Layer()
     Anim.Attach(root)
+    local low = Theme.Low()
     local w, h, left, top = OptionsPlace()
     -- In pixels from here on: where the dialog rests, which a move or a resize changes.
     local spot = { left = Scale(left), top = Scale(top) }
-    local cover = Widgets.Modal(root, w, h, {
+    local cover = low and Widgets.Modal(root, w, h) or Widgets.Modal(root, w, h, {
         see = true,
         place = function(panel, rise)
             panel.Left:Set(root.Left() + spot.left)
@@ -160,9 +154,9 @@ function OpenOptions(tab)
     local dialog = { cover = cover }
     currentOptions = dialog
     local page = Group(panel, 'game options')
-    LayoutHelpers.AtLeftTopIn(page, panel, 28, 24)
-    page.Right:Set(function() return panel.Right() - Scale(28) end)
-    page.Bottom:Set(function() return panel.Bottom() - Scale(20) end)
+    LayoutHelpers.AtLeftTopIn(page, panel, low and 20 or 28, low and 10 or 24)
+    page.Right:Set(function() return panel.Right() - Scale(low and 20 or 28) end)
+    page.Bottom:Set(function() return panel.Bottom() - Scale(low and 12 or 20) end)
     page.Width:Set(function() return page.Right() - page.Left() end)
     page.Height:Set(function() return page.Bottom() - page.Top() end)
     -- What the options page asks of the launcher: its root, and a screen for FAF's profile dialog.
@@ -185,7 +179,7 @@ function OpenOptions(tab)
     local view = host.optionsView
     dialog.view = view
     local close = Theme.Button(panel, '', function() dialog:Close() end, 'ghost', { icon = 'close', width = 40 })
-    LayoutHelpers.AtRightTopIn(close, panel, 12, 12)
+    LayoutHelpers.AtRightTopIn(close, panel, 12, low and 8 or 12)
     close.Depth:Set(function() return page.Depth() + 20 end)
     if tab and view and view.tabs then
         view.tab = tab
@@ -196,30 +190,32 @@ function OpenOptions(tab)
     end
     -- Moved by the band above the search field (the title and the tabs), resized by any edge or corner; the place is
     -- saved when the mouse is let go.
-    Widgets.Movable(panel, {
-        header = function()
-            return view and view.search and view.search.Top() or (panel.Top() + Scale(80))
-        end,
-        minWidth = kOptionsMinWidth,
-        minHeight = kOptionsMinHeight,
-        onPlace = function(newLeft, newTop, newWidth, newHeight)
-            local resized = newWidth ~= spot.width or newHeight ~= spot.height
-            spot.width, spot.height = newWidth, newHeight
-            spot.left, spot.top = newLeft - root.Left(), newTop - root.Top()
-            if resized and view and view.Refresh then
-                pcall(view.Refresh, view)
-            end
-        end,
-        onDone = function()
-            SetPreference(kOptionsPlace, {
-                left = LayoutHelpers.InvScaleNumber(spot.left),
-                top = LayoutHelpers.InvScaleNumber(spot.top),
-                width = LayoutHelpers.InvScaleNumber(panel.Width()),
-                height = LayoutHelpers.InvScaleNumber(panel.Height()),
-            })
-            SavePreferences()
-        end,
-    })
+    if not low then
+        Widgets.Movable(panel, {
+            header = function()
+                return view and view.search and view.search.Top() or (panel.Top() + Scale(80))
+            end,
+            minWidth = kOptionsMinWidth,
+            minHeight = kOptionsMinHeight,
+            onPlace = function(newLeft, newTop, newWidth, newHeight)
+                local resized = newWidth ~= spot.width or newHeight ~= spot.height
+                spot.width, spot.height = newWidth, newHeight
+                spot.left, spot.top = newLeft - root.Left(), newTop - root.Top()
+                if resized and view and view.Refresh then
+                    pcall(view.Refresh, view)
+                end
+            end,
+            onDone = function()
+                SetPreference(kOptionsPlace, {
+                    left = LayoutHelpers.InvScaleNumber(spot.left),
+                    top = LayoutHelpers.InvScaleNumber(spot.top),
+                    width = LayoutHelpers.InvScaleNumber(panel.Width()),
+                    height = LayoutHelpers.InvScaleNumber(panel.Height()),
+                })
+                SavePreferences()
+            end,
+        })
+    end
     -- The page repaints as the launcher's pages do (a few times a second).
     local since = 0
     cover:SetNeedsFrameUpdate(true)
@@ -235,11 +231,10 @@ function OpenOptions(tab)
         if currentOptions == dialog then
             currentOptions = false
         end
-        Escape(nil)
         root:Destroy()
     end
 
-    Escape(function() dialog:Close() end)
+    cover.Close = function() dialog:Close() end
     LOG('GAME MENU: options open' .. (tab and (', tab ' .. tab) or ''))
     return dialog
 end

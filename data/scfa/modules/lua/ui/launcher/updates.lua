@@ -240,7 +240,7 @@ function Updates:Offer(newest)
         if self.offered ~= newest.tag_name then
             self.offered = newest.tag_name
             self:Notify('Update available: ' .. newest.tag_name,
-                'You run ' .. running .. '. Click to see what\'s new and where to download it.',
+                'You run ' .. running .. '. ' .. Theme.Clicks('Click to see what\'s new and where to download it.'),
                 function() self:Open() end)
         end
         return
@@ -262,7 +262,7 @@ function Updates:Offer(newest)
         self.stageFailure = nil
         LOG('LAUNCHER: updates: downloading ' .. newest.tag_name)
         local when = self.installer == 'system' and 'A notice says when it\'s ready to install. Tap to see what\'s new.'
-            or 'It installs when you close the game. Click to see what\'s new.'
+            or Theme.Clicks('It installs when you close the game. Click to see what\'s new.')
         self:Notify('Downloading ' .. newest.tag_name, 'You run ' .. running .. '. ' .. when,
             function() self:Open() end)
     elseif state.state == 'ready' then
@@ -303,8 +303,9 @@ function Updates:PollStaging()
             self.fit = ReleaseFit(state, FafGameVersion())
             LOG('LAUNCHER: updates: ' .. self.staging .. ' against FAF\'s game version:' ..
                 (self.fit ~= '' and self.fit or ' tested on it'))
-            self:Notify(self.staging .. ' is ready', 'It installs when you close the game. Click to restart now.' ..
-                self.fit, function() self:RestartNow() end)
+            self:Notify(self.staging .. ' is ready',
+                Theme.Clicks('It installs when you close the game. Click to restart now.') .. self.fit,
+                function() self:RestartNow() end)
             -- /scfa_update_restart_test: Restart now, as a click on the notice.
             if HasCommandLineArg('/scfa_update_restart_test') then
                 self:RestartNow()
@@ -312,14 +313,14 @@ function Updates:PollStaging()
         else
             self.stageFailure = why
             WARN('LAUNCHER: updates: setup didn\'t start: ' .. tostring(why))
-            self:Notify('Update not installed', tostring(why) .. ' Click for the download page.',
+            self:Notify('Update not installed', tostring(why) .. Theme.Clicks(' Click for the download page.'),
                 function() self:Open() end)
         end
     elseif state.state == 'failed' and self.failNoted ~= self.staging then
         self.failNoted = self.staging
         self.stageFailure = state.message
         WARN('LAUNCHER: updates: ' .. self.staging .. ' didn\'t download: ' .. tostring(state.message))
-        self:Notify('Update not downloaded', tostring(state.message) .. '. Click for the download page.',
+        self:Notify('Update not downloaded', tostring(state.message) .. Theme.Clicks('. Click for the download page.'),
             function() self:Open() end)
     end
 end
@@ -705,9 +706,9 @@ function Updates:Open(list, heading)
         self.dialog = nil
     end
     local launcher = self.launcher
-    local width, height = Widgets.FrameUnits()
-    local cover = Widgets.Modal(launcher.root, 820, math.min(640, height - 60))
+    local cover = Widgets.Modal(launcher.root, 820, Widgets.DialogHeight(640))
     self.dialog = cover
+    cover.Close = function() self:Close() end
     local panel = cover.panel
     local running = self:Running()
     local newest = list[1]

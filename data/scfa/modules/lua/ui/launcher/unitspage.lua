@@ -77,8 +77,6 @@ function Build(launcher, page)
     local view = { faction = 'UEF', tech = 'all', kind = 'all', top = 0, tiles = {}, units = nil, progress = 0 }
     launcher.unitsView = view
 
-    local title = Theme.Title(page, 'Units', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
     local factionEntries = {}
     for _, faction in kFactions do
         table.insert(factionEntries, { faction[1], faction[2] })
@@ -89,25 +87,17 @@ function Build(launcher, page)
         view.chosen = nil
         view:Filter()
     end)
-    view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
-    LayoutHelpers.AtTopIn(view.tabs, page, 0)
-    view.tabs.Right:Set(page.Right)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return view.tabs.Bottom() end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    local top = Widgets.Heading(page, 'Units', view.tabs)
+    local low = Theme.Low()
 
-    view.search = Theme.TextField(page, 260, 'Find a unit by name or id', 'search', 40)
+    view.search = Theme.TextField(page, low and 160 or 260, low and 'Find a unit' or 'Find a unit by name or id', 'search', 40)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
-    view.search.Top:Set(function() return divider.Bottom() + Scale(16) end)
+    view.search.Top:Set(top)
     view.search:OnChange(function()
         view.top = 0
         view:Filter()
     end)
-    -- Tech and kind as two rows of choices beside the search.
+    -- Tech and kind beside the search: two rows of choices, in a low window two buttons that open them.
     local function ChoiceRow(entries, field, left, top)
         local row = {}
         local before = nil
@@ -129,26 +119,34 @@ function Build(launcher, page)
         end
         return row
     end
-    view.techChoices = ChoiceRow(kTechs, 'tech', function() return view.search.Right() + Scale(20) end,
-        function() return view.search.Top() end)
-    view.kindChoices = ChoiceRow(kTypes, 'kind', function() return view.search.Right() + Scale(20) end,
-        function() return view.techChoices[1].Bottom() + Scale(8) end)
+    local function ChoiceButton(entries, field, all, before)
+        local named = { { 'all', all } }
+        for i = 2, table.getn(entries) do
+            named[i] = entries[i]
+        end
+        local button = Widgets.Picker(page, named, 121, function(key)
+            view[field] = key
+            view.top = 0
+            view:Filter()
+        end)
+        button.field = field
+        button.Left:Set(function() return before.Right() + Scale(8) end)
+        button.Top:Set(view.search.Top)
+        return button
+    end
+    view.techChoices, view.kindChoices, view.pickers = {}, {}, {}
+    if low then
+        view.pickers[1] = ChoiceButton(kTechs, 'tech', 'All techs', view.search)
+        view.pickers[2] = ChoiceButton(kTypes, 'kind', 'All kinds', view.pickers[1])
+    else
+        view.techChoices = ChoiceRow(kTechs, 'tech', function() return view.search.Right() + Scale(20) end,
+            function() return view.search.Top() end)
+        view.kindChoices = ChoiceRow(kTypes, 'kind', function() return view.search.Right() + Scale(20) end,
+            function() return view.techChoices[1].Bottom() + Scale(8) end)
+    end
 
     -- The tiles on the left, the chosen unit on the right.
-    local detail = Theme.Panel(page, C.panel, C.line)
-    Theme.Brackets(detail, C.accent)
-    detail.Right:Set(page.Right)
-    detail.Top:Set(function() return view.kindChoices[1].Bottom() + Scale(18) end)
-    detail.Bottom:Set(page.Bottom)
-    LayoutHelpers.SetWidth(detail, 480)
-    detail.Left:Set(function() return detail.Right() - detail.Width() end)
-    detail.Height:Set(function() return detail.Bottom() - detail.Top() end)
-    local area = Group(page)
-    area.Left:Set(page.Left)
-    area.Right:Set(function() return detail.Left() - Scale(24) end)
-    area.Top:Set(detail.Top)
-    area.Bottom:Set(page.Bottom)
-    Theme.SizeFromEdges(area)
+    local area, detail = Widgets.ListAndDetails(page, top, low and view.search or view.kindChoices[1], low and 380 or 480)
     view.area = area
     view.note = Theme.Paragraph(area, 14, C.subtle)
     view.note.Left:Set(area.Left)
@@ -156,16 +154,13 @@ function Build(launcher, page)
     view.note.Top:Set(function() return area.Top() + Scale(8) end)
     view.loader = Theme.Loader(area)
     LayoutHelpers.AtCenterIn(view.loader, area)
-    Theme.WheelArea(area, function(up)
-        view.top = math.max(0, view.top + (up and -1 or 1))
-        view:Paint()
-    end)
+    local tiles = Widgets.CardList(area, view)
 
-    -- The card: picture, name, role and what it is; the numbers; weapons; abilities.
-    local x = 24
+    -- The card: picture, name, role and what it is; the numbers; weapons; abilities. Closer in a low window.
+    local x = low and 14 or 24
     view.frame = Theme.Panel(detail, 'ff08121a', C.line)
-    LayoutHelpers.SetDimensions(view.frame, 84, 84)
-    LayoutHelpers.AtLeftTopIn(view.frame, detail, x, 22)
+    LayoutHelpers.SetDimensions(view.frame, low and 56 or 84, low and 56 or 84)
+    LayoutHelpers.AtLeftTopIn(view.frame, detail, x, low and 12 or 22)
     view.back = Bitmap(view.frame)
     view.back:DisableHitTest()
     LayoutHelpers.FillParentFixedBorder(view.back, view.frame, 1)
@@ -174,26 +169,29 @@ function Build(launcher, page)
     view.icon:DisableHitTest()
     LayoutHelpers.FillParentFixedBorder(view.icon, view.frame, 1)
     view.icon.Depth:Set(function() return view.frame.Depth() + 2 end)
-    view.name = Theme.Text(detail, '', 20, C.text, true)
-    view.name.Left:Set(function() return view.frame.Right() + Scale(16) end)
-    view.name.Top:Set(function() return view.frame.Top() + Scale(4) end)
-    view.role = Theme.Cell(detail, 13, C.muted)
+    view.name = low and Theme.Cell(detail, 16, C.text, true) or Theme.Text(detail, '', 20, C.text, true)
+    view.name.Left:Set(function() return view.frame.Right() + Scale(low and 12 or 16) end)
+    view.name.Top:Set(function() return view.frame.Top() + Scale(low and 0 or 4) end)
+    view.role = Theme.Cell(detail, low and 12 or 13, C.muted)
     view.role.Left:Set(view.name.Left)
     view.role.Right:Set(function() return detail.Right() - Scale(x) end)
-    view.role.Top:Set(function() return view.name.Bottom() + Scale(4) end)
+    view.role.Top:Set(function() return view.name.Bottom() + Scale(low and 2 or 4) end)
     view.what = Theme.Cell(detail, 12, C.subtle)
     view.what.Left:Set(view.name.Left)
     view.what.Right:Set(view.role.Right)
-    view.what.Top:Set(function() return view.role.Bottom() + Scale(6) end)
+    view.what.Top:Set(function() return view.role.Bottom() + Scale(low and 2 or 6) end)
+    if low then
+        view.name.Right:Set(view.role.Right)
+    end
     -- Over the background battle: the unit in 3D, live in the battle with the camera on it (launcher:WatchUnit).
-    view.view3d = Theme.Button(detail, 'View in 3D', function()
+    view.view3d = Theme.Button(detail, low and '3D' or 'View in 3D', function()
         local unit = view.chosen
         if unit and not launcher:WatchUnit(unit.id, unit.name) then
             LOG('LAUNCHER: units: no battle to show ' .. unit.id .. ' in')
         end
-    end, 'secondary', { icon = 'units', height = 30 })
+    end, 'secondary', { icon = 'units', height = low and 34 or 30 })
     view.view3d.Right:Set(function() return detail.Right() - Scale(x) end)
-    view.view3d.Top:Set(function() return detail.Top() + Scale(22) end)
+    view.view3d.Top:Set(view.frame.Top)
     -- The role and kind lines end before the button (a launcher over the battle; it is built again without one).
     if launcher.battle then
         view.role.Right:Set(function() return view.view3d.Left() - Scale(12) end)
@@ -209,10 +207,10 @@ function Build(launcher, page)
         key.Left:Set(function()
             return detail.Left() + Scale(x) + math.floor((detail.Width() - Scale(2 * x)) * column / 4)
         end)
-        key.Top:Set(function() return view.frame.Bottom() + Scale(20 + line * 46) end)
-        local value = Theme.Text(detail, '', 16, colors[i] or C.text, true)
+        key.Top:Set(function() return view.frame.Bottom() + Scale(low and 8 + line * 34 or 20 + line * 46) end)
+        local value = Theme.Text(detail, '', low and 14 or 16, colors[i] or C.text, true)
         value.Left:Set(key.Left)
-        value.Top:Set(function() return key.Bottom() + Scale(4) end)
+        value.Top:Set(function() return key.Bottom() + Scale(low and 1 or 4) end)
         view.stats[i] = value
     end
     local lastValue = view.stats[8]
@@ -220,28 +218,33 @@ function Build(launcher, page)
     view.abilities = Theme.Paragraph(detail, 12, C.muted)
     view.abilities.Left:Set(function() return detail.Left() + Scale(x) end)
     view.abilities.Right:Set(function() return detail.Right() - Scale(x) end)
-    view.abilities.Top:Set(function() return lastValue.Bottom() + Scale(16) end)
-    local weaponsCaption = Theme.Caption(detail, 'Weapons', C.accent)
-    weaponsCaption.Left:Set(view.abilities.Left)
-    weaponsCaption.Top:Set(function() return view.abilities.Bottom() + Scale(14) end)
+    view.abilities.Top:Set(function() return lastValue.Bottom() + Scale(low and 5 or 16) end)
+    local over = view.abilities -- what the weapons stand under: their caption, which a low window has no room for
+    if low then
+        view.abilities.maxLines = 1
+    else
+        over = Theme.Caption(detail, 'Weapons', C.accent)
+        over.Left:Set(view.abilities.Left)
+        over.Top:Set(function() return view.abilities.Bottom() + Scale(14) end)
+    end
     view.weapons = Widgets.VirtualList(detail, {
         { 'Weapon', 0.46, function(item) return item.name end },
         { 'Damage', 0.18, function(item) return item.damage end, C.muted },
         { 'Per s', 0.18, function(item) return item.dps end, C.bad },
         { 'Range', 0.18, function(item) return item.range end, C.muted },
-    }, function(item) end)
+    }, function(item) end, low and { sort = false, rowHeight = 24 } or nil)
     view.weapons.Left:Set(view.abilities.Left)
     view.weapons.Right:Set(view.abilities.Right)
-    view.weapons.Top:Set(function() return weaponsCaption.Bottom() + Scale(8) end)
-    view.weapons.Bottom:Set(function() return detail.Bottom() - Scale(40) end)
-    view.footnote = Theme.Text(detail, "* not in damage per second: an upgrade's weapon, overcharge or a defence", 11,
-        C.subtle)
+    view.weapons.Top:Set(function() return over.Bottom() + Scale(low and 2 or 8) end)
+    view.weapons.Bottom:Set(function() return detail.Bottom() - Scale(low and 22 or 40) end)
+    view.footnote = Theme.Text(detail, "* not in damage per second: an upgrade's weapon, overcharge or a defence",
+        low and 10 or 11, C.subtle)
     view.footnote.Left:Set(view.abilities.Left)
-    view.footnote.Bottom:Set(function() return detail.Bottom() - Scale(16) end)
+    view.footnote.Bottom:Set(function() return detail.Bottom() - Scale(low and 6 or 16) end)
     Theme.SizeFromEdges(view.weapons)
     view.noWeapons = Theme.Text(detail, 'No weapons.', 12, C.subtle)
     view.noWeapons.Left:Set(view.abilities.Left)
-    view.noWeapons.Top:Set(function() return weaponsCaption.Bottom() + Scale(36) end)
+    view.noWeapons.Top:Set(function() return over.Bottom() + Scale(36) end)
 
     local function Tile(index)
         local tile = view.tiles[index]
@@ -449,6 +452,9 @@ function Build(launcher, page)
                 choice:Paint(false)
             end
         end
+        for _, picker in self.pickers do
+            picker:SetPicked(self[picker.field])
+        end
         Theme.SetVisible(self.loader, self.units == nil and not self.failure)
         local note = ''
         if self.failure then
@@ -462,20 +468,14 @@ function Build(launcher, page)
 
         -- The tiles, a row at a time from `top`.
         local shown = self.shown or {}
-        local perRow = math.max(1, math.floor((self.area.Width() + Scale(kGap)) / Scale(kTile + kGap)))
-        local rows = math.max(1, math.floor((self.area.Height() + Scale(kGap)) / Scale(kTileHeight + kGap)))
-        local maxTop = math.max(0, math.ceil(table.getn(shown) / perRow) - rows)
-        self.top = math.min(self.top, maxTop)
-        local first = self.top * perRow
-        for i = 1, perRow * rows do
+        local first, places, Place = tiles:Fit(table.getn(shown), kTile, kTileHeight, kGap)
+        for i = 1, places do
             local tile = Tile(i)
             local unit = shown[first + i]
             tile.unit = unit
             Theme.SetVisible(tile, unit ~= nil)
             if unit then
-                local slot = i - 1
-                tile.Left:Set(function() return self.area.Left() + math.mod(slot, perRow) * Scale(kTile + kGap) end)
-                tile.Top:Set(function() return self.area.Top() + math.floor(slot / perRow) * Scale(kTileHeight + kGap) end)
+                Place(tile, i)
                 if tile.shownIcon ~= unit.icon then
                     tile.shownIcon = unit.icon
                     tile.icon:SetTexture(unit.icon)
@@ -493,7 +493,7 @@ function Build(launcher, page)
                     chosen and C.accent or (tile.over and C.lineStrong or C.line))
             end
         end
-        for i = perRow * rows + 1, table.getn(self.tiles) do
+        for i = places + 1, table.getn(self.tiles) do
             Theme.SetVisible(self.tiles[i], false)
         end
 

@@ -16,27 +16,17 @@ function Build(launcher, page)
     local view = { tab = 'friends', names = {}, asked = {}, jobs = {} }
     launcher.contactsView = view
 
-    local title = Theme.Title(page, 'Contacts', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
     view.tabs = Widgets.Tabs(page, kTabs, function(key)
         view.tab = key
         view.list.top = 1
         view:Paint()
     end)
-    view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
-    LayoutHelpers.AtTopIn(view.tabs, page, 0)
-    view.tabs.Right:Set(page.Right)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return view.tabs.Bottom() end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    local top = Widgets.Heading(page, 'Contacts', view.tabs, launcher.chatStrip)
+    local low = Theme.Low()
 
-    view.search = Theme.TextField(page, 340, 'Find a player by name', 'search', 40)
+    view.search = Theme.TextField(page, low and 260 or 340, 'Find a player by name', 'search', 40)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
-    view.search.Top:Set(function() return divider.Bottom() + Scale(16) end)
+    view.search.Top:Set(top)
     view.search:OnChange(function()
         view.list.top = 1
         view:Paint()
@@ -45,20 +35,7 @@ function Build(launcher, page)
     view.count.Left:Set(function() return view.search.Right() + Scale(20) end)
     LayoutHelpers.AtVerticalCenterIn(view.count, view.search)
 
-    local detail = Theme.Panel(page, C.panel, C.line)
-    Theme.Brackets(detail, C.accent)
-    detail.Right:Set(page.Right)
-    detail.Top:Set(function() return view.search.Bottom() + Scale(18) end)
-    detail.Bottom:Set(page.Bottom)
-    LayoutHelpers.SetWidth(detail, 420)
-    detail.Left:Set(function() return detail.Right() - detail.Width() end)
-    detail.Height:Set(function() return detail.Bottom() - detail.Top() end)
-    local area = Group(page)
-    area.Left:Set(page.Left)
-    area.Right:Set(function() return detail.Left() - Scale(24) end)
-    area.Top:Set(detail.Top)
-    area.Bottom:Set(page.Bottom)
-    Theme.SizeFromEdges(area)
+    local area, detail = Widgets.ListAndDetails(page, top, view.search, low and 340 or 420)
     view.list = Widgets.VirtualList(area, {
         { 'Player', 0.56, function(item)
             return { login = item.login or view.names[item.id] or ('player ' .. tostring(item.id)),
@@ -80,9 +57,13 @@ function Build(launcher, page)
     view.note.Right:Set(function() return area.Left() + math.min(area.Width(), Scale(600)) end)
     view.note.Top:Set(function() return area.Top() + Scale(40) end)
 
-    local x = 24
+    -- The chosen player, and what one can do: View profile and Invite to party over the whole width, the others two to
+    -- a row; in a low window all of them two to a row.
+    local x = low and 16 or 24
+    local half = low and 149 or 181
+    local wide = low and half or 372
     view.who = Widgets.PlayerTag(detail, 20, function(login) launcher:ShowProfile(login) end)
-    LayoutHelpers.AtLeftTopIn(view.who, detail, x, 26)
+    LayoutHelpers.AtLeftTopIn(view.who, detail, x, low and 14 or 26)
     view.facts = Theme.Text(detail, '', 13, C.muted)
     view.facts.Left:Set(view.who.Left)
     view.facts.Top:Set(function() return view.who.Bottom() + Scale(8) end)
@@ -90,35 +71,42 @@ function Build(launcher, page)
     view.relation.Left:Set(view.who.Left)
     view.relation.Top:Set(function() return view.facts.Bottom() + Scale(6) end)
     view.profileButton = Theme.Button(detail, 'View profile', function() view:Profile() end, 'primary',
-        { icon = 'user', width = 372 })
+        { icon = 'user', width = wide })
     view.profileButton.Left:Set(view.who.Left)
-    view.profileButton.Top:Set(function() return view.relation.Bottom() + Scale(24) end)
+    view.profileButton.Top:Set(function() return view.relation.Bottom() + Scale(low and 14 or 24) end)
     view.friendButton = Theme.Button(detail, 'Add friend', function() view:Toggle('friend') end, 'secondary',
-        { icon = 'userCheck', width = 181 })
+        { icon = 'userCheck', width = half })
     view.friendButton.Left:Set(view.who.Left)
     view.friendButton.Top:Set(function() return view.profileButton.Bottom() + Scale(10) end)
     view.foeButton = Theme.Button(detail, 'Add foe', function() view:Toggle('foe') end, 'secondary',
-        { icon = 'userX', width = 181 })
+        { icon = 'userX', width = half })
     view.foeButton.Left:Set(function() return view.friendButton.Right() + Scale(10) end)
     view.foeButton.Top:Set(view.friendButton.Top)
     view.messageButton = Theme.Button(detail, 'Message', function() view:Message() end, 'secondary',
-        { icon = 'chat', width = 181 })
+        { icon = 'chat', width = half })
     view.messageButton.Left:Set(view.who.Left)
     view.messageButton.Top:Set(function() return view.friendButton.Bottom() + Scale(10) end)
     -- A report to FAF's moderators (report.lua).
     view.reportButton = Theme.Button(detail, 'Report', function() view:Report() end, 'secondary',
-        { icon = 'flag', width = 181 })
+        { icon = 'flag', width = half })
     view.reportButton.Left:Set(function() return view.messageButton.Right() + Scale(10) end)
     view.reportButton.Top:Set(view.messageButton.Top)
     -- Queue together: an invite into this player's matchmaker party.
     view.partyButton = Theme.Button(detail, 'Invite to party', function() view:InviteToParty() end, 'secondary',
-        { icon = 'users', width = 372 })
-    view.partyButton.Left:Set(view.who.Left)
-    view.partyButton.Top:Set(function() return view.messageButton.Bottom() + Scale(10) end)
+        { icon = 'users', width = wide })
+    local last = view.partyButton
+    if low then
+        view.partyButton.Left:Set(function() return view.profileButton.Right() + Scale(10) end)
+        view.partyButton.Top:Set(view.profileButton.Top)
+        last = view.messageButton
+    else
+        view.partyButton.Left:Set(view.who.Left)
+        view.partyButton.Top:Set(function() return view.messageButton.Bottom() + Scale(10) end)
+    end
     view.status = Theme.Paragraph(detail, 12, C.subtle)
     view.status.Left:Set(view.who.Left)
     view.status.Right:Set(function() return detail.Right() - Scale(x) end)
-    view.status.Top:Set(function() return view.partyButton.Bottom() + Scale(16) end)
+    view.status.Top:Set(function() return last.Bottom() + Scale(low and 10 or 16) end)
 
     ----------------------------------------------------------------------------------------------------------------
 

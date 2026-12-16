@@ -300,24 +300,28 @@ function Build(launcher, page)
     end
     view.newest = newest
 
-    local title = Theme.Title(page, 'Changelog', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
-    local subtitle = Theme.Text(page, 'What changed in each version of FAF\'s game', 13, C.muted)
-    subtitle.Left:Set(function() return title.Right() + Scale(24) end)
-    subtitle.Bottom:Set(function() return title.Bottom() - Scale(2) end)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return page.Top() + Scale(40) end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    local top = function() return page.Top() + Scale(8) end
+    if not Theme.Low() then
+        local title = Theme.Title(page, 'Changelog', 24)
+        LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
+        local subtitle = Theme.Text(page, 'What changed in each version of FAF\'s game', 13, C.muted)
+        subtitle.Left:Set(function() return title.Right() + Scale(24) end)
+        subtitle.Bottom:Set(function() return title.Bottom() - Scale(2) end)
+        local divider = Theme.Rect(page, C.line)
+        divider.Left:Set(page.Left)
+        divider.Right:Set(page.Right)
+        divider.Top:Set(function() return page.Top() + Scale(40) end)
+        divider.Height:Set(1)
+        divider.Width:Set(function() return divider.Right() - divider.Left() end)
+        divider:DisableHitTest()
+        top = function() return divider.Bottom() + Scale(16) end
+    end
 
     -- The versions on the left, the notes on the right.
     local listArea = Group(page)
     listArea.Left:Set(page.Left)
     listArea.Width:Set(Scale(260))
-    listArea.Top:Set(function() return divider.Bottom() + Scale(16) end)
+    listArea.Top:Set(top)
     listArea.Bottom:Set(page.Bottom)
     listArea.Height:Set(function() return listArea.Bottom() - listArea.Top() end)
     local items = {}

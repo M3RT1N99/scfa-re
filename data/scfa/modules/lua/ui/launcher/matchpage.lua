@@ -13,24 +13,40 @@ local Scale = Theme.Scale
 
 local kFactions = { { 'uef', 'UEF' }, { 'aeon', 'Aeon' }, { 'cybran', 'Cybran' }, { 'seraphim', 'Seraphim' } }
 local kFactionsPref = 'scfa_mm_factions'
-local kCardWidth = 380
-local kCardHeight = 196
 
---- A queue's name for people, and the rating type FAF keeps for it.
+--- A queue's card: its size, where its parts stand (x positions of the three figures in `columns`) and their text sizes.
+local kCard = {
+    width = 380, height = 196, gap = 16, left = 20,
+    name = 20, nameTop = 18, kind = 12, kindTop = 52,
+    figure = 26, figureTop = 80, caption = 10, captionTop = 116, columns = { 20, 140, 260 },
+    captions = { 'SEARCHING', 'NEXT ROUND', 'YOUR RATING' },
+}
+--- In a low window (a phone's) two rows of three fit, each as wide as the page leaves it.
+local kLowCard = {
+    perRow = 3, height = 88, gap = 8, left = 12,
+    name = 15, nameTop = 8, kind = 11, kindTop = 28,
+    figure = 15, figureTop = 48, caption = 9, captionTop = 67, columns = { 12, 72, 130 },
+    captions = { 'SEARCHING', 'ROUND IN', 'RATING' },
+}
+
+--- A queue's name for people, the rating type FAF keeps for it, what it is and, where a small card would cut that,
+--- what tells it from the others.
 local kQueues = {
     ladder1v1 = { '1v1', 'ladder_1v1', 'Ranked one against one' },
     tmm2v2 = { '2v2', 'tmm_2v2', 'Team matchmaking, two against two' },
     ladder2v2 = { '2v2', 'tmm_2v2', 'Team matchmaking, two against two' },
-    tmm4v4_full_share = { '4v4 full share', 'tmm_4v4_full_share', 'Four against four; a defeated player\'s army goes to their team' },
-    tmm4v4_share_until_death = { '4v4', 'tmm_4v4_share_until_death', 'Four against four; armies are shared until death' },
+    tmm4v4_full_share = { '4v4 full share', 'tmm_4v4_full_share', 'Four against four; a defeated player\'s army goes to their team',
+        'A defeated player\'s army goes to their team' },
+    tmm4v4_share_until_death = { '4v4', 'tmm_4v4_share_until_death', 'Four against four; armies are shared until death',
+        'Armies are shared until death' },
 }
 local function QueueInfo(name)
     local known = kQueues[name]
     if known then
-        return known[1], known[2], known[3]
+        return known[1], known[2], known[3], known[4] or known[3]
     end
     local text = string.gsub(string.gsub(name, '^tmm', ''), '_', ' ')
-    return text, name, 'FAF matchmaker queue'
+    return text, name, 'FAF matchmaker queue', 'FAF matchmaker queue'
 end
 
 --- The maps of each queue's pool this session, by queue name: {state = 'asking', 'downloading', 'done' or 'failed',
@@ -215,33 +231,38 @@ end
 function Build(launcher, page)
     local view = { cards = {} }
     launcher.matchView = view
+    local low = Theme.Low() -- no heading, and the rest closer together
 
-    local title = Theme.Title(page, 'Matchmaking', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 0)
-    local subtitle = Theme.Text(page, 'FAF pairs you with players of your rating; a queue makes matches when its round ends.',
-        13, C.subtle)
-    subtitle.Left:Set(function() return title.Right() + Scale(24) end)
-    subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
+    local top = page.Top
+    if not low then
+        local title = Theme.Title(page, 'Matchmaking', 24)
+        LayoutHelpers.AtLeftTopIn(title, page, 0, 0)
+        local subtitle = Theme.Text(page,
+            'FAF pairs you with players of your rating; a queue makes matches when its round ends.', 13, C.subtle)
+        subtitle.Left:Set(function() return title.Right() + Scale(24) end)
+        subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
+        top = function() return title.Bottom() + Scale(26) end
+    end
 
     -- The factions the matchmaker may give: at least one, kept in the profile.
     local factionsCaption = Theme.Caption(page, 'Factions you play')
     LayoutHelpers.AtLeftIn(factionsCaption, page, 0)
-    factionsCaption.Top:Set(function() return title.Bottom() + Scale(26) end)
+    factionsCaption.Top:Set(top)
     view.factionChoices = {}
     local before = nil
     for _, faction in kFactions do
         local key = faction[1]
-        local choice = Theme.Choice(page, faction[2], 120, function(self)
+        local choice = Theme.Choice(page, faction[2], low and 88 or 120, function(self)
             view:ToggleFaction(key)
         end)
         choice.key = key
         if before then
             local after = before
-            choice.Left:Set(function() return after.Right() + Scale(8) end)
+            choice.Left:Set(function() return after.Right() + Scale(low and 6 or 8) end)
         else
             choice.Left:Set(page.Left)
         end
-        choice.Top:Set(function() return factionsCaption.Bottom() + Scale(10) end)
+        choice.Top:Set(function() return factionsCaption.Bottom() + Scale(low and 6 or 10) end)
         table.insert(view.factionChoices, choice)
         before = choice
     end
@@ -250,12 +271,14 @@ function Build(launcher, page)
     -- search takes everyone), with its invites and an invite of a friend.
     view.party = Theme.Panel(page, C.panel, C.line)
     view.party.Right:Set(page.Right)
-    view.party.Top:Set(function() return factionsCaption.Top() - Scale(6) end)
-    view.party.Bottom:Set(function() return view.factionChoices[1].Bottom() + Scale(6) end)
-    view.party.Left:Set(function() return math.max(view.factionChoices[4].Right() + Scale(40), page.Right() - Scale(760)) end)
+    view.party.Top:Set(low and page.Top or function() return factionsCaption.Top() - Scale(6) end)
+    view.party.Bottom:Set(function() return view.factionChoices[1].Bottom() + Scale(low and 0 or 6) end)
+    view.party.Left:Set(function()
+        return math.max(view.factionChoices[4].Right() + Scale(low and 16 or 40), page.Right() - Scale(760))
+    end)
     Theme.SizeFromEdges(view.party)
     view.partyCaption = Theme.Text(view.party, 'YOUR PARTY', 10, C.accent, true)
-    LayoutHelpers.AtLeftTopIn(view.partyCaption, view.party, 14, 8)
+    LayoutHelpers.AtLeftTopIn(view.partyCaption, view.party, 14, low and 3 or 8)
     view.partyHint = Theme.Cell(view.party, 12, C.subtle)
     view.partyHint.Left:Set(function() return view.partyCaption.Right() + Scale(12) end)
     view.partyHint.Right:Set(function() return view.party.Right() - Scale(14) end)
@@ -268,7 +291,7 @@ function Build(launcher, page)
         view:Refresh()
     end, 'ghost', { icon = 'logout', width = 100, height = 30 })
     view.partyLeave.Right:Set(function() return view.party.Right() - Scale(10) end)
-    view.partyLeave.Bottom:Set(function() return view.party.Bottom() - Scale(8) end)
+    view.partyLeave.Bottom:Set(function() return view.party.Bottom() - Scale(low and 3 or 8) end)
     view.partyInvite.Right:Set(function() return view.partyLeave.Left() - Scale(8) end)
     view.partyInvite.Bottom:Set(view.partyLeave.Bottom)
     -- In a party the members take the row: Invite shrinks to its icon after them.
@@ -320,26 +343,35 @@ function Build(launcher, page)
     view.banner = Theme.Panel(page, C.panel, C.line)
     view.banner.Left:Set(page.Left)
     view.banner.Right:Set(page.Right)
-    view.banner.Top:Set(function() return view.factionChoices[1].Bottom() + Scale(22) end)
-    LayoutHelpers.SetHeight(view.banner, 56)
+    view.banner.Top:Set(function() return view.factionChoices[1].Bottom() + Scale(low and 8 or 22) end)
+    LayoutHelpers.SetHeight(view.banner, low and 40 or 56)
     view.banner.Width:Set(function() return view.banner.Right() - view.banner.Left() end)
     view.bannerDot = Theme.Dot(view.banner, 10, C.subtle)
     LayoutHelpers.AtLeftIn(view.bannerDot, view.banner, 18)
     LayoutHelpers.AtVerticalCenterIn(view.bannerDot, view.banner)
-    view.bannerText = Theme.Text(view.banner, '', 15, C.text)
+    view.loader = Theme.Loader(view.banner)
+    LayoutHelpers.AtVerticalCenterIn(view.loader, view.banner)
+    view.stopAll = Theme.Button(view.banner, 'Stop searching', function() view:StopAll() end, 'danger',
+        low and { width = 120, height = 32 } or { width = 190 })
+    LayoutHelpers.AtRightIn(view.stopAll, view.banner, low and 4 or 12)
+    LayoutHelpers.AtVerticalCenterIn(view.stopAll, view.banner)
+    if low then
+        -- The longer messages don't fit on one line here.
+        view.bannerText = Theme.Paragraph(view.banner, 12, C.text)
+        view.bannerText.maxLines = 2
+        view.loader.Right:Set(function() return view.stopAll.Left() - Scale(14) end)
+        view.bannerText.Right:Set(function() return view.loader.Left() - Scale(14) end)
+    else
+        view.bannerText = Theme.Text(view.banner, '', 15, C.text)
+        view.loader.Left:Set(function() return view.bannerText.Right() + Scale(18) end)
+    end
     view.bannerText.Left:Set(function() return view.bannerDot.Right() + Scale(14) end)
     LayoutHelpers.AtVerticalCenterIn(view.bannerText, view.banner)
-    view.loader = Theme.Loader(view.banner)
-    view.loader.Left:Set(function() return view.bannerText.Right() + Scale(18) end)
-    LayoutHelpers.AtVerticalCenterIn(view.loader, view.banner)
-    view.stopAll = Theme.Button(view.banner, 'Stop searching', function() view:StopAll() end, 'danger', { width = 190 })
-    LayoutHelpers.AtRightIn(view.stopAll, view.banner, 12)
-    LayoutHelpers.AtVerticalCenterIn(view.stopAll, view.banner)
 
     local area = Group(page)
     area.Left:Set(page.Left)
     area.Right:Set(page.Right)
-    area.Top:Set(function() return view.banner.Bottom() + Scale(22) end)
+    area.Top:Set(function() return view.banner.Bottom() + Scale(low and 8 or 22) end)
     area.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(area)
     view.area = area
@@ -348,6 +380,15 @@ function Build(launcher, page)
     view.empty.Right:Set(function() return area.Left() + math.min(area.Width(), Scale(700)) end)
     view.empty.Top:Set(area.Top)
 
+    local m = low and kLowCard or kCard
+    local function PerRow()
+        return m.perRow or math.max(1, math.floor((area.Width() + Scale(m.gap)) / Scale(m.width + m.gap)))
+    end
+    --- From one card's left edge to the next one's.
+    local function Pitch()
+        return m.width and Scale(m.width + m.gap) or math.floor((area.Width() + Scale(m.gap)) / m.perRow)
+    end
+
     --- A queue's card: its name, kind, searching players, the countdown to its round, the player's rating, Search.
     local function Card(index)
         local card = view.cards[index]
@@ -355,47 +396,42 @@ function Build(launcher, page)
             return card
         end
         card = Theme.Panel(area, 'ff0d1c27', C.line)
-        LayoutHelpers.SetDimensions(card, kCardWidth, kCardHeight)
+        LayoutHelpers.SetHeight(card, m.height)
+        card.Width:Set(function() return m.width and Scale(m.width) or (Pitch() - Scale(m.gap)) end)
         local slot = index - 1
-        card.Left:Set(function()
-            local perRow = math.max(1, math.floor((area.Width() + Scale(16)) / Scale(kCardWidth + 16)))
-            return area.Left() + math.mod(slot, perRow) * Scale(kCardWidth + 16)
-        end)
-        card.Top:Set(function()
-            local perRow = math.max(1, math.floor((area.Width() + Scale(16)) / Scale(kCardWidth + 16)))
-            return area.Top() + math.floor(slot / perRow) * Scale(kCardHeight + 16)
-        end)
+        card.Left:Set(function() return area.Left() + math.mod(slot, PerRow()) * Pitch() end)
+        card.Top:Set(function() return area.Top() + math.floor(slot / PerRow()) * Scale(m.height + m.gap) end)
         card.edge = Theme.Rect(card, C.accent)
         card.edge:DisableHitTest()
         card.edge.Left:Set(card.Left)
         card.edge.Top:Set(card.Top)
         card.edge.Bottom:Set(card.Bottom)
         card.edge.Width:Set(Scale(3))
-        card.name = Theme.Title(card, '', 20, C.text)
-        LayoutHelpers.AtLeftTopIn(card.name, card, 20, 18)
-        card.kind = Theme.Cell(card, 12, C.muted)
-        card.kind.Left:Set(function() return card.Left() + Scale(20) end)
-        card.kind.Right:Set(function() return card.Right() - Scale(16) end)
-        card.kind.Top:Set(function() return card.Top() + Scale(52) end)
-        card.players = Theme.Text(card, '', 26, C.text, true)
-        LayoutHelpers.AtLeftTopIn(card.players, card, 20, 80)
-        card.playersCaption = Theme.Text(card, 'SEARCHING', 10, C.muted, true)
-        LayoutHelpers.AtLeftTopIn(card.playersCaption, card, 20, 116)
-        card.pop = Theme.Text(card, '', 26, C.text, true)
-        LayoutHelpers.AtLeftTopIn(card.pop, card, 140, 80)
-        card.popCaption = Theme.Text(card, 'NEXT ROUND', 10, C.muted, true)
-        LayoutHelpers.AtLeftTopIn(card.popCaption, card, 140, 116)
-        card.rating = Theme.Text(card, '', 26, C.gold, true)
-        LayoutHelpers.AtLeftTopIn(card.rating, card, 260, 80)
-        card.ratingCaption = Theme.Text(card, 'YOUR RATING', 10, C.muted, true)
-        LayoutHelpers.AtLeftTopIn(card.ratingCaption, card, 260, 116)
+        card.name = Theme.Title(card, '', m.name, C.text)
+        LayoutHelpers.AtLeftTopIn(card.name, card, m.left, m.nameTop)
+        card.kind = Theme.Cell(card, m.kind, C.muted)
+        card.kind.Left:Set(function() return card.Left() + Scale(m.left) end)
+        card.kind.Right:Set(function() return card.Right() - Scale(low and 8 or 16) end)
+        card.kind.Top:Set(function() return card.Top() + Scale(m.kindTop) end)
+        for i, part in { 'players', 'pop', 'rating' } do
+            local figure = Theme.Text(card, '', m.figure, part == 'rating' and C.gold or C.text, true)
+            LayoutHelpers.AtLeftTopIn(figure, card, m.columns[i], m.figureTop)
+            LayoutHelpers.AtLeftTopIn(Theme.Text(card, m.captions[i], m.caption, C.muted, true), card, m.columns[i],
+                m.captionTop)
+            card[part] = figure
+        end
         card.button = Theme.Button(card, 'Search', function()
             if card.queue then
                 view:Toggle(card.queue)
             end
-        end, 'primary', { width = kCardWidth - 40, icon = 'search', height = 34 })
-        LayoutHelpers.AtLeftIn(card.button, card, 20)
-        LayoutHelpers.AtBottomIn(card.button, card, 16)
+        end, 'primary', low and { width = 76, height = 32 } or { width = m.width - 40, icon = 'search', height = 34 })
+        if low then
+            LayoutHelpers.AtRightIn(card.button, card, 8)
+            LayoutHelpers.AtBottomIn(card.button, card, 8)
+        else
+            LayoutHelpers.AtLeftIn(card.button, card, 20)
+            LayoutHelpers.AtBottomIn(card.button, card, 16)
+        end
         view.cards[index] = card
         return card
     end
@@ -507,15 +543,16 @@ function Build(launcher, page)
         end
         local cover = Widgets.Modal(launcher.root, 520, 460)
         self.picker = cover
+        cover.Close = function()
+            cover:Destroy()
+            view.picker = nil
+        end
         local panel = cover.panel
         local heading = Theme.Title(panel, 'Invite a friend', 16, C.text)
         LayoutHelpers.AtLeftTopIn(heading, panel, 24, 20)
-        local close = Theme.Button(panel, '', function()
-            cover:Destroy()
-            view.picker = nil
-        end, 'ghost', { icon = 'close', width = 40 })
+        local close = Theme.Button(panel, '', cover.Close, 'ghost', { icon = 'close', width = 40 })
         LayoutHelpers.AtRightTopIn(close, panel, 12, 12)
-        local note = Theme.Text(panel, 'Friends online now. A click sends the invite.', 12, C.muted)
+        local note = Theme.Text(panel, Theme.Clicks('Friends online now. A click sends the invite.'), 12, C.muted)
         note.Left:Set(heading.Left)
         note.Top:Set(function() return heading.Bottom() + Scale(8) end)
         local friends = {}
@@ -532,8 +569,7 @@ function Build(launcher, page)
             local ok, why = FafOnline_PartyInvite(item.id)
             view.notice = ok and nil or ('Not invited: ' .. tostring(why) .. '.')
             view.invited = ok and item.login or nil
-            cover:Destroy()
-            view.picker = nil
+            cover.Close()
             view:Refresh()
         end)
         list.Left:Set(heading.Left)
@@ -680,8 +716,12 @@ function Build(launcher, page)
             info.state ~= 'found' then
             text, color = 'In a party: the leader starts the search.', C.subtle
         end
-        Theme.SetText(self.bannerText, text)
-        Theme.SetColor(self.bannerText, color)
+        if low then
+            self.bannerText:SetText(text, color)
+        else
+            Theme.SetText(self.bannerText, text)
+            Theme.SetColor(self.bannerText, color)
+        end
         self.bannerDot:SetDotColor(color)
         Theme.SetVisible(self.loader, busy)
         Theme.SetVisible(self.stopAll, table.getn(searching) > 0 or self.pendingSearch ~= nil)
@@ -695,16 +735,16 @@ function Build(launcher, page)
         for i, queue in queues do
             local card = Card(i)
             card.queue = queue
-            local name, ratingType, kind = QueueInfo(queue.name)
+            local name, ratingType, kind, short = QueueInfo(queue.name)
             Theme.SetText(card.name, name)
-            Theme.SetText(card.kind, kind .. '  -  ' .. queue.teamSize .. ' vs ' .. queue.teamSize)
+            Theme.SetText(card.kind, low and short or (kind .. '  -  ' .. queue.teamSize .. ' vs ' .. queue.teamSize))
             Theme.SetText(card.players, tostring(queue.players))
             Theme.SetText(card.pop, Clock(queue.popIn))
             local rating = me.ratings and me.ratings[ratingType]
             Theme.SetText(card.rating, rating and tostring(math.floor(rating.rating or 0)) or '-')
             card.edge:SetSolidColor(queue.searching and C.good or C.accent)
             card:SetColors(queue.searching and 'ff0f2a24' or 'ff0d1c27', queue.searching and C.good or C.line)
-            card.button:SetLabel(queue.searching and 'Stop searching' or
+            card.button:SetLabel(queue.searching and (low and 'Stop' or 'Stop searching') or
                 (self.pendingSearch == queue.name and 'Cancel' or 'Search'))
             -- In a party only its leader searches (FAF's lobby refuses the others).
             local follower = self.partyState and table.getn(self.partyState.members or {}) > 1 and not self.partyState.mine

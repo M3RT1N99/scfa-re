@@ -99,20 +99,23 @@ function Build(launcher, parent, options)
     local view = { rows = {}, selected = nil }
     options.keysView = view
 
+    local low = Theme.Low()
     local root = Group(parent)
     root.Left:Set(parent.Left)
     root.Right:Set(parent.Right)
-    root.Top:Set(function() return options.search.Bottom() + Scale(16) end)
+    root.Top:Set(function() return options.search.Bottom() + Scale(low and 8 or 16) end)
     root.Bottom:Set(parent.Bottom)
     Theme.SizeFromEdges(root)
     view.root = root
 
-    -- Presets: FAF's three, and the player's own.
-    local presetCaption = Theme.Text(root, 'PRESET', 10, C.muted, true)
-    LayoutHelpers.AtLeftTopIn(presetCaption, root, 0, 10)
+    -- Presets: FAF's three, and the player's own. In a low window one button beside the search field has them all.
+    local presetCaption = not low and Theme.Text(root, 'PRESET', 10, C.muted, true) or nil
+    if presetCaption then
+        LayoutHelpers.AtLeftTopIn(presetCaption, root, 0, 10)
+    end
     view.presetChoices = {}
     local before = nil
-    for _, preset in kPresets do
+    for _, preset in low and {} or kPresets do
         local name, label = preset[1], preset[2]
         local choice = Theme.Choice(root, label, 170, function()
             view:AskPreset(name, label)
@@ -128,23 +131,27 @@ function Build(launcher, parent, options)
         table.insert(view.presetChoices, choice)
         before = choice
     end
-    view.saveButton = Theme.Button(root, 'Save as my preset', function() view:AskSave() end, 'secondary',
-        { icon = 'plus', width = 200 })
-    -- Beside the search field (the options' Apply and Revert are gone on this tab).
-    view.saveButton.Right:Set(root.Right)
-    view.saveButton.Top:Set(options.search.Top)
     view.mineButton = Theme.Button(root, 'My presets', function() view:OpenMine() end, 'secondary',
-        { icon = 'chevronDown', width = 170 })
-    view.mineButton.Right:Set(function() return view.saveButton.Left() - Scale(10) end)
+        { icon = 'chevronDown', width = low and 200 or 170 })
     view.mineButton.Top:Set(options.search.Top)
+    if low then
+        view.mineButton.Left:Set(function() return options.search.Right() + Scale(10) end)
+    else
+        view.saveButton = Theme.Button(root, 'Save as my preset', function() view:AskSave() end, 'secondary',
+            { icon = 'plus', width = 200 })
+        -- Beside the search field (the options' Apply and Revert are gone on this tab).
+        view.saveButton.Right:Set(root.Right)
+        view.saveButton.Top:Set(options.search.Top)
+        view.mineButton.Right:Set(function() return view.saveButton.Left() - Scale(10) end)
+    end
 
     -- The actions.
     local panel = Theme.Panel(root, C.panel, C.line)
     Theme.Brackets(panel, C.accent)
     panel.Left:Set(root.Left)
     panel.Right:Set(root.Right)
-    panel.Top:Set(function() return view.presetChoices[1].Bottom() + Scale(14) end)
-    panel.Bottom:Set(function() return root.Bottom() - Scale(56) end)
+    panel.Top:Set(low and root.Top or function() return view.presetChoices[1].Bottom() + Scale(14) end)
+    panel.Bottom:Set(function() return root.Bottom() - Scale(low and 20 or 56) end)
     view.list = Widgets.VirtualList(panel, {
         { 'Category', 0.2, function(item) return item.section end, C.accent },
         { 'Action', 0.52, function(item) return item.name end },
@@ -158,23 +165,30 @@ function Build(launcher, parent, options)
     end, { sort = false }) -- the actions in their categories
     view.list.Left:Set(function() return panel.Left() + Scale(16) end)
     view.list.Right:Set(function() return panel.Right() - Scale(12) end)
-    view.list.Top:Set(function() return panel.Top() + Scale(10) end)
-    view.list.Bottom:Set(function() return panel.Bottom() - Scale(10) end)
+    view.list.Top:Set(function() return panel.Top() + Scale(low and 4 or 10) end)
+    view.list.Bottom:Set(function() return panel.Bottom() - Scale(low and 4 or 10) end)
     Theme.SizeFromEdges(view.list)
 
-    -- Under the list: what is chosen, Change key and Clear key.
+    -- Under the list: what is chosen, Change key and Clear key; in a low window the buttons are in the search field's row.
     view.changeButton = Theme.Button(root, 'Change key', function() view:AskKey(view.selected) end, 'primary',
-        { icon = 'keyboard', width = 180 })
+        { icon = 'keyboard', width = low and 160 or 180 })
     view.changeButton.Right:Set(root.Right)
-    LayoutHelpers.AtBottomIn(view.changeButton, root, 6)
     view.clearButton = Theme.Button(root, 'Clear key', function() view:ClearKey(view.selected) end, 'secondary',
-        { width = 140 })
+        { width = low and 110 or 140 })
     view.clearButton.Right:Set(function() return view.changeButton.Left() - Scale(10) end)
-    LayoutHelpers.AtBottomIn(view.clearButton, root, 6)
-    view.status = Theme.Cell(root, 13, C.muted)
+    view.status = Theme.Cell(root, low and 12 or 13, C.muted)
     view.status.Left:Set(root.Left)
-    view.status.Right:Set(function() return view.clearButton.Left() - Scale(16) end)
-    LayoutHelpers.AtVerticalCenterIn(view.status, view.changeButton)
+    if low then
+        view.changeButton.Top:Set(options.search.Top)
+        view.clearButton.Top:Set(options.search.Top)
+        view.status.Right:Set(root.Right)
+        LayoutHelpers.AtBottomIn(view.status, root, 0)
+    else
+        LayoutHelpers.AtBottomIn(view.changeButton, root, 6)
+        LayoutHelpers.AtBottomIn(view.clearButton, root, 6)
+        view.status.Right:Set(function() return view.clearButton.Left() - Scale(16) end)
+        LayoutHelpers.AtVerticalCenterIn(view.status, view.changeButton)
+    end
 
     ----------------------------------------------------------------------------------------------------------------
 
@@ -190,7 +204,7 @@ function Build(launcher, parent, options)
         self.clearButton:SetEnabled(entry ~= nil and entry.binding ~= nil and entry.binding ~= '')
         if entry then
             self:Say(entry.name .. ': ' .. (entry.keyText ~= '' and entry.keyText or 'not bound') ..
-                '. Double-click or Change key to set another.')
+                '. ' .. Theme.Clicks('Double-click') .. ' or Change key to set another.')
         end
     end
 
@@ -220,8 +234,16 @@ function Build(launcher, parent, options)
         for _ in Prefs.GetFromCurrentProfile(kOwnPresets) or {} do
             count = count + 1
         end
-        self.mineButton:SetLabel(count > 0 and ('My presets (' .. count .. ')') or 'My presets')
-        self.mineButton:SetEnabled(count > 0)
+        if low then
+            for _, preset in kPresets do
+                if preset[1] == base then
+                    self.mineButton:SetLabel(preset[2])
+                end
+            end
+        else
+            self.mineButton:SetLabel(count > 0 and ('My presets (' .. count .. ')') or 'My presets')
+            self.mineButton:SetEnabled(count > 0)
+        end
         self:PaintButtons()
         if not self.selected and not self.statusText then
             self:Say(table.getn(self.rows) .. ' actions' .. (own and ', with your own changes' or '') ..
@@ -338,6 +360,14 @@ function Build(launcher, parent, options)
 
     function view:OpenMine()
         local items = {}
+        if low then
+            local base = BaseName()
+            for _, preset in kPresets do
+                table.insert(items, { preset[2], key = 'preset', name = preset[1],
+                    color = preset[1] == base and C.accent or C.text })
+            end
+            table.insert(items, { 'Save as my preset', key = 'save', color = C.text })
+        end
         local names = {}
         for name in Prefs.GetFromCurrentProfile(kOwnPresets) or {} do
             table.insert(names, name)
@@ -350,7 +380,11 @@ function Build(launcher, parent, options)
             table.insert(items, { 'Delete "' .. name .. '"', key = 'delete', name = name, color = C.bad })
         end
         return Widgets.Dropdown(self.mineButton, items, function(item)
-            if item.key == 'use' then
+            if item.key == 'preset' then
+                view:AskPreset(item.name, item[1])
+            elseif item.key == 'save' then
+                view:AskSave()
+            elseif item.key == 'use' then
                 Confirm('Use your preset', 'Every key binding becomes your preset "' .. item.name .. '"\'s.',
                     'Use it', function() view:LoadPreset(item.name) end)
             else
@@ -417,6 +451,7 @@ function Build(launcher, parent, options)
             catcher:AbandonKeyboardFocus()
             cover:Destroy()
         end
+        cover.Close = Close
         local assign = Theme.Button(panel, 'Use this key', function()
             if pattern then
                 Close()
@@ -444,6 +479,10 @@ function Build(launcher, parent, options)
             end
             if key ~= 'Shift' and modifiers.Shift then
                 text = text .. names['10'] .. '-'
+            end
+            if key == 'Esc' and pattern == key then
+                Close() -- Esc can be chosen as any key; the second one leaves, and so does a phone's Back
+                return
             end
             pattern = text .. key
             Theme.SetText(keyText, KeyText(pattern))

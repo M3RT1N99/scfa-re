@@ -181,8 +181,6 @@ function Build(launcher, page)
         return self.feeds[tab]
     end
 
-    local title = Theme.Title(page, 'News', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
     --- Shows a tab: its feed, loaded on first sight, and its first post read.
     function view:PickTab(key)
         self.tab = key
@@ -202,28 +200,21 @@ function Build(launcher, page)
     view.tabs = Widgets.Tabs(page, kTabs, function(key)
         view:PickTab(key)
     end)
-    view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
-    LayoutHelpers.AtTopIn(view.tabs, page, 0)
-    view.tabs.Right:Set(page.Right)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return view.tabs.Bottom() end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    local top = Widgets.Heading(page, 'News', view.tabs, launcher.newsStrip, 18)
+    local low = Theme.Low()
+    local pitch = low and 74 or kRowHeight -- from one post's card to the next
 
-    -- FAF's links along the bottom of the left column.
+    -- FAF's links along the bottom of the left column; a low window has them on the Links page alone.
     local column = Group(page)
     column.Left:Set(page.Left)
     column.Right:Set(function() return page.Left() + math.floor(page.Width() * 0.44) end)
-    column.Top:Set(function() return divider.Bottom() + Scale(18) end)
+    column.Top:Set(top)
     column.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(column)
-    local linksCaption = Theme.Caption(column, 'FAF links', C.accent)
+    local linksCaption = not low and Theme.Caption(column, 'FAF links', C.accent)
     view.links = {}
     local before = nil
-    for i, link in kLinks do
+    for i, link in low and {} or kLinks do
         local url = link[3]
         local button = Theme.Button(column, link[1], function()
             LOG('LAUNCHER: news: opening ' .. url)
@@ -244,14 +235,16 @@ function Build(launcher, page)
         table.insert(view.links, button)
         before = button
     end
-    linksCaption.Left:Set(column.Left)
-    linksCaption.Bottom:Set(function() return view.links[1].Top() - Scale(8) end)
+    if linksCaption then
+        linksCaption.Left:Set(column.Left)
+        linksCaption.Bottom:Set(function() return view.links[1].Top() - Scale(8) end)
+    end
 
     local area = Group(column)
     area.Left:Set(column.Left)
     area.Right:Set(column.Right)
     area.Top:Set(column.Top)
-    area.Bottom:Set(function() return linksCaption.Top() - Scale(16) end)
+    area.Bottom:Set(linksCaption and function() return linksCaption.Top() - Scale(16) end or column.Bottom)
     Theme.SizeFromEdges(area)
     view.area = area
     view.note = Theme.Paragraph(area, 14, C.subtle)
@@ -260,22 +253,20 @@ function Build(launcher, page)
     view.note.Top:Set(function() return area.Top() + Scale(8) end)
     view.loader = Theme.Loader(area)
     LayoutHelpers.AtCenterIn(view.loader, area)
-    Theme.WheelArea(area, function(up)
-        view:Scroll(up and -1 or 1)
-    end)
+    local cards = Widgets.CardList(area, view)
     view.moreButton = Theme.Button(area, 'Load more', function() view:Load() end, 'secondary',
-        { icon = 'chevronDown', width = 180, height = 32 })
+        { icon = 'chevronDown', width = 180, height = low and 36 or 32 })
     LayoutHelpers.AtHorizontalCenterIn(view.moreButton, area)
 
     -- The chosen post.
     local detail = Theme.Panel(page, C.panel, C.line)
     Theme.Brackets(detail, C.accent)
-    detail.Left:Set(function() return column.Right() + Scale(24) end)
+    detail.Left:Set(function() return column.Right() + Scale(low and 12 or 24) end)
     detail.Right:Set(page.Right)
     detail.Top:Set(column.Top)
     detail.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(detail)
-    local x = 24
+    local x = low and 14 or 24
     view.picture = Bitmap(detail)
     view.picture:DisableHitTest()
     view.picture.Left:Set(function() return detail.Left() + Scale(x) end)
@@ -285,8 +276,12 @@ function Build(launcher, page)
         return math.min(math.floor((detail.Width() - Scale(2 * x)) * 9 / 16), math.floor(detail.Height() / 3))
     end)
     view.picture.Width:Set(function() return math.floor(view.picture.Height() * 16 / 9) end)
-    view.postTitle = Theme.Text(detail, '', 20, C.text, true)
+    view.postTitle = low and Theme.Paragraph(detail, 15, C.text) or Theme.Text(detail, '', 20, C.text, true)
     view.postTitle.Left:Set(function() return detail.Left() + Scale(x) end)
+    if low then
+        view.postTitle.maxLines = 2
+        view.postTitle.Right:Set(function() return view.open.Left() - Scale(10) end)
+    end
     -- Under the picture, or at the top without one (Paint sets it when that changes).
     view.PlaceTitle = function(self, withPicture)
         if self.titleWithPicture == withPicture then
@@ -302,21 +297,26 @@ function Build(launcher, page)
     view:PlaceTitle(false)
     view.postMeta = Theme.Cell(detail, 12, C.subtle)
     view.postMeta.Left:Set(view.postTitle.Left)
-    view.postMeta.Right:Set(function() return detail.Right() - Scale(x) end)
-    view.postMeta.Top:Set(function() return view.postTitle.Bottom() + Scale(6) end)
-    view.open = Theme.Button(detail, 'Open on FAF\'s website', function()
+    view.postMeta.Right:Set(function() return low and view.open.Left() - Scale(10) or detail.Right() - Scale(x) end)
+    view.postMeta.Top:Set(function() return view.postTitle.Bottom() + Scale(low and 2 or 6) end)
+    view.open = Theme.Button(detail, low and '' or 'Open on FAF\'s website', function()
         local post = view.chosen
         if post and (post.external or post.link) then
             OpenURL(post.external or post.link)
         end
-    end, 'primary', { icon = 'external', width = 260 })
+    end, 'primary', { icon = 'external', width = low and 40 or 260 })
     view.open.Right:Set(function() return detail.Right() - Scale(x) end)
-    view.open.Bottom:Set(function() return detail.Bottom() - Scale(18) end)
+    if low then -- beside the title, so the text has the rest
+        view.open.Top:Set(function() return detail.Top() + Scale(x) end)
+    else
+        view.open.Bottom:Set(function() return detail.Bottom() - Scale(18) end)
+    end
     view.document = Widgets.TextView(detail)
     view.document.Left:Set(view.postTitle.Left)
     view.document.Right:Set(function() return detail.Right() - Scale(16) end)
-    view.document.Top:Set(function() return view.postMeta.Bottom() + Scale(14) end)
-    view.document.Bottom:Set(function() return view.open.Top() - Scale(12) end)
+    view.document.Top:Set(function() return view.postMeta.Bottom() + Scale(low and 8 or 14) end)
+    view.document.Bottom:Set(low and function() return detail.Bottom() - Scale(x) end or
+        function() return view.open.Top() - Scale(12) end)
     view.document.Width:Set(function() return view.document.Right() - view.document.Left() end)
     view.document.Height:Set(function() return view.document.Bottom() - view.document.Top() end)
 
@@ -327,11 +327,11 @@ function Build(launcher, page)
         end
         row = Theme.Panel(area, 'ff0d1c27', C.line)
         row.Left:Set(area.Left)
-        row.Right:Set(area.Right)
-        LayoutHelpers.SetHeight(row, kRowHeight - 8)
+        row.Right:Set(function() return area.Right() - Scale(low and 10 or 0) end) -- beside a low window's scroll bar
+        LayoutHelpers.SetHeight(row, pitch - 8)
         row.Width:Set(function() return row.Right() - row.Left() end)
         row.frame = Theme.Panel(row, 'ff08121a', C.line)
-        LayoutHelpers.SetDimensions(row.frame, 160, 90)
+        LayoutHelpers.SetDimensions(row.frame, low and 92 or 160, low and 52 or 90)
         LayoutHelpers.AtLeftIn(row.frame, row, 7)
         LayoutHelpers.AtVerticalCenterIn(row.frame, row)
         row.picture = Bitmap(row.frame)
@@ -340,18 +340,18 @@ function Build(launcher, page)
         row.picture.Depth:Set(function() return row.frame.Depth() + 2 end)
         row.icon = Theme.Icon(row.frame, 'news', 28, C.subtle, 1.5)
         LayoutHelpers.AtCenterIn(row.icon, row.frame)
-        row.title = Theme.Cell(row, 15, C.text, true)
-        row.title.Left:Set(function() return row.frame.Right() + Scale(14) end)
-        row.title.Right:Set(function() return row.Right() - Scale(12) end)
-        row.title.Top:Set(function() return row.Top() + Scale(10) end)
+        row.title = Theme.Cell(row, low and 14 or 15, C.text, true)
+        row.title.Left:Set(function() return row.frame.Right() + Scale(low and 10 or 14) end)
+        row.title.Right:Set(function() return row.Right() - Scale(low and 8 or 12) end)
+        row.title.Top:Set(function() return row.Top() + Scale(low and 7 or 10) end)
         row.meta = Theme.Cell(row, 12, C.accent)
         row.meta.Left:Set(row.title.Left)
         row.meta.Right:Set(row.title.Right)
-        row.meta.Top:Set(function() return row.title.Bottom() + Scale(4) end)
+        row.meta.Top:Set(function() return row.title.Bottom() + Scale(low and 2 or 4) end)
         row.excerpt = Theme.Cell(row, 12, C.muted)
         row.excerpt.Left:Set(row.title.Left)
         row.excerpt.Right:Set(row.title.Right)
-        row.excerpt.Top:Set(function() return row.meta.Bottom() + Scale(8) end)
+        row.excerpt.Top:Set(function() return row.meta.Bottom() + Scale(low and 3 or 8) end)
         Theme.HitArea(row, function(self, event)
             if not row.post then
                 return false
@@ -554,8 +554,10 @@ function Build(launcher, page)
         self.note:SetText(note, self.failure and C.bad or C.subtle)
         self.noteText = note
 
-        local rows = math.max(1, math.floor((self.area.Height() - Scale(44)) / Scale(kRowHeight)))
-        self.top = math.max(0, math.min(self.top, table.getn(shown) - rows))
+        -- Load more has its room under the cards; in a low window it takes the place of one after the last.
+        local more = feed.posts ~= nil and feed.more
+        local rows = math.max(1, math.floor((self.area.Height() + Scale(low and 8 or -44)) / Scale(pitch)))
+        cards:Rows(rows, table.getn(shown) + (low and more and 1 or 0))
         for i = 1, rows do
             local row = Row(i)
             local post = shown[self.top + i]
@@ -563,7 +565,7 @@ function Build(launcher, page)
             Theme.SetVisible(row, post ~= nil)
             if post then
                 local slot = i - 1
-                row.Top:Set(function() return self.area.Top() + slot * Scale(kRowHeight) end)
+                row.Top:Set(function() return self.area.Top() + slot * Scale(pitch) end)
                 local picture = Picture(post.small)
                 if picture and row.shownPicture ~= picture then
                     row.shownPicture = picture
@@ -588,22 +590,26 @@ function Build(launcher, page)
         -- With no card, under the note, never over it.
         local last = math.min(rows, table.getn(shown) - self.top)
         if last > 0 then
-            self.moreButton.Top:Set(function() return self.area.Top() + last * Scale(kRowHeight) + Scale(4) end)
+            self.moreButton.Top:Set(function() return self.area.Top() + last * Scale(pitch) + Scale(low and 14 or 4) end)
         else
             self.moreButton.Top:Set(function() return self.note.Bottom() + Scale(12) end)
         end
-        Theme.SetVisible(self.moreButton, feed.posts ~= nil and feed.more and self.top + rows >= table.getn(shown))
+        Theme.SetVisible(self.moreButton, more and self.top + rows >= table.getn(shown) + (low and 1 or 0))
         self.moreButton:SetEnabled(self.jobs[feed.tab] == nil)
 
         local post = self.chosen
-        local picture = post and Picture(post.large)
+        local picture = post and not low and Picture(post.large) or nil -- a low window leaves its room to the text
         if picture and self.shownPicture ~= picture then
             self.shownPicture = picture
             self.picture:SetTexture(picture)
         end
         Theme.SetVisible(self.picture, picture ~= nil)
         self:PlaceTitle(picture ~= nil)
-        Theme.SetText(self.postTitle, post and post.title or '')
+        if low then
+            self.postTitle:SetText(post and post.title or '')
+        else
+            Theme.SetText(self.postTitle, post and post.title or '')
+        end
         local date = post and (rawget(_G, 'FafLibrary_LocalTime') and FafLibrary_LocalTime(post.date) or post.date) or ''
         Theme.SetText(self.postMeta, post and (date .. (post.author ~= '' and ('  -  ' .. post.author) or '') ..
             (table.getn(post.categories) > 0 and ('  -  ' .. table.concat(post.categories, ', ')) or '')) or '')

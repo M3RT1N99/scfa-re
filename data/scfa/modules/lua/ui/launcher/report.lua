@@ -104,11 +104,11 @@ function Open(launcher, subject)
     if current then
         current:Close()
     end
-    local width, height = Widgets.FrameUnits()
-    local cover = Widgets.Modal(launcher.root, 860, math.min(580, height - 60))
+    local cover = Widgets.Modal(launcher.root, 860, Widgets.DialogHeight(580))
     local panel = cover.panel
     local view = { launcher = launcher, subject = subject, cover = cover, jobs = {}, tab = 'new' }
     current = view
+    cover.Close = function() view:Close() end
 
     local x = 26
     local title = Theme.Title(panel, 'Report ' .. tostring(subject.login or subject.id), 18, C.text)

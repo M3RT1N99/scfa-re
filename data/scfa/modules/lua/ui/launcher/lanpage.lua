@@ -69,26 +69,30 @@ local function Dialog(launcher, title, height, actionText, actionIcon, fill, onA
 end
 
 function Build(launcher, page)
-    local view = { games = {}, rows = {} }
+    local view = { games = {}, rows = {}, top = 1, total = 0 }
     launcher.lanView = view
 
-    local title = Theme.Title(page, 'LAN', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
-    local subtitle = Theme.Text(page, 'Games on this network, or one at an address you know', 13, C.subtle)
-    subtitle.Left:Set(function() return title.Right() + Scale(24) end)
-    subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return title.Bottom() + Scale(14) end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    local top = page.Top
+    if not Theme.Low() then
+        local title = Theme.Title(page, 'LAN', 24)
+        LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
+        local subtitle = Theme.Text(page, 'Games on this network, or one at an address you know', 13, C.subtle)
+        subtitle.Left:Set(function() return title.Right() + Scale(24) end)
+        subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
+        local divider = Theme.Rect(page, C.line)
+        divider.Left:Set(page.Left)
+        divider.Right:Set(page.Right)
+        divider.Top:Set(function() return title.Bottom() + Scale(14) end)
+        divider.Height:Set(1)
+        divider.Width:Set(function() return divider.Right() - divider.Left() end)
+        divider:DisableHitTest()
+        top = function() return divider.Bottom() + Scale(16) end
+    end
 
     -- The toolbar: the player's name, Host game, Connect by address.
     view.hostButton = Theme.Button(page, 'Host game', function() view:OpenHost() end, 'primary', { icon = 'plus' })
     LayoutHelpers.AtLeftIn(view.hostButton, page, 0)
-    view.hostButton.Top:Set(function() return divider.Bottom() + Scale(16) end)
+    view.hostButton.Top:Set(top)
     view.connectButton = Theme.Button(page, 'Connect by address', function() view:OpenConnect() end, 'secondary',
         { icon = 'globe' })
     view.connectButton.Left:Set(function() return view.hostButton.Right() + Scale(12) end)
@@ -126,13 +130,19 @@ function Build(launcher, page)
     view.status.Right:Set(list.Right)
     LayoutHelpers.AtVerticalCenterIn(view.status, heading)
 
-    local rowsTop = function() return heading.Bottom() + Scale(14) end
+    local area = Group(list)
+    area.Left:Set(list.Left)
+    area.Right:Set(list.Right)
+    area.Top:Set(function() return heading.Bottom() + Scale(14) end)
+    area.Bottom:Set(list.Bottom)
+    Theme.SizeFromEdges(area)
+    local besideBar = Theme.Low() and 10 or 0
     for i = 1, kRows do
         local offset = (i - 1) * (kRowHeight + 8)
-        local row = Theme.Panel(list, 'ff08121a', C.line)
-        row.Left:Set(list.Left)
-        row.Right:Set(list.Right)
-        row.Top:Set(function() return rowsTop() + Scale(offset) end)
+        local row = Theme.Panel(area, 'ff08121a', C.line)
+        row.Left:Set(area.Left)
+        row.Right:Set(function() return area.Right() - Scale(besideBar) end)
+        row.Top:Set(function() return area.Top() + Scale(offset) end)
         LayoutHelpers.SetHeight(row, kRowHeight)
         row.Width:Set(function() return row.Right() - row.Left() end)
         row.frame = Theme.Panel(row, 'ff060d13', C.line)
@@ -168,9 +178,16 @@ function Build(launcher, page)
     view.empty = Theme.Paragraph(list, 14, C.subtle)
     view.empty.Left:Set(list.Left)
     view.empty.Right:Set(function() return list.Left() + math.min(list.Width(), Scale(640)) end)
-    view.empty.Top:Set(function() return rowsTop() + Scale(8) end)
+    view.empty.Top:Set(function() return area.Top() + Scale(8) end)
     view.empty:SetText('Looking for games on this network. A game hosted on another computer here (or on this one) ' ..
         'shows up by itself; one elsewhere joins through Connect by address.', C.subtle)
+    -- More games than rows: the wheel, a finger and the bar move through them.
+    function view:Scrolled()
+        local room = math.max(1, math.floor((self.list.Height() - Scale(30)) / Scale(kRowHeight + 8)))
+        return self.top, math.min(room, kRows), self.total
+    end
+    view.mark = Widgets.ScrollMark(area, view)
+    Theme.WheelArea(area, function(up) area:ScrollLines('Vert', up and -1 or 1) end)
 
     ----------------------------------------------------------------------------------------------------------------
 
@@ -385,9 +402,12 @@ function Build(launcher, page)
         Theme.SetVisible(self.searching, self.discovery and true or false)
         Theme.SetVisible(self.empty, count == 0)
         Theme.SetText(self.status, self.statusText or '')
-        local room = math.max(1, math.floor((self.list.Height() - Scale(30)) / Scale(kRowHeight + 8)))
+        self.total = count
+        local _, room = self:Scrolled()
+        self.top = math.max(1, math.min(self.top, count - room + 1))
+        self.mark:Update()
         for i, row in self.rows do
-            local game = (i <= room) and shown[i] or nil
+            local game = (i <= room) and shown[self.top + i - 1] or nil
             row.game = game
             Theme.SetVisible(row, game ~= nil)
             if game then

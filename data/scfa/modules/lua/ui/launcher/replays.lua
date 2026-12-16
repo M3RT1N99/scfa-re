@@ -144,57 +144,69 @@ function Build(launcher, page)
         status = '', statusColor = C.subtle }
     launcher.replaysView = view
 
-    local title = Theme.Title(page, 'Replays', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
     view.tabs = Widgets.Tabs(page, { { 'local', 'On this computer' }, { 'vault', 'FAF vault' } }, function(key)
         view:SetTab(key)
     end)
-    view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
-    LayoutHelpers.AtTopIn(view.tabs, page, 0)
-    view.tabs.Right:Set(page.Right)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return view.tabs.Bottom() end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    local top = Widgets.Heading(page, 'Replays', view.tabs)
+    local low = Theme.Low()
 
     -- The toolbar: the search (local: title, map, player or file; vault: the map), the vault's player field (a whole
     -- name, or part of one with Exact name off), rated games only and the filters, then Search (vault) or Rescan
-    -- (local).
+    -- (local). In a low window, where it stands over the list alone, the two checkboxes are among the filters.
     view.search = Theme.TextField(page, 300, 'Search title, map or player', 'search', 60)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
-    view.search.Top:Set(function() return divider.Bottom() + Scale(16) end)
+    view.search.Top:Set(top)
     view.search:OnChange(function()
         if view.tab == 'local' then
             view.localList.top = 1
             view:Refresh()
         end
     end)
-    view.player = Theme.TextField(page, 220, 'Player', 'user', 40)
-    view.player.Left:Set(function() return view.search.Right() + Scale(12) end)
+    view.player = Theme.TextField(page, low and 130 or 220, 'Player', 'user', 40)
+    view.player.Left:Set(function() return view.search.Right() + Scale(low and 8 or 12) end)
     view.player.Top:Set(view.search.Top)
-    view.exact = Theme.Checkbox(page, 'Exact name', function()
+    -- The vault's other filters, under the toolbar while Filters is open: FAF's Java client's and the Rust client's
+    -- (each one a clause FAF's API answers). Text fields search on Enter; a pick searches at once. In a low window
+    -- they take the place of the list and the details.
+    view.filterArea = Group(page)
+    view.filterArea.Left:Set(page.Left)
+    view.filterArea.Right:Set(page.Right)
+    view.filterArea.Top:Set(function() return view.search.Bottom() + Scale(10) end)
+    if low then
+        view.filterArea.Height:Set(function() return page.Bottom() - view.filterArea.Top() end)
+    else
+        view.filterArea.Height:Set(Scale(122)) -- three rows: the fields, then the pickers in two
+    end
+    view.filterArea.Width:Set(function() return view.filterArea.Right() - view.filterArea.Left() end)
+    view.exact = Theme.Checkbox(low and view.filterArea or page, 'Exact name', function()
         view:FiltersChanged()
     end)
-    view.exact.Left:Set(function() return view.player.Right() + Scale(14) end)
-    view.exact.Top:Set(view.search.Top)
-    view.rated = Theme.Checkbox(page, 'Rated only', function()
+    view.rated = Theme.Checkbox(low and view.filterArea or page, 'Rated only', function()
         view:FiltersChanged()
     end)
-    view.rated.Left:Set(function() return view.exact.Right() + Scale(18) end)
-    view.rated.Top:Set(view.search.Top)
+    if not low then
+        view.exact.Left:Set(function() return view.player.Right() + Scale(14) end)
+        view.exact.Top:Set(view.search.Top)
+        view.rated.Left:Set(function() return view.exact.Right() + Scale(18) end)
+        view.rated.Top:Set(view.search.Top)
+    end
     view.filterButton = Theme.Button(page, 'Filters', function()
         view.showFilters = not view.showFilters
         view:Refresh()
-    end, 'ghost', { icon = 'chevronDown', width = 130, caps = false })
-    view.filterButton.Left:Set(function() return view.rated.Right() + Scale(18) end)
+    end, 'ghost', { icon = 'chevronDown', width = low and 100 or 130, caps = false })
+    local beforeFilters = low and view.player or view.rated
+    view.filterButton.Left:Set(function() return beforeFilters.Right() + Scale(low and 8 or 18) end)
     view.filterButton.Top:Set(view.search.Top)
-    view.searchButton = Theme.Button(page, 'Search', function()
+    local function Search()
+        if low and view.showFilters then
+            view.showFilters = false -- they make room for what is found
+            view:Refresh()
+        end
         view:SearchVault(1)
-    end, 'secondary', { icon = 'search', width = 120 })
-    view.searchButton.Left:Set(function() return view.filterButton.Right() + Scale(12) end)
+    end
+    view.searchButton = Theme.Button(page, low and '' or 'Search', Search, 'secondary',
+        { icon = 'search', width = low and 34 or 120 })
+    view.searchButton.Left:Set(function() return view.filterButton.Right() + Scale(low and 8 or 12) end)
     view.searchButton.Top:Set(view.search.Top)
     view.rescan = Theme.Button(page, 'Rescan', function()
         view:ScanLocal()
@@ -203,14 +215,6 @@ function Build(launcher, page)
     view.rescan.Left:Set(function() return view.search.Right() + Scale(12) end)
     view.rescan.Top:Set(view.search.Top)
 
-    -- The vault's other filters, under the toolbar while Filters is open: FAF's Java client's and the Rust client's
-    -- (each one a clause FAF's API answers). Text fields search on Enter; a pick searches at once.
-    view.filterArea = Group(page)
-    view.filterArea.Left:Set(page.Left)
-    view.filterArea.Right:Set(page.Right)
-    view.filterArea.Top:Set(function() return view.search.Bottom() + Scale(10) end)
-    view.filterArea.Height:Set(Scale(122)) -- three rows: the fields, then the pickers in two
-    view.filterArea.Width:Set(function() return view.filterArea.Right() - view.filterArea.Left() end)
     view.fields = {}
     local fieldRow = {
         { 'title', 'Game title', 180 }, { 'host', 'Host', 140 }, { 'mapAuthor', 'Map author', 140 },
@@ -218,6 +222,7 @@ function Build(launcher, page)
         { 'minMinutes', 'Minutes from', 116 }, { 'maxMinutes', 'to', 70 },
     }
     local previous = nil
+    local flow = {} -- a low window's: all of them, in as many rows as they need
     for _, entry in fieldRow do
         local field = Theme.TextField(view.filterArea, entry[3], entry[2], nil, entry[1] == 'id' and 12 or 40)
         local after = previous
@@ -229,10 +234,14 @@ function Build(launcher, page)
         field.Top:Set(view.filterArea.Top)
         view.fields[entry[1]] = field
         previous = field
+        table.insert(flow, field)
     end
     view.rankedMap = Theme.Checkbox(view.filterArea, 'Ranked maps', function()
         view:FiltersChanged()
     end)
+    for _, box in { view.exact, view.rated, view.rankedMap } do
+        table.insert(flow, box)
+    end
     -- Ranked maps and Clear end the pickers' second row (placed after the pickers below).
     view.clearFilters = Theme.Button(view.filterArea, 'Clear', function()
         view:ClearFilters()
@@ -279,36 +288,45 @@ function Build(launcher, page)
         button.Top:Set(function() return view.filterArea.Top() + Scale(row) end)
         view.pickers[picker.key] = button
         previous = button
+        table.insert(flow, button)
     end
-    local lastPicker = previous
-    view.rankedMap.Left:Set(function() return lastPicker.Right() + Scale(18) end)
-    view.rankedMap.Top:Set(lastPicker.Top)
-    view.clearFilters.Left:Set(function() return view.rankedMap.Right() + Scale(18) end)
-    view.clearFilters.Top:Set(lastPicker.Top)
+    if low then
+        Widgets.Flow(view.filterArea, flow, 10, 42)
+        view.clearFilters.Left:Set(view.filterArea.Left)
+        view.clearFilters.Bottom:Set(view.filterArea.Bottom)
+        view.showFound = Theme.Button(view.filterArea, 'Show the games', Search, 'primary', { icon = 'search', width = 190 })
+        view.showFound.Right:Set(view.filterArea.Right)
+        view.showFound.Bottom:Set(view.filterArea.Bottom)
+    else
+        local lastPicker = previous
+        view.rankedMap.Left:Set(function() return lastPicker.Right() + Scale(18) end)
+        view.rankedMap.Top:Set(lastPicker.Top)
+        view.clearFilters.Left:Set(function() return view.rankedMap.Right() + Scale(18) end)
+        view.clearFilters.Top:Set(lastPicker.Top)
+    end
 
     -- The list on the left, the details on the right.
-    local details = Theme.Panel(page, C.panel, C.line)
-    Theme.Brackets(details, C.accent)
-    details.Right:Set(page.Right)
-    -- Under the toolbar, or under the filters while they show (set again when that changes: PlaceList).
+    local listArea, details = Widgets.ListAndDetails(page, top, view.search, low and 360 or 400,
+        { under = 16, between = 20, foot = low and 36 or 34 })
+    view.details = details
+    -- Under the toolbar, or under the filters while they show (set again when that changes).
     function view:PlaceList()
         local under = (self.tab == 'vault' and self.showFilters) and self.filterArea or self.search
-        if self.listUnder ~= under then
+        if not low and self.listUnder ~= under then
             self.listUnder = under
             details.Top:Set(function() return under.Bottom() + Scale(16) end)
+            listArea.Top:Set(details.Top)
         end
     end
-    view:PlaceList()
-    details.Bottom:Set(page.Bottom)
-    details.Width:Set(Scale(400))
-    view.details = details
-    local listArea = Group(page)
-    listArea.Left:Set(page.Left)
-    listArea.Right:Set(function() return details.Left() - Scale(20) end)
-    listArea.Top:Set(details.Top)
-    listArea.Bottom:Set(function() return page.Bottom() - Scale(34) end)
-    listArea.Width:Set(function() return listArea.Right() - listArea.Left() end)
-    listArea.Height:Set(function() return listArea.Bottom() - listArea.Top() end)
+    --- What the search looks for, said in it; a low window has room for little beside the vault's player field.
+    function view:PlaceSearch()
+        if low then
+            local vault = self.tab == 'vault'
+            self.search:SetHint(vault and 'Map' or 'Title, map or player')
+            LayoutHelpers.SetWidth(self.search, vault and 150 or 230)
+        end
+    end
+    view:PlaceSearch()
 
     local function Pick(item, double)
         view.selected = item
@@ -317,31 +335,41 @@ function Build(launcher, page)
             view:Watch()
         end
     end
-    view.localList = Widgets.VirtualList(listArea, {
-        { 'Title', 0.24, function(item) return view:Title(item) end,
+    -- In a low window the lists are narrower: the rest is in the details.
+    local localColumns = {
+        { 'Title', low and 0.40 or 0.24, function(item) return view:Title(item) end,
             sort = function(item) return view:Known(item) and view:Title(item) or item.file end },
-        { 'Map', 0.19, function(item) return view:MapText(item) end, C.muted,
+        { 'Map', low and 0.32 or 0.19, function(item) return view:MapText(item) end, C.muted,
             sort = function(item) return view:Known(item) and view:MapText(item) or '' end },
         { 'Teams', 0.36, function(item) return view:TeamsText(item) end, C.muted, sort = false },
-        { 'Date', 0.21, function(item) return item.when end, C.subtle },
-    }, Pick, { sort = 'replays' })
-    LayoutHelpers.FillParent(view.localList, listArea)
-    view.vaultList = Widgets.VirtualList(listArea, {
-        { 'Title', 0.17, function(item) return item.title end },
-        { 'Rating', 0.09, function(item)
+        { 'Date', low and 0.28 or 0.21, function(item) return item.when end, C.subtle },
+    }
+    local vaultColumns = {
+        { 'Title', low and 0.34 or 0.17, function(item) return item.title end },
+        { 'Rating', low and 0.18 or 0.09, function(item)
             -- FAF's verdict on the game: rated (VALID) or why not, as the kit's badge.
             if not item.validity or item.validity == '' then
                 return nil
             end
             return item.validity == 'VALID' and { 'Rated', C.good } or { 'Unrated', C.bad }
         end, kind = 'badge' },
-        { 'Map', 0.13, function(item) return item.mapName end, C.muted },
+        { 'Map', low and 0.26 or 0.13, function(item) return item.mapName end, C.muted },
         { 'Teams', 0.29, function(item) return TeamsText(Teams(item.players)) end, C.muted },
         { 'Avg', 0.08, function(item) return tostring(AverageRating(item.players) or '') end, C.gold },
         { 'Length', 0.09, function(item) return Length(item.seconds) end, C.muted },
         -- The day only: the details show the time.
-        { 'Date', 0.15, function(item) return string.sub(item.when or '', 1, 10) end, C.subtle },
-    }, Pick, { sort = false }) -- read page by page: a page sorted by itself would read as the whole vault
+        { 'Date', low and 0.22 or 0.15, function(item) return string.sub(item.when or '', 1, 10) end, C.subtle },
+    }
+    if low then
+        table.remove(localColumns, 3)
+        for _ = 1, 3 do
+            table.remove(vaultColumns, 4)
+        end
+    end
+    view.localList = Widgets.VirtualList(listArea, localColumns, Pick, { sort = 'replays' })
+    LayoutHelpers.FillParent(view.localList, listArea)
+    view.vaultList = Widgets.VirtualList(listArea, vaultColumns, Pick,
+        { sort = false }) -- read page by page: a page sorted by itself would read as the whole vault
     LayoutHelpers.FillParent(view.vaultList, listArea)
     view.empty = Theme.Text(listArea, '', 14, C.subtle)
     LayoutHelpers.AtCenterIn(view.empty, listArea)
@@ -352,11 +380,11 @@ function Build(launcher, page)
     -- Under the list: what is going on, and the vault's pages.
     view.footer = Theme.Cell(page, 12, C.subtle)
     view.footer.Left:Set(page.Left)
-    view.footer.Right:Set(function() return listArea.Right() - Scale(240) end)
+    view.footer.Right:Set(function() return listArea.Right() - Scale(low and 172 or 240) end)
     view.footer.Bottom:Set(function() return page.Bottom() - Scale(6) end)
     view.next = Theme.Button(page, '', function()
         view:SearchVault(view.vaultPage + 1)
-    end, 'ghost', { icon = 'chevronRight', width = 34, height = 26 })
+    end, 'ghost', { icon = 'chevronRight', width = 34, height = low and 32 or 26 })
     view.next.Right:Set(listArea.Right)
     view.next.Bottom:Set(page.Bottom)
     view.pageText = Theme.Text(page, '', 12, C.muted)
@@ -364,34 +392,39 @@ function Build(launcher, page)
     LayoutHelpers.AtVerticalCenterIn(view.pageText, view.next)
     view.previous = Theme.Button(page, '', function()
         view:SearchVault(view.vaultPage - 1)
-    end, 'ghost', { icon = 'arrowLeft', width = 34, height = 26 })
+    end, 'ghost', { icon = 'arrowLeft', width = 34, height = low and 32 or 26 })
     view.previous.Right:Set(function() return view.pageText.Left() - Scale(8) end)
     view.previous.Bottom:Set(page.Bottom)
 
     -- The details: map, title, what kind of game, the players by team, Watch and Download.
+    local edge = low and 14 or 18
     local frame = Theme.Panel(details, C.field, C.line)
-    LayoutHelpers.AtLeftTopIn(frame, details, 18, 18)
-    frame.Width:Set(Scale(120))
-    frame.Height:Set(Scale(120))
+    LayoutHelpers.AtLeftTopIn(frame, details, edge, edge)
+    frame.Width:Set(Scale(low and 70 or 120))
+    frame.Height:Set(Scale(low and 70 or 120))
     Widgets.MapPicture(frame)
     view.mapFrame = frame
-    local textLeft = function() return frame.Right() + Scale(14) end
-    local textRight = function() return details.Right() - Scale(18) end
-    view.detailTitle = Theme.Paragraph(details, 15, C.text)
+    local textLeft = function() return frame.Right() + Scale(low and 12 or 14) end
+    local textRight = function() return details.Right() - Scale(edge) end
+    view.detailTitle = Theme.Paragraph(details, low and 14 or 15, C.text)
     view.detailTitle.Left:Set(textLeft)
     view.detailTitle.Right:Set(textRight)
     view.detailTitle.Top:Set(frame.Top)
     view.detailLines = Theme.Paragraph(details, 12, C.muted)
     view.detailLines.Left:Set(textLeft)
     view.detailLines.Right:Set(textRight)
-    view.detailLines.Top:Set(function() return view.detailTitle.Bottom() + Scale(6) end)
+    view.detailLines.Top:Set(function() return view.detailTitle.Bottom() + Scale(low and 2 or 6) end)
+    if low then
+        view.detailTitle.maxLines = 1
+        view.detailLines.maxLines = 4
+    end
     -- The teams: a heading per team (winner, average rating), then each player with the rating before the game and
     -- what the game changed it by. Rows made as needed and kept.
     local teamArea = Group(details)
     teamArea:DisableHitTest()
-    teamArea.Left:Set(function() return details.Left() + Scale(18) end)
+    teamArea.Left:Set(function() return details.Left() + Scale(edge) end)
     teamArea.Right:Set(textRight)
-    teamArea.Top:Set(function() return math.max(frame.Bottom(), view.detailLines.Bottom()) + Scale(18) end)
+    teamArea.Top:Set(function() return math.max(frame.Bottom(), view.detailLines.Bottom()) + Scale(low and 8 or 18) end)
     teamArea.Width:Set(function() return teamArea.Right() - teamArea.Left() end)
     teamArea.Height:Set(Scale(10))
     view.teamRows = {}
@@ -401,41 +434,93 @@ function Build(launcher, page)
             return row
         end
         row = {}
-        local top = function() return teamArea.Top() + Scale((index - 1) * 22) end
-        row.name = Theme.Cell(teamArea, 13, C.text)
-        row.name.Left:Set(function() return teamArea.Left() + Scale(row.indent or 0) end)
-        row.name.Right:Set(function() return teamArea.Right() - Scale(120) end)
+        local place = Group(teamArea) -- where the row's pieces hang: the area's width, or a column of it (PlaceRow)
+        place:DisableHitTest()
+        place.Left:Set(teamArea.Left)
+        place.Right:Set(teamArea.Right)
+        place.Top:Set(function() return teamArea.Top() + Scale((index - 1) * 22) end)
+        place.Width:Set(function() return place.Right() - place.Left() end)
+        place.Height:Set(Scale(22))
+        row.place = place
+        local top = place.Top
+        local size = low and 12 or 13
+        row.name = Theme.Cell(teamArea, size, C.text)
+        row.name.Left:Set(function() return place.Left() + Scale(row.indent or 0) end)
+        row.name.Right:Set(function() return place.Right() - Scale(low and 0 or 120) end)
         row.name.Top:Set(top)
         -- A player: flag, clan and name; the name opens the player's profile.
-        row.player = Widgets.PlayerTag(teamArea, 13, function(login)
+        row.player = Widgets.PlayerTag(teamArea, size, function(login)
             launcher:ShowProfile(login)
         end)
-        row.player.Left:Set(function() return teamArea.Left() + Scale(12) end)
+        row.player.Left:Set(function() return place.Left() + Scale(low and 0 or 12) end)
         row.player.Top:Set(function() return top() - Scale(3) end)
         row.tag = Theme.Text(teamArea, '', 11, C.gold, true)
-        row.tag.Left:Set(function() return teamArea.Left() + Scale(row.tagLeft or 70) end)
+        row.tag.Left:Set(function() return place.Left() + Scale(row.tagLeft or 70) end)
         row.tag.Top:Set(function() return top() + Scale(2) end)
-        row.value = Theme.Text(teamArea, '', 13, C.gold)
-        row.value.Right:Set(function() return teamArea.Right() - Scale(48) end)
+        row.value = Theme.Text(teamArea, '', size, C.gold)
+        row.value.Right:Set(function() return place.Right() - Scale(low and 30 or 48) end)
         row.value.Top:Set(top)
         row.change = Theme.Text(teamArea, '', 12, C.good)
-        row.change.Right:Set(teamArea.Right)
+        row.change.Right:Set(place.Right)
         row.change.Top:Set(function() return top() + Scale(1) end)
+        if low then
+            row.player.name:SetClipToWidth(true)
+            row.player.name.Right:Set(function() return place.Right() - Scale(62) end)
+        end
         view.teamRows[index] = row
         return row
     end
+    --- Where a low window has the rows: in two columns, `rows` to each, and the note under both (column nil); closer
+    --- when they would run into the buttons.
+    local function PlaceRow(row, column, line, rows)
+        local at = (column or 0) .. ':' .. line .. ':' .. rows
+        if row.at == at then
+            return
+        end
+        row.at = at
+        local function Wide()
+            return math.floor((teamArea.Width() - Scale(14)) / 2)
+        end
+        row.place.Left:Set(function() return column == 2 and teamArea.Right() - Wide() or teamArea.Left() end)
+        row.place.Right:Set(function() return column == 1 and teamArea.Left() + Wide() or teamArea.Right() end)
+        row.place.Top:Set(function()
+            local room = view.watch.Top() - Scale(8) - teamArea.Top()
+            return teamArea.Top() + line * math.min(Scale(18), math.floor(room / rows))
+        end)
+    end
     function view:ShowTeams(teams, note)
         local index = 0
+        local ffa = table.getn(teams) == 1
+        -- A low window's two columns: a team in each, or the lines of more or fewer teams in halves.
+        local column, line, half, rows = 1, 0, 0, 1
+        if low then
+            local pair = table.getn(teams) == 2
+            for _, team in teams do
+                local lines = 1 + table.getn(team.players)
+                half = pair and math.max(half, lines) or half + lines / 2
+            end
+            half = math.ceil(half)
+            rows = math.max(1, half + (note and 1 or 0))
+        end
         local function Line(name, nameColor, tag, value, valueColor, change, changeColor, indent, player)
             index = index + 1
             local row = TeamRow(index)
+            if low then
+                PlaceRow(row, column, line, rows)
+                row.value.Right:Set(function() return row.place.Right() - Scale(player and 30 or 0) end)
+                line = line + 1
+                if column == 1 and line >= half then
+                    column, line = 2, 0
+                end
+            end
             row.indent = indent
-            row.name.Left:Set(function() return teamArea.Left() + Scale(indent or 0) end)
+            row.name.Left:Set(function() return row.place.Left() + Scale(indent or 0) end)
             Theme.SetText(row.name, player and '' or name)
             Theme.SetColor(row.name, nameColor)
             Theme.SetVisible(row.player, player ~= nil)
             if player then
-                row.player:Set({ login = player.name, color = nameColor })
+                -- A low window's columns have no room for the flag and the clan.
+                row.player:Set({ login = player.name, color = nameColor, country = low and '' or nil, clan = low and '' or nil })
             end
             Theme.SetText(row.tag, tag or '')
             local advance = name ~= '' and row.name:GetStringAdvance(name) or 0
@@ -448,9 +533,11 @@ function Build(launcher, page)
             Theme.SetText(row.change, change or '')
             Theme.SetColor(row.change, changeColor or C.good)
         end
-        local ffa = table.getn(teams) == 1
         for i, team in teams do
             local heading = (ffa or team.team <= 1) and 'NO TEAM' or ('TEAM ' .. (team.team - 1))
+            if i == 2 and table.getn(teams) == 2 then
+                column, line = 2, 0
+            end
             Line(heading, C.accent, team.won and 'WINNER' or nil, team.avg and ('avg ' .. team.avg) or nil, C.subtle)
             for _, player in team.players do
                 local change, color = nil, nil
@@ -458,14 +545,16 @@ function Build(launcher, page)
                     change = (player.change >= 0 and '+' or '') .. player.change
                     color = player.change >= 0 and C.good or C.bad
                 end
-                Line(player.name, C.text, (ffa and player.won) and 'WINNER' or nil,
-                    player.rated and tostring(player.rating) or nil, C.gold, change, color, 12, player)
+                local winner = (ffa and player.won) and 'WINNER' or nil
+                Line(player.name, C.text, not low and winner or nil,
+                    low and winner or player.rated and tostring(player.rating) or nil, C.gold, change, color, 12, player)
             end
-            if i < table.getn(teams) then
+            if i < table.getn(teams) and not low then
                 Line('', C.text)
             end
         end
         if note then
+            column, line = nil, half
             Line(note, C.subtle)
         end
         if index == 0 then
@@ -482,18 +571,23 @@ function Build(launcher, page)
     end
     view.watch = Theme.Button(details, 'Watch', function()
         view:Watch()
-    end, 'primary', { icon = 'play', height = 38 })
-    view.watch.Left:Set(function() return details.Left() + Scale(18) end)
-    view.watch.Right:Set(function() return details.Right() - Scale(18) end)
+    end, 'primary', { icon = 'play', height = low and 34 or 38 })
+    view.watch.Left:Set(function() return low and details.Right() - Scale(edge + 160) or details.Left() + Scale(18) end)
+    view.watch.Right:Set(textRight)
     view.watch.Width:Set(function() return view.watch.Right() - view.watch.Left() end)
-    view.watch.Bottom:Set(function() return details.Bottom() - Scale(18) end)
+    view.watch.Bottom:Set(function() return details.Bottom() - Scale(edge) end)
     view.download = Theme.Button(details, 'Download', function()
         view:Download(false)
-    end, 'secondary', { icon = 'download', height = 32 })
-    view.download.Left:Set(view.watch.Left)
-    view.download.Right:Set(view.watch.Right)
+    end, 'secondary', { icon = 'download', height = low and 34 or 32 })
+    view.download.Left:Set(teamArea.Left)
     view.download.Width:Set(function() return view.download.Right() - view.download.Left() end)
-    view.download.Bottom:Set(function() return view.watch.Top() - Scale(10) end)
+    if low then -- beside Watch
+        view.download.Right:Set(function() return teamArea.Left() + Scale(160) end)
+        view.download.Bottom:Set(view.watch.Bottom)
+    else
+        view.download.Right:Set(view.watch.Right)
+        view.download.Bottom:Set(function() return view.watch.Top() - Scale(10) end)
+    end
     view.detailNote = Theme.Paragraph(details, 12, C.muted)
     view.detailNote.Left:Set(view.watch.Left)
     view.detailNote.Right:Set(view.watch.Right)
@@ -599,6 +693,7 @@ function Build(launcher, page)
     function view:SetTab(key)
         self.tab = key
         self.selected = nil
+        self:PlaceSearch()
         if key == 'vault' then
             self:LoadFeaturedMods()
         end
@@ -698,6 +793,9 @@ function Build(launcher, page)
         end
         if self.rankedMap.on then
             count = count + 1
+        end
+        if low then -- these two stand among them
+            count = count + (self.rated.on and 1 or 0) + (self.exact.on and 0 or 1)
         end
         self.filterButton:SetLabel(count > 0 and ('Filters (' .. count .. ')') or 'Filters')
     end
@@ -893,7 +991,10 @@ function Build(launcher, page)
 
     function view:ShowDetails()
         local item = self.selected
-        Theme.SetVisible(self.details, true)
+        Theme.SetVisible(self.details, self:Listed())
+        if not self:Listed() then
+            return
+        end
         if not item then
             self.mapFrame:SetMap(nil)
             self.detailTitle:SetText('Pick a replay to see its players.', C.subtle)
@@ -968,9 +1069,7 @@ function Build(launcher, page)
         end
         self.mapFrame:SetMap(map)
         self.detailTitle:SetText(title or '', C.text)
-        self.detailLines:SetText(table.concat(lines, '\n'), C.muted)
-
-        self:ShowTeams(Teams(players), teamNote)
+        self.detailLines:SetText(table.concat(lines, low and '  -  ' or '\n'), C.muted)
 
         local note = ''
         local canWatch = true
@@ -988,7 +1087,14 @@ function Build(launcher, page)
             Theme.SetVisible(self.download, false)
         end
         self.watch:SetEnabled(canWatch and not self.downloadJob)
-        self.detailNote:SetText(note, C.muted)
+        -- A low window has both notes under the players.
+        self:ShowTeams(Teams(players), teamNote or low and note ~= '' and note or nil)
+        self.detailNote:SetText(low and '' or note, C.muted)
+    end
+
+    --- Whether the list and the details show: a low window's open filters take their place.
+    function view:Listed()
+        return not (low and self.tab == 'vault' and self.showFilters)
     end
 
     function view:Refresh()
@@ -1009,12 +1115,17 @@ function Build(launcher, page)
                 self.fields[entry[1]]:Refresh() -- their hints show again otherwise, after the filters were hidden
             end
         end
+        local listed = self:Listed()
         Theme.SetVisible(self.rescan, not vault)
         Theme.SetVisible(self.localList, not vault)
-        Theme.SetVisible(self.vaultList, vault)
-        Theme.SetVisible(self.previous, vault)
-        Theme.SetVisible(self.next, vault)
-        Theme.SetVisible(self.pageText, vault)
+        Theme.SetVisible(self.vaultList, vault and listed)
+        Theme.SetVisible(self.previous, vault and listed)
+        Theme.SetVisible(self.next, vault and listed)
+        Theme.SetVisible(self.pageText, vault and listed)
+        Theme.SetVisible(self.footer, listed)
+        if self.showFound then
+            self.showFound:SetLabel(self.vaultTotal > 0 and ('Show ' .. self.vaultTotal .. ' games') or 'Show the games')
+        end
         self.search:Refresh()
         if vault then
             self.player:Refresh() -- its hint shows again otherwise, over the local tab
@@ -1069,10 +1180,10 @@ function Build(launcher, page)
             end
             self.localList:SetItems(shown)
         end
-        Theme.SetText(self.empty, empty)
-        Theme.SetVisible(self.loader, loading)
-        Theme.SetText(self.footer, self.status ~= '' and self.status or (vault and
-            'Double-click a game to download and watch its replay.' or
+        Theme.SetText(self.empty, listed and empty or '')
+        Theme.SetVisible(self.loader, loading and listed)
+        Theme.SetText(self.footer, self.status ~= '' and self.status or Theme.Clicks(vault and
+            (low and 'Double-click a game to watch it.' or 'Double-click a game to download and watch its replay.') or
             'Double-click a replay to watch it.'))
         Theme.SetColor(self.footer, self.statusColor)
         self:ShowDetails()
