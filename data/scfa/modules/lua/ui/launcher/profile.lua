@@ -945,7 +945,7 @@ function Profile:BuildClan(body)
     page.members = Heading(page, 'Members')
     page.members.Left:Set(page.Left)
     page.members.Top:Set(function() return box.Bottom() + Scale(22) end)
-    page.members.note:SetText('click a member to see their profile')
+    page.members.note:SetText(Theme.Clicks('click a member to see their profile'))
     page.list = Widgets.VirtualList(page, {
         { 'Player', 0.34, function(item) return { login = item.login } end, kind = 'player' },
         { 'Role', 0.16, function(item) return item.role end, C.muted },

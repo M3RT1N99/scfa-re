@@ -3292,9 +3292,15 @@ function Launcher:WatchBattle(on, unit)
         -- don't reach the world either (MAUI_KeyIsDown answers no while a control blocks them).
         Theme.ReleaseTextFields()
         back:AcquireKeyboardFocus(true)
-        local hint = Theme.Text(back, unit and
-            'Click a unit to follow it  -  drag to turn  -  wheel to zoom  -  Esc or Back to come back' or
-            'Watching the battle  -  click or press Esc to come back', 13, C.muted)
+        local how
+        if Theme.Touch() then -- a finger moved sideways is a mouse's drag there, up and down the wheel
+            how = unit and 'Tap a unit to follow it  -  drag sideways to turn, up or down to zoom  -  Back to come back' or
+                'Watching the battle  -  tap to come back'
+        else
+            how = unit and 'Click a unit to follow it  -  drag to turn  -  wheel to zoom  -  Esc or Back to come back' or
+                'Watching the battle  -  click or press Esc to come back'
+        end
+        local hint = Theme.Text(back, how, 13, C.muted)
         LayoutHelpers.AtHorizontalCenterIn(hint, back)
         LayoutHelpers.AtBottomIn(hint, back, 28)
         if unit then

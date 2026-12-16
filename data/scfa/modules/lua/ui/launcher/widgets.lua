@@ -922,9 +922,9 @@ function ModalBoxes()
     return boxes
 end
 
---- A dimmed cover over the whole screen that takes every click, with a bracketed panel in its middle. opts.see: no
---- dimming, and the screen around the panel keeps its clicks; opts.place(panel, rise): where the panel rests (see
---- Anim.DialogIn).
+--- A dimmed cover over the whole screen that takes every click, with a bracketed panel in its middle, no larger than the
+--- screen leaves it. opts.see: no dimming, and the screen around the panel keeps its clicks; opts.place(panel, rise):
+--- where the panel rests (see Anim.DialogIn).
 function Modal(root, width, height, opts)
     opts = opts or {}
     local dim = 'e0020508'
@@ -943,7 +943,8 @@ function Modal(root, width, height, opts)
         end
     end
     local panel = Theme.Panel(cover, 'ff0b161e', C.lineStrong)
-    LayoutHelpers.SetDimensions(panel, width, height)
+    local roomWide, roomHigh = FrameUnits()
+    LayoutHelpers.SetDimensions(panel, math.min(width, roomWide - 16), math.min(height, roomHigh - 16))
     LayoutHelpers.AtCenterIn(panel, root)
     panel.Depth:Set(function() return cover.Depth() + 1 end)
     Theme.Brackets(panel, C.accent, true)
