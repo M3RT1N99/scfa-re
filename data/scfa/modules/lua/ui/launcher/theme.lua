@@ -884,9 +884,10 @@ function TextField(parent, width, hint, iconName, maxChars)
         field:Refresh()
         changed(newText)
     end
-    -- Esc clears the field, and in an empty one closes the dialog at once; on a page the field just lets go of the keys.
+    -- Esc clears the field, and in an empty one closes the dialog at once, as a phone's Back does in any; on a page the
+    -- field just lets go of the keys.
     edit.OnEscPressed = function(self, text)
-        return text == '' and import('/scfa/modules/lua/ui/launcher/widgets.lua').CloseNewest()
+        return (text == '' or Touch()) and import('/scfa/modules/lua/ui/launcher/widgets.lua').CloseNewest()
     end
     local area = HitArea(field, function(self, event)
         if event.Type == 'ButtonPress' then
