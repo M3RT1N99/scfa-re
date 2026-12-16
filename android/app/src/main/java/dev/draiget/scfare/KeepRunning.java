@@ -168,7 +168,7 @@ public final class KeepRunning extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(
             new NotificationChannel(CHANNEL, getString(R.string.background), NotificationManager.IMPORTANCE_LOW));
         Notification.Builder notification = new Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.emblem)
+            .setSmallIcon(R.drawable.notification)
             .setContentTitle(getString(R.string.brand))
             .setOngoing(true);
         if (sNeed.text != 0) {

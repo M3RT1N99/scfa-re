@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The game's emblem as the launcher draws it (theme.lua's kEmblem, on its 110-unit grid), for the status bar: Android
+     draws a notification's icon from its shape alone, which the logo doesn't have. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="110"
+    android:viewportHeight="110">
+    <group
+        android:translateY="4.5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M55,5L100,31L100,46L55,20L10,46L10,31Z M10,51L25,59L25,69L48,82L48,96L10,74Z M100,51L85,59L85,69L62,82L62,96L100,74Z M55,34L76,46L76,50L62,50L55,46L48,50L34,50L34,46Z M36,52L48,52L55,59L62,52L74,52L55,74Z" />
+    </group>
+</vector>
