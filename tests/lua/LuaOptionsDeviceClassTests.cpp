@@ -184,10 +184,8 @@ namespace
   {
     Run("class = 'high' Held()");
     EXPECT_EQ(Str("return profile.scfa_device_class"), "high");
-    // Another graphics card: the same profile at the next start, with one option the player set.
-    Run("profile.options.fps_limit = 'fps120' class = 'low'");
-    Run("GetRenderFeatures = (function(was) return function() local info = was() info.api = 'd3d12' return info end "
-        "end)(GetRenderFeatures)"); // the options are listed anew, as at a start
+    // Another graphics card, with one option the player set. The options are listed anew, as at a start, for an API.
+    Run("profile.options.fps_limit = 'fps120' class = 'low' api = 'd3d12'");
     EXPECT_EQ(Str("return Held()"), "0 fps120 false false 1");
     EXPECT_EQ(Str("return profile.scfa_device_class"), "low");
     EXPECT_TRUE(Bool("return string.find(logged, 'render_scale') ~= nil and string.find(logged, 'fps_limit') == nil"));

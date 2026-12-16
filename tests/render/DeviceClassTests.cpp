@@ -176,7 +176,8 @@ namespace
     ASSERT_EQ(StartingOptionCount(), 4U);
     for (std::size_t i = 0; i < StartingOptionCount(); ++i) {
       const std::string_view option = StartingOptionKey(i);
-      EXPECT_STREQ(StartingStateKey(option, DeviceClass::Medium), StartingStateKey(option, DeviceClass::High)) << option;
+      EXPECT_STREQ(StartingStateKey(option, DeviceClass::Medium), StartingStateKey(option, DeviceClass::High))
+        << option;
       EXPECT_FALSE(InVisualPresets(option)) << option; // the preset decides those
     }
     EXPECT_EQ(StartingStateKey("fidelity", DeviceClass::Low), nullptr);
