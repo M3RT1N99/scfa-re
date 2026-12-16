@@ -3,19 +3,35 @@
 #include "moho/sim/UserLuaPrivate.h"
 #include "moho/app/OnlineLauncher.h"
 
+#include <mutex>
+
 namespace
 {
   /**
-   * Checks whether `/sounds/voice/<language>` exists in the mounted virtual
-   * file-system lane.
+   * Checks whether `/sounds/voice/<language>` exists in the mounted virtual file-system lane. The log names a language
+   * without it, once: otherwise only the banks a mission doesn't find tell, much later, why it has no voices.
    */
   [[nodiscard]] bool HasLocalizedVoiceDirectory(
     const fa::string& language
   )
   {
     const fa::string voiceDirectory = scfa::STR_Printf("/sounds/voice/%s", language.c_str());
-    return FILE_GetFileInfo(voiceDirectory.c_str(), nullptr, false);
+    if (FILE_GetFileInfo(voiceDirectory.c_str(), nullptr, false)) {
+      return true;
+    }
+
+    // Lua asks on the main thread, AudioSetLanguage also on the one that builds the sound manager.
+    static std::mutex reportedLock;
+    static std::set<std::string> reported;
+    const std::lock_guard<std::mutex> guard(reportedLock);
+    if (reported.emplace(language.c_str()).second) {
+      scfa::Warnf(
+        "SND: the game files have no voices for language '%s' (%s)", language.c_str(), voiceDirectory.c_str()
+      );
+    }
+    return false;
   }
+
   constexpr const char* kAudioSetLanguageUserHelpText = "AudioSetLanguage(name)";
   constexpr const char* kClearFrameHelpText =
     "ClearFrame(int head) - destroy all controls in frame, nil head will clear all frames";

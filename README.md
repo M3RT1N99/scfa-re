@@ -304,6 +304,8 @@ The app's first start asks for Forged Alliance's folder, which it copies onto th
 
 The game mode a player gives the game on the phone counts: *battery saver* holds it to 30 frames a second, *standard* and *performance* play by the game's own settings. `adb shell cmd game mode battery dev.draiget.scfare` sets one without the phone's panel.
 
+To import the files again, for example when a copy lacks a language's voices, hold the app's icon and choose Game files: the same page opens. An import replaces the files it brings once all of them are in, and settings, saved games and replays stay.
+
 ### IDEs
 
 - **Visual Studio 2022:** File → Open → Folder, then pick a preset.

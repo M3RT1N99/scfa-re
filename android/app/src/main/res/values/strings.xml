@@ -4,6 +4,8 @@
     <string name="brand">Forged Alliance</string>
     <string name="engine">Reconstructed Engine</string>
     <string name="game_files">Game files</string>
+    <string name="again">Importing again keeps settings, saved games and replays</string>
+    <string name="game_runs">The game is running: exit it first</string>
     <string name="fa">Forged Alliance</string>
     <string name="fa_hint">The game\'s folder, or a zip, rar or 7z of it</string>
     <string name="faf">FAF\'s game files</string>
@@ -37,7 +39,7 @@
     <string name="share_take">Take files</string>
     <string name="share_bad_address">Enter the address as the computer shows it</string>
     <string name="share_bad_pin">Enter the six digits of the PIN</string>
-    <string name="share_have_all">The game files are on this phone already</string>
+    <string name="share_have_all">The files are here already. From computer takes them again</string>
     <string name="share_not_local">%1$s isn\'t on a local network: only a computer on the phone\'s network can share</string>
     <string name="share_logs">Share log</string>
     <string name="no_logs">No logs yet</string>

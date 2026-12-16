@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app icon's menu: Share log also when the game doesn't start (ShareLogsActivity). -->
+<!-- The app icon's menu: Share log also when the game doesn't start (ShareLogsActivity), and Game files, the first
+     page once more, to import files again (GameFilesActivity). -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="share_logs"
@@ -9,5 +10,14 @@
             android:action="android.intent.action.VIEW"
             android:targetPackage="dev.draiget.scfare"
             android:targetClass="dev.draiget.scfare.ShareLogsActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="game_files"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/game_files">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="dev.draiget.scfare"
+            android:targetClass="dev.draiget.scfare.GameFilesActivity" />
     </shortcut>
 </shortcuts>

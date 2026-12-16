@@ -76,13 +76,32 @@
                 android:orientation="vertical"
                 android:padding="24dp">
 
-                <TextView
-                    style="@style/Setup.Title"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="18dp"
-                    android:text="@string/game_files"
-                    android:textSize="16sp" />
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/Setup.Title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/game_files"
+                        android:textSize="16sp" />
+
+                    <!-- Only on a page that was asked for with the files there already (SetupActivity). Beside the title,
+                         as a line of its own would push Play off a phone's screen. -->
+                    <TextView
+                        android:id="@+id/again"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_weight="1"
+                        android:gravity="end"
+                        android:text="@string/again"
+                        android:textColor="@color/muted"
+                        android:textSize="12sp" />
+                </LinearLayout>
 
                 <!-- Both kinds at once from a computer that shares them (PcShare); the rows below show how it goes. -->
                 <LinearLayout

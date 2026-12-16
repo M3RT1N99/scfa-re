@@ -33,9 +33,13 @@ import java.util.concurrent.atomic.AtomicReference;
  * The app's first page. On the first start it asks for the game files: Forged Alliance's, copied onto the phone from
  * its folder or unpacked from a zip, rar or 7z of it, and FAF's game files, downloaded from FAF (GameFiles, FafFiles);
  * or both from a computer on the same network that shares them (PcShare), chosen here or by the link its QR code opens.
- * Every start after that goes on into the game at once.
+ * Every start after that goes on into the game at once. The app icon's menu brings the page back (GameFilesActivity) to
+ * import files again, as what a copy lacks only shows in the game.
  */
 public class SetupActivity extends Activity {
+    /** The action of an intent that asks for the page although the game files are there (GameFilesActivity). */
+    static final String ACTION_GAME_FILES = "dev.draiget.scfare.GAME_FILES";
+
     /** The pickers' answers: Forged Alliance's folder, or an archive of it. */
     private static final int CHOSE_FOLDER = 0;
     private static final int CHOSE_ARCHIVE = 1;
@@ -46,12 +50,15 @@ public class SetupActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (ready()) {
+        GameFiles.finishImports(this);
+        boolean again = ready();
+        if (again && !asksForPage(getIntent())) {
             play();
             return;
         }
         setContentView(R.layout.setup);
         clearOfSystemBars();
+        findViewById(R.id.again).setVisibility(again ? View.VISIBLE : View.GONE);
         button(GameFiles.Kind.FA).setOnClickListener(
             view -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), CHOSE_FOLDER));
         // Any file: phones name archives' types in many ways, and libscfa_import says what it can't read.
@@ -69,6 +76,15 @@ public class SetupActivity extends Activity {
         });
         update();
         offerLink(getIntent());
+    }
+
+    /**
+     * Whether `intent` asks for this page. From the recent apps, after the game has ended, Android starts the app with
+     * the intent its task began with once more: that start goes into the game.
+     */
+    private static boolean asksForPage(Intent intent) {
+        return ACTION_GAME_FILES.equals(intent.getAction())
+            && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0;
     }
 
     /** A link from a computer's page while the page is open (the activity is singleTask). */
@@ -214,7 +230,7 @@ public class SetupActivity extends Activity {
     /**
      * A link from a computer's share (scfare://share: its QR code's address leads here): takes the game files that
      * aren't on the phone yet at once, and only from an address on a local network. With all of them there it does
-     * nothing, so a link can't replace files the phone has.
+     * nothing, so a link can't replace files the phone has: that takes From computer on this page (receive).
      */
     private void offerLink(Intent intent) {
         Uri link = intent != null && Intent.ACTION_VIEW.equals(intent.getAction()) ? intent.getData() : null;
@@ -240,15 +256,16 @@ public class SetupActivity extends Activity {
     }
 
     /**
-     * Both kinds of game files from a computer's share, each that isn't on the phone yet: Forged Alliance's, then FAF's
-     * (FafFiles takes each package from the computer that has FAF's newest).
+     * Both kinds of game files from a computer's share, Forged Alliance's, then FAF's (FafFiles takes each package from
+     * the computer that has FAF's newest): the kind that isn't on the phone yet, or both again when both are.
      */
     private void receive(String host, int port, String pin) {
-        boolean fa = !GameFiles.ready(this, GameFiles.Kind.FA);
-        boolean faf = !GameFiles.ready(this, GameFiles.Kind.FAF);
-        if (busy || (!fa && !faf)) {
+        if (busy) {
             return;
         }
+        boolean again = ready();
+        boolean fa = again || !GameFiles.ready(this, GameFiles.Kind.FA);
+        boolean faf = again || !GameFiles.ready(this, GameFiles.Kind.FAF);
         AtomicReference<PcShare.Offer> offer = new AtomicReference<>();
         Job fafJob = progress -> fromFaf(offer.get(), progress);
         Job first = progress -> {
@@ -298,7 +315,7 @@ public class SetupActivity extends Activity {
 
         new Thread(() -> {
             long[] shown = {0};
-            GameFiles.Result result = job.run((bytes, total) -> {
+            GameFiles.Progress progress = (bytes, total) -> {
                 long now = SystemClock.uptimeMillis();
                 if (total > 0 && (now - shown[0] >= 200 || bytes == total)) {
                     shown[0] = now;
@@ -309,7 +326,11 @@ public class SetupActivity extends Activity {
                         status.setText(getString(working, permille / 10));
                     });
                 }
-            });
+            };
+            GameFiles.Result result;
+            synchronized (GameFiles.IMPORT) {
+                result = job.run(progress);
+            }
             runOnUiThread(() -> done(kind, failed, result, then));
         }, "setup " + kind).start();
     }
@@ -318,8 +339,8 @@ public class SetupActivity extends Activity {
         busy = false;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         KeepRunning.need(this, KeepRunning.Need.NOTHING);
-        if (isDestroyed()) {
-            return;
+        if (isFinishing() || isDestroyed()) {
+            return; // no other import after this one either
         }
         progress(kind).setVisibility(ProgressBar.INVISIBLE);
         switch (result.status) {
@@ -344,16 +365,20 @@ public class SetupActivity extends Activity {
         status.setTextColor(getColor(color));
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        KeepRunning.entered(this);
-    }
-
+    /** A page left for good stops its import before another page looks which files are there: onDestroy may lag. */
     @Override
     protected void onPause() {
         super.onPause();
         KeepRunning.left(this);
+        if (isFinishing()) {
+            cancelled.set(true);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        KeepRunning.entered(this);
     }
 
     @Override
@@ -368,7 +393,7 @@ public class SetupActivity extends Activity {
             button(kind).setEnabled(!busy);
         }
         findViewById(R.id.fa_archive).setEnabled(!busy);
-        findViewById(R.id.pc_choose).setEnabled(!busy && !ready());
+        findViewById(R.id.pc_choose).setEnabled(!busy);
         findViewById(R.id.play).setEnabled(!busy && ready());
     }
 
@@ -389,6 +414,7 @@ public class SetupActivity extends Activity {
                 startActivity(new Intent(this, GameActivity.class));
                 finish();
             });
+            GameFiles.deleteParts(this);
         }, "engine files").start();
     }
 

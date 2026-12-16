@@ -118,13 +118,12 @@ final class FafFiles {
 
     /**
      * Downloads `version` into FAF's data folder: into a ".part" folder first, which a download that was stopped goes
-     * on from, renamed over the folder when every file is in. A package the computer's share `pc` (or null) has at the
+     * on from, put into place when every file is in. A package the computer's share `pc` (or null) has at the
      * size FAF publishes comes from the computer; FAF still names the version and the sizes, and gives the init file.
      */
     GameFiles.Result download(Context context, int version, PcShare.Offer pc, GameFiles.Progress progress,
                               AtomicBoolean cancelled) {
-        File target = GameFiles.faf(context);
-        File part = new File(target.getPath() + ".part");
+        File part = GameFiles.part(GameFiles.faf(context));
         File gamedata = new File(part, "gamedata");
         try {
             // Files another version's download left are that version's.
@@ -186,12 +185,7 @@ final class FafFiles {
             GameFiles.makeFolder(init.getParentFile());
             GameFiles.writeBytes(init, bytes(GAME_URL + "init_faf_" + version + ".lua"));
             GameFiles.writeFaPath(new File(part, "fa_path.lua"), GameFiles.fa(context), version, client);
-            GameFiles.deleteTree(target);
-            if (!part.renameTo(target)) {
-                throw new IOException("couldn't rename " + part + " to " + target); // the next try finds all in
-            }
-            new File(target, stamp.getName()).delete(); // of no use there, and harmless if it stays
-            return GameFiles.Result.of(GameFiles.Result.Status.OK);
+            return GameFiles.put(part, GameFiles.faf(context), cancelled);
         } catch (Cancelled e) {
             return GameFiles.Result.of(GameFiles.Result.Status.CANCELLED);
         } catch (IOException | RuntimeException e) {

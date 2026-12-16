@@ -935,7 +935,7 @@ set_tests_properties(editor_texture_bake PROPERTIES LABELS "Editor")
 # the XACT engine on a new sound output (src/moho/audio/RecoverableCue.h). Fake XACT cues and banks;
 # no audio device.
 add_executable(scfa_audio_tests EXCLUDE_FROM_ALL audio/AudioCueRecoveryTests.cpp audio/DistantSoundsTests.cpp
-  audio/ScriptSoundReapTests.cpp)
+  audio/MissingVoicesTests.cpp audio/ScriptSoundReapTests.cpp)
 target_include_directories(scfa_audio_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_audio_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_audio_tests PROPERTIES FOLDER "Tests/Audio")

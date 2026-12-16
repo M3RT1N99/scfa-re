@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.os.StatFs;
 import android.provider.DocumentsContract;
+import android.util.Log;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -29,9 +30,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * the user's folders under HOME (platform/posix/Win32Shim.cpp; FAF's data folder is ~/.faforever,
  * moho/app/LauncherPaths.h), which the game sets to the app's external files folder: Forged Alliance's files, copied
  * from the folder the player chooses, unpacked from a zip, rar or 7z of it or taken from a computer's share (PcShare),
- * go into fa/ there, FAF's, downloaded from FAF (FafFiles), into .faforever/, with a fa_path.lua naming fa/. The engine's own files (the scfa folder, scfa-lua.nx2), which it finds next to its
- * executable, come from the app's assets into engine/ of the app's private files, beside the program path the game
- * names.
+ * go into fa/ there, FAF's, downloaded from FAF (FafFiles), into .faforever/, with a fa_path.lua naming fa/. Each
+ * import fills a ".part" folder beside the one it is for, and what is there already stays as it is until the new files
+ * are all in (put). The engine's own files (the scfa folder, scfa-lua.nx2), which it finds next to its executable, come
+ * from the app's assets into engine/ of the app's private files, beside the program path the game names.
  */
 final class GameFiles {
     /** Forged Alliance's folders the game reads (FAF's init_faf.lua mounts them from fa_path); its bin is Windows'. */
@@ -50,6 +52,14 @@ final class GameFiles {
     private static final int UNPACK_STOPPED = 5;
 
     enum Kind { FA, FAF }
+
+    /**
+     * Held while an import runs and while what one left is removed. A page that was closed takes a moment to stop its
+     * import, and one started on the next page would fill the same ".part" folder meanwhile.
+     */
+    static final Object IMPORT = new Object();
+
+    private static final String TAG = "scfa";
 
     /** How a copy ended: OK, or why not. */
     static final class Result {
@@ -103,6 +113,20 @@ final class GameFiles {
         return new File(home(context), ".faforever");
     }
 
+    private static File folder(Context context, Kind kind) {
+        return kind == Kind.FA ? fa(context) : faf(context);
+    }
+
+    /** The folder an import into `folder` fills. */
+    static File part(File folder) {
+        return new File(folder.getPath() + ".part");
+    }
+
+    /** The folder an import that is all in goes into `folder` from (put). */
+    private static File whole(File folder) {
+        return new File(folder.getPath() + ".whole");
+    }
+
     /** The program path the game names: no file is there, its folder holds the engine's own files. */
     static File program(Context context) {
         return new File(new File(context.getFilesDir(), "engine"), "ForgedAlliance");
@@ -113,10 +137,69 @@ final class GameFiles {
     }
 
     static boolean ready(Context context, Kind kind) {
+        if (whole(folder(context, kind)).exists()) {
+            return false; // old and new files are mixed until the last one is in place (finish)
+        }
         if (kind == Kind.FA) {
             return new File(fa(context), "gamedata").isDirectory();
         }
         return initFile(context).isFile() && new File(faf(context), "fa_path.lua").isFile();
+    }
+
+    /**
+     * Puts an import that is all in, `made`, into `folder`: each of its files and folders replaces the one of its name
+     * there, and what it doesn't bring stays, as FAF's data folder also holds the player's replays. The import counts
+     * from its rename on: if the app ends before the last file is in place, finishImports goes on with it.
+     */
+    static synchronized Result put(File made, File folder, AtomicBoolean cancelled) throws IOException {
+        if (cancelled.get()) {
+            return Result.of(Result.Status.CANCELLED);
+        }
+        finish(folder);
+        rename(made, whole(folder));
+        finish(folder);
+        return Result.of(Result.Status.OK);
+    }
+
+    /**
+     * Finishes the imports whose files were still going into place when the app ended. A kind whose import can't be
+     * finished isn't ready, and the next import of it says why.
+     */
+    static synchronized void finishImports(Context context) {
+        for (Kind kind : Kind.values()) {
+            try {
+                finish(folder(context, kind));
+            } catch (IOException e) {
+                Log.w(TAG, "the import of " + kind + " can't be finished", e);
+            }
+        }
+    }
+
+    private static void finish(File folder) throws IOException {
+        File whole = whole(folder);
+        File[] files = whole.listFiles();
+        if (files == null) {
+            return; // no import to finish
+        }
+        makeFolder(folder);
+        for (File file : files) {
+            if (file.getName().startsWith(".")) {
+                continue; // the import's own note of what it was filled from
+            }
+            File place = new File(folder, file.getName());
+            deleteTree(place);
+            rename(file, place);
+        }
+        deleteTree(whole);
+    }
+
+    /** Removes what imports that were stopped left, once the player goes on with the files that are there. */
+    static void deleteParts(Context context) {
+        synchronized (IMPORT) {
+            for (Kind kind : Kind.values()) {
+                deleteTree(part(folder(context, kind)));
+            }
+        }
     }
 
     /**
@@ -138,17 +221,16 @@ final class GameFiles {
     /**
      * Copies Forged Alliance's files from `tree`, the folder the player chose or a folder below it (findGame), into
      * place: into a ".part" folder first, which a copy that was stopped goes on from (a file there with the source's size
-     * is kept), renamed when everything is in.
+     * is kept), put into place when everything is in.
      */
     static Result copy(Context context, Uri tree, Progress progress, AtomicBoolean cancelled) {
         ContentResolver resolver = context.getContentResolver();
-        File target = fa(context);
         try {
             Entry game = findGame(resolver, tree, new Entry(DocumentsContract.getTreeDocumentId(tree), "", true, 0));
             if (game == null) {
                 return Result.of(Result.Status.NOT_GAME_FOLDER);
             }
-            File part = part(context, "folder " + tree);
+            File part = partFrom(context, "folder " + tree);
             List<Entry> files = new ArrayList<>();
             List<Entry> top = children(resolver, tree, game);
             for (String name : FA_FOLDERS) {
@@ -180,12 +262,7 @@ final class GameFiles {
                 done += file.size;
                 progress.copied(done, total);
             }
-            new File(part, SOURCE).delete();
-            deleteTree(target);
-            if (!part.renameTo(target)) {
-                throw new IOException("couldn't rename " + part + " to " + target);
-            }
-            return Result.of(Result.Status.OK);
+            return put(part, fa(context), cancelled);
         } catch (Cancelled e) {
             return Result.of(Result.Status.CANCELLED);
         } catch (IOException | RuntimeException e) {
@@ -196,16 +273,15 @@ final class GameFiles {
     /**
      * Unpacks Forged Alliance's files from `archive`, a zip, rar, 7z or tar the player chose, as libscfa_import finds
      * them in it (src/update/FaArchive.h): into a ".part" folder first, which an unpacking that was stopped goes on from,
-     * the game's folders renamed into place when everything is in.
+     * the game's folders put into place when everything is in.
      */
     static Result unpack(Context context, Uri archive, Progress progress, AtomicBoolean cancelled) {
-        File target = fa(context);
         try (ParcelFileDescriptor file = context.getContentResolver().openFileDescriptor(archive, "r")) {
             if (file == null) {
                 throw new IOException("can't open " + archive);
             }
             long total = file.getStatSize(); // -1 for a file that isn't on the device
-            File part = part(context, "archive " + archive + " " + total);
+            File part = partFrom(context, "archive " + archive + " " + total);
             System.loadLibrary("scfa_import");
             Unpacked unpacked = unpackArchive(file.getFd(), part.getPath(), ROOM_KEPT, read -> {
                 progress.copied(total < 0 ? read : Math.min(read, total), total);
@@ -213,13 +289,11 @@ final class GameFiles {
             });
             switch (unpacked.end) {
                 case UNPACK_DONE -> {
-                    deleteTree(target);
-                    File game = new File(unpacked.folder);
-                    if (!game.renameTo(target)) {
-                        throw new IOException("couldn't rename " + game + " to " + target);
+                    Result result = put(new File(unpacked.folder), fa(context), cancelled);
+                    if (result.status == Result.Status.OK) {
+                        deleteTree(part);
                     }
-                    deleteTree(part);
-                    return Result.of(Result.Status.OK);
+                    return result;
                 }
                 case UNPACK_NOT_FA -> {
                     deleteTree(part);
@@ -247,10 +321,9 @@ final class GameFiles {
     /**
      * Takes Forged Alliance's files from a computer's share (PcShare): its fa/<folder>/... files into a ".part" folder
      * first, which a transfer that was stopped goes on from (a file there with the computer's size is kept, one cut
-     * short goes on from where it stopped), renamed into place when everything is in.
+     * short goes on from where it stopped), put into place when everything is in.
      */
     static Result receive(Context context, PcShare.Offer offer, Progress progress, AtomicBoolean cancelled) {
-        File target = fa(context);
         try {
             List<PcShare.Shared> files = new ArrayList<>();
             boolean gamedata = false;
@@ -264,7 +337,7 @@ final class GameFiles {
             if (!gamedata) {
                 return Result.of(Result.Status.NOT_GAME_FOLDER);
             }
-            File part = part(context, "computer " + offer.name);
+            File part = partFrom(context, "computer " + offer.name);
 
             long total = 0;
             long needed = 0;
@@ -281,12 +354,7 @@ final class GameFiles {
             long all = total;
             PcShare.fetch(offer, files, file -> new File(part, file.name.substring(3)),
                 bytes -> progress.copied(bytes, all), cancelled);
-            new File(part, SOURCE).delete();
-            deleteTree(target);
-            if (!part.renameTo(target)) {
-                throw new IOException("couldn't rename " + part + " to " + target);
-            }
-            return Result.of(Result.Status.OK);
+            return put(part, fa(context), cancelled);
         } catch (PcShare.Cancelled e) {
             return Result.of(Result.Status.CANCELLED);
         } catch (IOException | RuntimeException e) {
@@ -343,11 +411,11 @@ final class GameFiles {
     private static final String SOURCE = ".source";
 
     /**
-     * The ".part" folder a copy or an unpacking fills before the game's folders are renamed into place: with what a run
-     * that was stopped left there if that run read `source` too, else empty.
+     * Forged Alliance's ".part" folder for an import from `source`: with what a run that was stopped left there if that
+     * run read `source` too, else empty.
      */
-    private static File part(Context context, String source) throws IOException {
-        File part = new File(fa(context).getPath() + ".part");
+    private static File partFrom(Context context, String source) throws IOException {
+        File part = part(fa(context));
         File stamp = new File(part, SOURCE);
         if (!readTextOrEmpty(stamp).equals(source)) {
             deleteTree(part);
@@ -557,7 +625,7 @@ final class GameFiles {
                 deleteTree(child);
             }
         }
-        // A folder still holding what couldn't go stays; its rename over it then fails and says so.
+        // A folder still holding what couldn't go stays; the rename over it then fails and says so.
         file.delete();
     }
 
@@ -599,6 +667,12 @@ final class GameFiles {
     static void makeFolder(File folder) throws IOException {
         if (!folder.mkdirs() && !folder.isDirectory()) { // in this order: another thread may make it meanwhile
             throw new IOException("can't make " + folder);
+        }
+    }
+
+    private static void rename(File from, File to) throws IOException {
+        if (!from.renameTo(to)) {
+            throw new IOException("couldn't rename " + from + " to " + to);
         }
     }
 }

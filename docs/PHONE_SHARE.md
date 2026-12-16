@@ -12,7 +12,8 @@ have to be downloaded a second time.
    - Scan the QR code with the camera and open the link. The app opens and takes the game files the phone lacks at
      once. Without the app, the page that opens says to install it, and its **Open in the app** works afterwards.
    - In the app's first-start page, press **From computer**. Computers that share on the network show up in the list.
-     Pick one and enter the PIN.
+     Pick one and enter the PIN. This also takes the files again when the phone has them already: hold the app's icon
+     and choose **Game files** to get back to the page.
    - If no computer shows up, enter the address and the PIN by hand.
 3. The app takes Forged Alliance's files first, then FAF's. Keep the game open on the computer until the app says
    **Ready**.

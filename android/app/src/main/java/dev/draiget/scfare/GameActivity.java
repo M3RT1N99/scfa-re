@@ -2,6 +2,7 @@ package dev.draiget.scfare;
 
 import android.app.GameManager;
 import android.content.Context;
+import android.os.Bundle;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Display;
@@ -18,6 +19,18 @@ import org.libsdl.app.SDLSurface;
  * the folder GameFiles.home names (SDL_GetAndroidExternalStoragePath, else the private one) itself.
  */
 public class GameActivity extends SDLActivity {
+    /** Whether the game runs: it ends with the process it was started in (onDestroy). */
+    static boolean runs() {
+        return mActivityCreated;
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        // The setup page did this, but Android can bring back a game that was killed without that page.
+        GameFiles.finishImports(this);
+        super.onCreate(savedInstanceState);
+    }
+
     @Override
     protected String[] getLibraries() {
         // SDL is linked into the client; its JNI_OnLoad is there.

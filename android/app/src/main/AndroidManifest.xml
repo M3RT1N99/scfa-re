@@ -33,10 +33,10 @@
         <!-- The phone's game modes, which the engine acts on itself (GameActivity.gameMode). -->
         <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
 
-        <!-- The first start asks for the game files; every start after it goes on into the game. Landscape, as the
-             game is. A computer's share is plain HTTP on the local network, behind its PIN (usesCleartextTraffic
-             above); its page's link opens this activity, in the app's own task, so a second page never runs a second
-             copy beside the first. -->
+        <!-- The first start asks for the game files; every start after it goes on into the game, unless the icon's
+             menu asks for the page (GameFilesActivity). Landscape, as the game is. A computer's share is plain HTTP on
+             the local network, behind its PIN (usesCleartextTraffic above); its page's link opens this activity, in the
+             app's own task, so a second page never runs a second copy beside the first. -->
         <activity
             android:name=".SetupActivity"
             android:exported="true"
@@ -54,7 +54,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="scfare" android:host="share" />
             </intent-filter>
-            <!-- Share log on the app icon's menu, for a game that doesn't start (ShareLogsActivity). -->
+            <!-- The app icon's menu: Share log, for a game that doesn't start (ShareLogsActivity), and Game files. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
@@ -75,6 +75,14 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps what the player left behind in the game: a game played alone until they are back, loading and downloads until they are done, and a game with others, who wait for this phone." />
         </service>
+
+        <!-- Back to the first page from the icon's menu, in a task of its own for the same reason. -->
+        <activity
+            android:name=".GameFilesActivity"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.files"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- Share log's zips (Logs), read-only, for the app the share sheet hands one to. -->
         <provider
