@@ -3,12 +3,16 @@
 // Added in our engine implementation: the POSIX GetProcessAffinityMask reports the system mask as
 // Windows does: a superset of the process's set that doesn't follow it, and narrowing the process
 // with SetProcessAffinityMask changes the process mask alone. On Linux both masks come from the
-// online CPUs read at every call (#633), so a CPU that goes offline leaves them.
+// online CPUs read at every call (#633), so a CPU that goes offline leaves them. And the main thread's pin stays
+// off the threads it starts, as on Windows.
 
 #include <gtest/gtest.h>
 
 #include <Windows.h>
 
+#include <thread>
+
+#include "moho/core/Thread.h"
 #include "platform/PlatformDefines.h"
 
 #if SCFA_PLATFORM_LINUX // the online CPUs come from a sysfs file
@@ -68,6 +72,31 @@ TEST(
   ASSERT_TRUE(GetProcessAffinityMask(GetCurrentProcess(), &restored, &systemRestored));
   EXPECT_EQ(restored, process);
   EXPECT_EQ(systemRestored & restored, restored);
+}
+
+// A Linux thread starts with the CPUs of the thread that starts it, where Windows gives it the process's: once the main
+// thread was pinned as the Windows game pins it, every thread of the game ran on that one CPU.
+TEST(
+  ThreadAffinity,
+  TheMainThreadsPinStaysOffTheThreadsItStarts
+)
+{
+  DWORD_PTR process = 0;
+  DWORD_PTR system = 0;
+  ASSERT_TRUE(GetProcessAffinityMask(GetCurrentProcess(), &process, &system));
+  if ((process & (process - 1)) == 0) {
+    GTEST_SKIP() << "the process has one CPU";
+  }
+
+  DWORD_PTR started = 0;
+  // In a thread of its own, so that a pin ends with the test.
+  std::thread([&] {
+    moho::THREAD_SetAffinity(true);
+    std::thread([&] {
+      started = SetThreadAffinityMask(GetCurrentThread(), process);
+    }).join();
+  }).join();
+  EXPECT_EQ(started, process);
 }
 
 #if SCFA_PLATFORM_LINUX // the online CPUs come from a sysfs file
