@@ -428,6 +428,69 @@ function OnMenuChosen(key, value, startup)
     end)
 end
 
+--- Runs `compute` with the interface at `scale`.
+local function At(scale, compute)
+    local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
+    local before = LayoutHelpers.GetPixelScaleFactor()
+    LayoutHelpers.SetPixelScaleFactor(scale)
+    local ok, value = pcall(compute)
+    LayoutHelpers.SetPixelScaleFactor(before)
+    if not ok then
+        error(value, 0)
+    end
+    return value
+end
+
+-- Every computed value of `control` and what is in it stays worked out at `scale`, whatever the interface has.
+local function KeepAt(control, scale)
+    local function Keep(var)
+        local compute = type(var) == 'table' and rawget(var, 4)
+        if compute and compute ~= rawget(var, 'KeptCompute') then
+            local kept = function() return At(scale, compute) end
+            var:SetFunction(kept)
+            rawset(var, 'KeptCompute', kept)
+        end
+    end
+    control.KeptScale = scale
+    for _, field in layoutFields do
+        Keep(rawget(control, field))
+    end
+    local font = rawget(control, '_font')
+    if type(font) == 'table' then
+        Keep(rawget(font, '_pointsize'))
+    end
+    control:ApplyFunction(function(child)
+        if child ~= control then
+            KeepAt(child, scale)
+        end
+    end)
+end
+
+--- One of FAF's own dialogs, `width` x `height` units with one layout for every window: `build` makes it and returns its
+--- control. In a window with fewer units (a phone's 880 x 410) it gets the smaller scale that fits and keeps it, as the
+--- buttons at its edges were out of reach there.
+function Fitted(width, height, build)
+    local windowWidth, windowHeight = WindowSize()
+    local scale = import('/lua/maui/layouthelpers.lua').GetPixelScaleFactor()
+    local fit = windowWidth and math.min(windowWidth / width, windowHeight / height) or scale
+    if scale <= fit then
+        return build()
+    end
+    local dialog = At(fit, build)
+    KeepAt(dialog, fit)
+    return dialog
+end
+
+--- Runs `build`, which adds to `control` later: in a fitted dialog the new controls get the dialog's scale.
+function AddFitted(control, build)
+    local scale = rawget(control, 'KeptScale')
+    if not scale then
+        return build()
+    end
+    At(scale, build)
+    KeepAt(control, scale)
+end
+
 --- The options screen's `set` of `ui_scale`: the player chose `scale`. Runs a frame later, after the options screen
 --- has saved its table (which would overwrite a change made now).
 function OnChosen(scale)

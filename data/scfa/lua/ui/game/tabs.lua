@@ -42,6 +42,10 @@ do
         end
         for _, entry in (menus.main[tableID] or {}) do
             if not ranked or not entry.hideWhenRanked then
+                -- FAF says "Exit to Windows", which a phone has not.
+                if rawget(_G, 'ScfaLogs_Share') and (entry.action == 'ExitSPGame' or entry.action == 'ExitMPGame') then
+                    entry = { action = entry.action, label = 'Exit the game', disableOnGameOver = entry.disableOnGameOver }
+                end
                 table.insert(list, entry)
             end
         end
