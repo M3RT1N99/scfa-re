@@ -2,6 +2,7 @@ package dev.draiget.scfare;
 
 import android.app.GameManager;
 import android.content.Context;
+import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.HapticFeedbackConstants;
@@ -29,6 +30,12 @@ public class GameActivity extends SDLActivity {
         // Android notes that this process has the game (Exits).
         Logs.keepPrevious(this);
         Exits.noteGame(this);
+        // Android's id for this app on this phone, which only Java can ask for: FAF's lobby wants it in the unique_id
+        // (src/online/FafUidMachineAndroid.cpp).
+        String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+        if (id != null) {
+            nativeSetenv("SCFA_ANDROID_ID", id);
+        }
         // The program path first, which ClientMainPosix.cpp takes as the executable's, then the command line.
         return new String[] {GameFiles.program(this).getPath(), "/init", GameFiles.initFile(this).getPath(), "/log",
             Logs.current(this).getPath()};
