@@ -796,6 +796,16 @@ end
 do
     if rawget(_G, 'GetDisplayScale') then
         local UiScale = import('/scfa/modules/lua/ui/uiscale.lua')
+
+        -- A touch screen's steps above 200 %, where FAF's and the text sizes below end.
+        local function AddTouchSteps(states)
+            for _, step in UiScale.Steps do
+                if step > 2 then
+                    table.insert(states, { text = step * 100 .. "%", key = step })
+                end
+            end
+        end
+
         for _, tab in options do
             local items = type(tab) == 'table' and tab.items
             if items then
@@ -803,14 +813,7 @@ do
                     if item.key == 'ui_scale' then
                         item.title = "In-game UI scale"
                         item.restart = nil
-                        -- A touch screen's steps above FAF's (uiscale.lua).
-                        local states = item.custom.states
-                        local largest = states[table.getn(states)].key
-                        for _, step in UiScale.Steps do
-                            if step > largest then
-                                table.insert(states, { text = step * 100 .. "%", key = step })
-                            end
-                        end
+                        AddTouchSteps(item.custom.states)
                         item.set = function(key, value, startup)
                             if not startup and type(value) == 'number' then
                                 UiScale.OnChosen(value)
@@ -842,18 +845,14 @@ do
                             for _, percent in ipairs({80, 90, 100, 110, 125, 150, 175, 200}) do
                                 table.insert(textSizes, { text = percent .. "%", key = percent / 100 })
                             end
-                            for _, step in UiScale.Steps do
-                                if step > 2 then
-                                    table.insert(textSizes, { text = step * 100 .. "%", key = step })
-                                end
-                            end
+                            AddTouchSteps(textSizes)
                             table.insert(items, index, {
                                 title = "Pre-game menu scale",
                                 key = 'menu_scale',
                                 type = 'toggle',
                                 default = 1,
                                 set = UiScale.OnMenuChosen,
-                                custom = { states = states },
+                                custom = { states = item.custom.states },
                             })
                             table.insert(items, index + 1, {
                                 title = "Pre-game text size",

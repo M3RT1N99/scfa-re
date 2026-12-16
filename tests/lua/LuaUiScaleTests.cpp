@@ -20,7 +20,9 @@ namespace
       const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/../uiscale.lua";
       std::ifstream in(path, std::ios::binary);
       ASSERT_TRUE(in.good()) << path;
+      module.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
       Run(R"(
+        profile = 1
         options = { ui_scale = 1.25, ui_scale_auto = false }
         active = false
         function SessionIsActive() return active end
@@ -36,8 +38,8 @@ namespace
         function import(path)
           if path == '/lua/user/prefs.lua' then
             return {
-              GetCurrentProfile = function() return 1 end,
-              GetFromCurrentProfile = function() return options end,
+              GetCurrentProfile = function() return profile end,
+              GetFromCurrentProfile = function() return profile and options end,
               SetToCurrentProfile = function(key, value) options = value end,
             }
           elseif path == '/scfa/modules/lua/ui/launcher/battle.lua' then
@@ -52,14 +54,36 @@ namespace
               GetPixelScaleFactor = function() return layout end,
               SetPixelScaleFactor = function(value) layout = value end,
             }
+          elseif path == '/lua/ui/dialogs/hotstats.lua' then
+            return { SetPixelScaleFactor = function(value) charts = value end }
           end
           return {}
         end
       )");
-      Run(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+      Start();
+    }
+
+    /** Loads the module anew, as the game's start does. */
+    void Start()
+    {
+      Run(module);
       Run("layout = StartupScale()");
     }
+
+    std::string module;
   };
+
+  // A window of 2316 by 1080 pixels on a phone that draws everything at 2.8125 of its size, and one of 3088 by 1440 at
+  // 3.75: the same glass, sharper.
+  constexpr const char* kPhone = R"(
+    function Touch_Screen() return true end
+    function Window(wide, high, display)
+      function GetFrame() return { Width = function() return wide end, Height = function() return high end } end
+      function GetDisplayScale() return display end
+    end
+    Window(2316, 1080, 2.8125)
+    options = {}
+  )";
 
   TEST_F(
     LuaUiScale,
@@ -125,5 +149,116 @@ namespace
     // Over a background battle the launcher's return path rebuilds, so the scale isn't applied here.
     Run("threads = {} battleOwnsScreen = true options.menu_scale = 1 OnMenuChosen('menu_scale', 1) threads[1]()");
     EXPECT_EQ(Num("return layout"), 1.5);
+  }
+
+  TEST_F(
+    LuaUiScale,
+    APhonesFirstStartGetsItsSystemsScaleHoweverSharpItsScreenIs
+  )
+  {
+    Run(kPhone);
+    Start();
+    // The profile keeps the step nearest the display's scale, the layout takes the largest the window has room for.
+    EXPECT_EQ(Num("return options.menu_scale"), 3);
+    EXPECT_EQ(Num("return layout"), 2.5);
+    Run("options = {} Window(3088, 1440, 3.75)");
+    Start();
+    EXPECT_EQ(Num("return layout"), 3.5);
+    // Without a touch screen the steps are FAF's, up to 200 %.
+    Run("options = {} function Touch_Screen() return false end");
+    Start();
+    EXPECT_EQ(Num("return layout"), 2);
+  }
+
+  // A first start has no profile until the launcher's page has made one: nothing can be kept yet, and the page is
+  // already as large as the player will find it afterwards.
+  TEST_F(
+    LuaUiScale,
+    BeforeAProfileTheDisplayDecidesAndTheNewProfileKeepsIt
+  )
+  {
+    Run(kPhone);
+    Run("profile = nil");
+    Start();
+    EXPECT_EQ(Num("return layout"), 2.5);
+    EXPECT_TRUE(Bool("return options.ui_scale == nil"));
+    Run("profile = 1 Seed()");
+    EXPECT_EQ(Num("return options.ui_scale"), 3);
+    EXPECT_EQ(Num("return options.menu_scale"), 3);
+    EXPECT_TRUE(Bool("return options.ui_scale_auto"));
+    // What the player chose since stays.
+    Run("options.menu_scale = 2 options.ui_scale_auto = false options.ui_scale = 1.5 Seed()");
+    EXPECT_EQ(Num("return options.menu_scale"), 2);
+    EXPECT_EQ(Num("return options.ui_scale"), 1.5);
+  }
+
+  TEST_F(
+    LuaUiScale,
+    TheScoreScreenGetsAScaleThatFitsItAndTheNextScreenTheChosenOne
+  )
+  {
+    Run(kPhone);
+    Start();
+    Run("BeginScreen(false) BeginScore()");
+    EXPECT_FLOAT_EQ(Num("return layout"), 1080.0 / 768.0);
+    EXPECT_TRUE(Bool("return charts == layout"));
+    Run("BeginScreen(true)");
+    EXPECT_EQ(Num("return layout"), 2.5);
+    // A window with room for it keeps the player's scale.
+    Run("Window(3840, 2160, 2) options.ui_scale = 2 BeginScreen(false) BeginScore()");
+    EXPECT_EQ(Num("return layout"), 2);
+  }
+
+  // FAF's dialogs with one layout for every window are laid out at the scale that fits and keep it, whatever is worked
+  // out later and whatever scale the interface has then.
+  TEST_F(
+    LuaUiScale,
+    ADialogLargerThanTheWindowIsLaidOutToFitAndStaysSo
+  )
+  {
+    Run(kPhone);
+    Run(R"(
+      -- A control with a computed width of 100 units, as FAF's LayoutHelpers make it: slot 4 is the function.
+      function Control(children)
+        local width = { [4] = function() return 100 * layout end }
+        function width:SetFunction(compute) self[4] = compute end
+        local control = { Width = width, children = children or {} }
+        function control:ApplyFunction(call)
+          call(self)
+          for _, child in self.children do child:ApplyFunction(call) end
+        end
+        return control
+      end
+      function Width(control) return rawget(control, 'Width')[4]() end
+    )");
+    Start();
+    Run("button = Control() dialog = Fitted(800, 600, function() built = layout return Control({ button }) end)");
+    EXPECT_FLOAT_EQ(Num("return built"), 1.8);
+    EXPECT_EQ(Num("return layout"), 2.5);
+    EXPECT_EQ(Num("return Width(dialog)"), 180);
+    EXPECT_EQ(Num("return Width(button)"), 180);
+    Run("layout = 1");
+    EXPECT_EQ(Num("return Width(button)"), 180);
+
+    // What FAF adds to it a frame later gets the same scale.
+    Run("AddFitted(dialog, function() late = Control() table.insert(dialog.children, late) end)");
+    EXPECT_EQ(Num("return Width(late)"), 180);
+
+    // With room for it, and in a dialog that had it, the interface's scale stays.
+    Run("layout = 2 roomy = Fitted(400, 300, function() return Control() end)");
+    Run("AddFitted(roomy, function() table.insert(roomy.children, Control()) end)");
+    EXPECT_EQ(Num("return Width(roomy)"), 200);
+    EXPECT_EQ(Num("return Width(roomy.children[1])"), 200);
+  }
+
+  TEST_F(
+    LuaUiScale,
+    ADialogThatFailsToBuildLeavesTheInterfacesScale
+  )
+  {
+    Run(kPhone);
+    Start();
+    EXPECT_NE(ErrorOf("Fitted(800, 600, function() error('no file') end)").find("no file"), std::string::npos);
+    EXPECT_EQ(Num("return layout"), 2.5);
   }
 } // namespace

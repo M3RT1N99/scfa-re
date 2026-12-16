@@ -1,8 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
 // The launcher's shared pieces (data/scfa/modules/lua/ui/launcher/widgets.lua) without the launcher: which picture a
-// mod shows, a list row's thumbnail that is reused for another mod, a dialog moved and resized by the mouse, and what
-// the open dialogs cover.
+// mod shows, a list row's thumbnail that is reused for another mod, a dialog moved and resized by the mouse, what the
+// open dialogs cover and which of them Esc closes, and where a page's parts stand in a low window, as a phone's is.
 
 #include <fstream>
 #include <iterator>
@@ -31,13 +31,13 @@ namespace
         local function Edge()
           return { Set = function(self, value) self.value = value end }
         end
-        -- A layout value as MAUI's: a number or a function of others, read by calling it.
+        -- A layout value as MAUI's: a number, a function of others or another value, read by calling it.
         function Var(value)
           local var = { value = value }
           function var:Set(v) self.value = v end
           return setmetatable(var, { __call = function(self)
-            if type(self.value) == 'function' then return self.value() end
-            return self.value
+            if type(self.value) == 'number' then return self.value end
+            return self.value()
           end })
         end
         function Control()
@@ -45,6 +45,7 @@ namespace
           control.Right = Var(function() return control.Left() + control.Width() end)
           control.Bottom = Var(function() return control.Top() + control.Height() end)
           function control:DisableHitTest() self.noHits = true end
+          function control:Destroy() self.destroyed = true end
           function control:Place(left, top, width, height)
             self.Left:Set(left) self.Top:Set(top) self.Width:Set(width) self.Height:Set(height)
           end
@@ -61,13 +62,14 @@ namespace
         function GetCursor()
           return { SetTexture = function(self, name) cursor = name end, Reset = function(self) cursor = 'default' end }
         end
+        low = false
         function import(path)
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
-            return { Colors = {}, Scale = function(n) return n end,
+            return { Colors = {}, Scale = function(n) return n end, Low = function() return low end,
                      SetVisible = function(control, visible) control.visible = visible end,
                      Rect = function(parent, color) local rect = Control() rect.color = color return rect end,
-                     Panel = function() return Control() end,
-                     SizeFromEdges = function() end, Brackets = function() end }
+                     Panel = function() return Control() end, Title = function() return Control() end,
+                     SizeFromEdges = function() end, Brackets = function() end, WheelArea = function() end }
           elseif path == '/lua/ui/uiutil.lua' then
             return { GetCursor = function(name) return name end }
           elseif path == '/scfa/modules/lua/ui/launcher/anim.lua' then
@@ -79,9 +81,19 @@ namespace
               function image:SetTexture(texture) self.texture = texture self.loads = self.loads + 1 end
               return image
             end }
+          elseif path == '/lua/maui/group.lua' then
+            return { Group = Control }
           elseif path == '/lua/maui/layouthelpers.lua' then
-            return { SetDimensions = function() end, AtVerticalCenterIn = function() end, FillParent = function() end,
-                     AtCenterIn = function() end }
+            return { AtVerticalCenterIn = function() end, FillParent = function() end, AtCenterIn = function() end,
+                     InvScaleNumber = function(n) return n end,
+                     SetWidth = function(control, width) control.Width:Set(width) end,
+                     SetDimensions = function(control, width, height)
+                       if control.Width then control.Width:Set(width) control.Height:Set(height) end
+                     end,
+                     AtLeftTopIn = function(control, parent, left, top)
+                       control.Left:Set(function() return parent.Left() + left end)
+                       control.Top:Set(function() return parent.Top() + top end)
+                     end }
           end
           return {}
         end)"
@@ -273,6 +285,166 @@ namespace
     );
     Run("clear.destroyed = true dimmed.destroyed = true");
     EXPECT_EQ(Num("return table.getn(ModalBoxes())"), 0.0);
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    ADialogIsNoLargerThanTheScreenLeavesIt
+  )
+  {
+    Run("screen:Place(0, 0, 882, 411) root = Control() large = Modal(root, 1000, 560) small = Modal(root, 400, 300)");
+    EXPECT_EQ(Str("return large.panel.Width() .. 'x' .. large.panel.Height()"), "866x395");
+    EXPECT_EQ(Str("return small.panel.Width() .. 'x' .. small.panel.Height()"), "400x300");
+  }
+
+  // Esc, and Back on a phone: one thing at a time, the newest first, and a dialog with more to end than its controls
+  // through its own Close. One that went with its screen counts no more.
+  TEST_F(
+    LuaLauncherWidgets,
+    EscClosesTheNewestDialogFirstAndThenNothing
+  )
+  {
+    Run(R"(
+      closed = ''
+      root = Control()
+      function Open(name)
+        local cover = Modal(root, 400, 300)
+        function cover:Destroy() self.destroyed = true closed = closed .. name .. ' ' end
+        return cover
+      end
+      first = Open('first')
+      second = Open('second')
+      function second:Close() closed = closed .. 'its own way: ' self:Destroy() end
+      gone = Open('gone')
+      gone.destroyed = true
+    )");
+    EXPECT_EQ(Num("return OpenModals()"), 2.0);
+    EXPECT_TRUE(Bool("return CloseNewest()"));
+    EXPECT_EQ(Str("return closed"), "its own way: second ");
+    EXPECT_TRUE(Bool("return CloseNewest()"));
+    EXPECT_EQ(Str("return closed"), "its own way: second first ");
+    EXPECT_FALSE(Bool("return CloseNewest()"));
+    EXPECT_EQ(Num("return OpenModals()"), 0.0);
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    AFingerTakesAListAlongAsFarAsItGoes
+  )
+  {
+    Run(R"(
+      area = Control()
+      list = { first = 1 }
+      function list:Scrolled() return self.first, 5, 20 end
+      FollowFinger(area, list, function(first) list.first = first end)
+    )");
+    EXPECT_TRUE(Bool("return area:IsScrollable('Vert') and not area:IsScrollable('Horz')"));
+    Run("area:ScrollLines('Vert', 3)");
+    EXPECT_EQ(Num("return list.first"), 4.0);
+    Run("least, most, top, bottom = area:GetScrollValues('Vert')");
+    EXPECT_EQ(Str("return least .. ',' .. most .. ',' .. top .. ',' .. bottom"), "0,20,3,8");
+    Run("area:ScrollLines('Vert', 100)");
+    EXPECT_EQ(Num("return list.first"), 16.0);
+    Run("area:ScrollLines('Vert', -100)");
+    EXPECT_EQ(Num("return list.first"), 1.0);
+  }
+
+  // A page 800 units wide from 36, 100; its strip of pages above it ends at 236.
+  constexpr const char* kPage = R"(
+    page = Control()
+    page:Place(36, 100, 800, 300)
+    tabs = Control()
+    tabs.Height:Set(40)
+    last = Control()
+    last:Place(36, 50, 200, 36)
+    strip = Control()
+    strip:Place(36, 50, 800, 36)
+    strip.tabs = { items = { last } }
+  )";
+
+  TEST_F(
+    LuaLauncherWidgets,
+    APageHasItsHeadingAndTabsAboveItAndInALowWindowItsTabsStandInTheStrip
+  )
+  {
+    Run(kPage);
+    Run("top, title = Heading(page, 'Maps', tabs, strip)");
+    EXPECT_EQ(Num("return top()"), 157.0);
+    EXPECT_TRUE(Bool("return title ~= nil"));
+    EXPECT_EQ(Num("return tabs.Top()"), 100.0);
+
+    Run(kPage);
+    Run("low = true top, title = Heading(page, 'Maps', tabs, strip)");
+    EXPECT_EQ(Num("return top()"), 100.0);
+    EXPECT_TRUE(Bool("return title == nil"));
+    EXPECT_EQ(Str("return tabs.Left() .. ',' .. tabs.Top()"), "277,50");
+
+    // A page that is on no strip starts with its tabs.
+    Run(kPage);
+    Run("top = Heading(page, 'Options', tabs, nil)");
+    EXPECT_EQ(Num("return top()"), 149.0);
+    EXPECT_EQ(Str("return tabs.Left() .. ',' .. tabs.Top()"), "36,100");
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    ALowWindowsDetailsStandBesideTheRowOverTheList
+  )
+  {
+    Run(kPage);
+    Run("row = Control() row:Place(36, 100, 300, 34) list, detail = ListAndDetails(page, page.Top, row, 260)");
+    EXPECT_EQ(Str("return list.Top() .. ',' .. detail.Top()"), "152,152");
+    EXPECT_EQ(Str("return list.Left() .. ',' .. list.Right() .. ',' .. detail.Left()"), "36,552,576");
+    Run("low = true list, detail = ListAndDetails(page, page.Top, row, 260)");
+    EXPECT_EQ(Str("return list.Top() .. ',' .. detail.Top()"), "142,100");
+    EXPECT_EQ(Str("return list.Right() .. ',' .. detail.Left()"), "564,576");
+    Run("list, detail = ListAndDetails(page, page.Top, row, 260, { across = true })");
+    EXPECT_EQ(Str("return list.Top() .. ',' .. detail.Top()"), "142,142");
+  }
+
+  // Thirty cards of 240 by 150 units, ten apart, over 1000 by 500.
+  TEST_F(
+    LuaLauncherWidgets,
+    CardsKeepTheirSizeAndFillALowWindowsAreaAndScrollToTheLastRow
+  )
+  {
+    Run(R"(
+      ScrollMark = function() return { Update = function() end } end
+      area = Control()
+      area:Place(0, 0, 1000, 500)
+      view = { top = 0 }
+      function view:Paint() above, places, Place = cards:Fit(30, 240, 150, 10) end
+      cards = CardList(area, view)
+      view:Paint()
+      card = Control()
+      Place(card, 6)
+    )");
+    EXPECT_EQ(Str("return above .. ',' .. places"), "0,12");
+    EXPECT_EQ(Str("return card.Left() .. ',' .. card.Top() .. ',' .. card.Width()"), "250,160,0");
+    Run("cards:ScrollTo(3)");
+    EXPECT_EQ(Num("return above"), 8.0);
+    Run("cards:ScrollTo(100)");
+    EXPECT_EQ(Num("return above"), 20.0);
+    Run("low = true cards = CardList(area, view) view:Paint() Place(card, 6)");
+    EXPECT_EQ(Str("return card.Left() .. ',' .. card.Top()"), "250,170");
+    EXPECT_EQ(Str("return card.Width() .. ',' .. card.Height()"), "240,160");
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    ButtonsThatDontFitARowGoOnInTheNext
+  )
+  {
+    Run(R"(
+      area = Control()
+      area:Place(50, 20, 250, 100)
+      buttons = {}
+      for i = 1, 5 do buttons[i] = Control() buttons[i].Width:Set(100) end
+      Flow(area, buttons, 10, 38)
+      places = {}
+      for i, button in buttons do places[i] = button.Left() .. ':' .. button.Top() end
+    )");
+    EXPECT_EQ(Str("return table.concat(places, ' ')"), "50:20 160:20 50:58 160:58 50:96");
   }
 
   TEST_F(

@@ -15,8 +15,6 @@ local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
-local kRow = 58
-
 local function Strip(text)
     return (string.gsub(LOC(text or ''), '%s+$', ''))
 end
@@ -41,44 +39,59 @@ local function ValueText(text, key)
     return text
 end
 
---- A page over the lobby: a panel nearly the screen's size with a title, a close button and a body (returned).
+--- A page over the lobby: a panel nearly the screen's size with a title, a close button and a body (returned). A low
+--- window has all of it, with a narrower head.
 local function Page(root, title, subtitle)
+    local low = Theme.Low()
     local frameW, frameH = Widgets.FrameUnits()
-    local cover = Widgets.Modal(root, math.min(1100, frameW - 60), frameH - 60)
+    local margin = low and 16 or 60
+    local cover = Widgets.Modal(root, math.min(1100, frameW - margin), frameH - margin)
     local panel = cover.panel
-    local head = Theme.Title(panel, title, 20, C.text)
-    LayoutHelpers.AtLeftTopIn(head, panel, 28, 24)
+    local head = Theme.Title(panel, title, low and 16 or 20, C.text)
+    LayoutHelpers.AtLeftTopIn(head, panel, 28, low and 14 or 24)
     local note = Theme.Text(panel, subtitle or '', 13, C.subtle)
     note.Left:Set(function() return head.Right() + Scale(20) end)
     note.Bottom:Set(function() return head.Bottom() - Scale(2) end)
     cover.note = note
     cover.close = Theme.Button(panel, '', function() cover:Destroy() end, 'secondary', { icon = 'close', width = 40 })
-    LayoutHelpers.AtRightTopIn(cover.close, panel, 24, 20)
+    LayoutHelpers.AtRightTopIn(cover.close, panel, 24, low and 8 or 20)
     local body = Group(panel)
     body.Left:Set(function() return panel.Left() + Scale(28) end)
     body.Right:Set(function() return panel.Right() - Scale(28) end)
-    body.Top:Set(function() return panel.Top() + Scale(76) end)
-    body.Bottom:Set(function() return panel.Bottom() - Scale(24) end)
+    body.Top:Set(function() return panel.Top() + Scale(low and 48 or 76) end)
+    body.Bottom:Set(function() return panel.Bottom() - Scale(low and 12 or 24) end)
     Theme.SizeFromEdges(body)
     cover.body = body
     return cover
 end
 
---- Rows of the same height under `top()`, as many as fit, the wheel moving through `page.items`; `paint(row, item)`
---- fills one and `build(row)` makes one's pieces.
-local function Rows(page, area, build, paint)
+--- Rows of `height` units, as many as fit, the wheel and a finger moving through `page.items`; `paint(row, item)`
+--- fills one and `build(row)` makes one's pieces. A low window, which shows few of them, has a scroll bar beside them.
+local function Rows(page, area, height, build, paint)
     page.rows = {}
     page.top = 1
     local function Visible()
-        return math.max(1, math.floor(area.Height() / Scale(kRow)))
+        return math.max(1, math.floor(area.Height() / Scale(height)))
+    end
+    function page:Scrolled()
+        return self.top, Visible(), table.getn(self.items or {})
+    end
+    function page:ScrollTo(first)
+        self.top = first
+        self:PaintRows()
+    end
+    local low = Theme.Low()
+    local mark = low and Widgets.ScrollMark(area, page) or nil
+    if not mark then
+        Widgets.FollowFinger(area, page, function(first) page:ScrollTo(first) end)
     end
     for i = 1, 16 do
-        local offset = (i - 1) * kRow
+        local offset = (i - 1) * height
         local row = Group(area)
         row.Left:Set(area.Left)
-        row.Right:Set(area.Right)
+        row.Right:Set(function() return area.Right() - Scale(low and 12 or 0) end)
         row.Top:Set(function() return area.Top() + Scale(offset) end)
-        LayoutHelpers.SetHeight(row, kRow)
+        LayoutHelpers.SetHeight(row, height)
         row.Width:Set(function() return row.Right() - row.Left() end)
         local line = Theme.Rect(row, C.line)
         line.Left:Set(row.Left)
@@ -101,6 +114,9 @@ local function Rows(page, area, build, paint)
             if item then
                 paint(row, item)
             end
+        end
+        if mark then
+            mark:Update()
         end
     end
     Theme.WheelArea(area, function(up)
@@ -151,7 +167,8 @@ function OpenOptions(view)
         'The host sets these')
     page.onlyChanged = false
     local body = page.body
-    page.search = Theme.TextField(body, 320, 'Search the options', 'search', 40)
+    local low = Theme.Low()
+    page.search = Theme.TextField(body, low and 260 or 320, 'Search the options', 'search', 40)
     LayoutHelpers.AtLeftTopIn(page.search, body, 0, 0)
     page.search:OnChange(function()
         page.top = 1
@@ -176,31 +193,36 @@ function OpenOptions(view)
     end, 'ghost', { width = 150, icon = 'external' })
     page.faf.Right:Set(function() return page.defaults.Left() - Scale(10) end)
     page.faf.Top:Set(page.search.Top)
-    Theme.SetVisible(page.faf, host)
+    Theme.SetVisible(page.faf, host and not low) -- it needs a higher window
 
     local area = Group(body)
     area.Left:Set(body.Left)
     area.Right:Set(body.Right)
-    area.Top:Set(function() return page.search.Bottom() + Scale(16) end)
+    area.Top:Set(function() return page.search.Bottom() + Scale(low and 8 or 16) end)
     area.Bottom:Set(body.Bottom)
     Theme.SizeFromEdges(area)
-    Rows(page, area, function(row)
+    -- The label's left, the room for the value's button at the right, and the two lines' tops.
+    local labelLeft, valueRoom, labelTop, helpTop = 110, 320, 8, 30
+    if low then
+        labelLeft, valueRoom, labelTop, helpTop = 72, 240, 4, 23
+    end
+    Rows(page, area, low and 44 or 58, function(row)
         row.section = Theme.Text(row, '', 11, C.accent, true)
         LayoutHelpers.AtLeftTopIn(row.section, row, 0, 4)
         row.label = Theme.Cell(row, 14, C.text)
-        row.label.Left:Set(function() return row.Left() + Scale(110) end)
-        row.label.Right:Set(function() return row.Right() - Scale(320) end)
-        row.label.Top:Set(function() return row.Top() + Scale(8) end)
+        row.label.Left:Set(function() return row.Left() + Scale(labelLeft) end)
+        row.label.Right:Set(function() return row.Right() - Scale(valueRoom) end)
+        row.label.Top:Set(function() return row.Top() + Scale(labelTop) end)
         row.help = Theme.Cell(row, 12, C.subtle)
         row.help.Left:Set(row.label.Left)
         row.help.Right:Set(row.label.Right)
-        row.help.Top:Set(function() return row.Top() + Scale(30) end)
+        row.help.Top:Set(function() return row.Top() + Scale(helpTop) end)
         -- Made with a text: a button made without one has no label to set later.
         row.value = Theme.Button(row, 'value', function()
             if row.item and host then
                 view:OpenOption(row.item, row.value)
             end
-        end, 'secondary', { width = 290, icon = 'chevronDown' })
+        end, 'secondary', { width = valueRoom - 30, icon = 'chevronDown' })
         row.value.Right:Set(row.Right)
         LayoutHelpers.AtVerticalCenterIn(row.value, row)
     end, function(row, item)
@@ -302,6 +324,7 @@ function OpenMods(view)
         page.chosen[uid] = true
     end
     local body = page.body
+    local low = Theme.Low()
     page.tabs = Widgets.Tabs(body, { { 'game', 'Game mods' }, { 'ui', 'Interface mods' } }, function(key)
         page.kind = key
         page.top = 1
@@ -318,20 +341,25 @@ function OpenMods(view)
     end, 'ghost', { width = 150, icon = 'external' })
     page.faf.Right:Set(function() return page.apply.Left() - Scale(10) end)
     page.faf.Top:Set(page.tabs.Top)
+    Theme.SetVisible(page.faf, not low) -- it needs a higher window
     page.say = Theme.Paragraph(body, 13, C.muted)
     page.say.Left:Set(body.Left)
     page.say.Right:Set(body.Right)
-    page.say.Top:Set(function() return page.tabs.Bottom() + Scale(10) end)
+    page.say.Top:Set(function() return page.tabs.Bottom() + Scale(low and 6 or 10) end)
 
     local area = Group(body)
     area.Left:Set(body.Left)
     area.Right:Set(body.Right)
-    area.Top:Set(function() return page.tabs.Bottom() + Scale(44) end)
+    if low then
+        area.Top:Set(function() return page.say.Bottom() + Scale(6) end)
+    else
+        area.Top:Set(function() return page.tabs.Bottom() + Scale(44) end)
+    end
     area.Bottom:Set(body.Bottom)
     Theme.SizeFromEdges(area)
-    Rows(page, area, function(row)
+    Rows(page, area, low and 50 or 58, function(row)
         row.frame = Theme.Panel(row, 'ff08121a', C.line)
-        LayoutHelpers.SetDimensions(row.frame, 44, 44)
+        LayoutHelpers.SetDimensions(row.frame, low and 40 or 44, low and 40 or 44)
         LayoutHelpers.AtLeftIn(row.frame, row, 0)
         LayoutHelpers.AtVerticalCenterIn(row.frame, row)
         row.icon = Bitmap(row.frame)
@@ -343,11 +371,11 @@ function OpenMods(view)
         row.name = Theme.Cell(row, 14, C.text)
         row.name.Left:Set(function() return row.frame.Right() + Scale(14) end)
         row.name.Right:Set(function() return row.Right() - Scale(200) end)
-        row.name.Top:Set(function() return row.Top() + Scale(8) end)
+        row.name.Top:Set(function() return row.Top() + Scale(low and 5 or 8) end)
         row.about = Theme.Cell(row, 12, C.subtle)
         row.about.Left:Set(row.name.Left)
         row.about.Right:Set(row.name.Right)
-        row.about.Top:Set(function() return row.Top() + Scale(30) end)
+        row.about.Top:Set(function() return row.Top() + Scale(low and 26 or 30) end)
         row.box = Theme.Checkbox(row, 'On', function(box)
             if row.item then
                 page.chosen[row.item.uid] = box.on or nil

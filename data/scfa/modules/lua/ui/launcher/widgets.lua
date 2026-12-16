@@ -1803,8 +1803,6 @@ function VirtualList(parent, columns, onPick, opts)
     return list
 end
 
-
-
 --- Cards in rows over `area`, scrolled by `view.top` rows (0 at the first) with view:Paint(): the wheel, a finger that
 --- takes the rows along, and in a low window a scroll bar, beside which the cards grow to fill the area.
 function CardList(area, view)

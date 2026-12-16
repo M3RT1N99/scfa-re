@@ -70,6 +70,7 @@ do
         LayoutHelpers.AtRightTopIn(close, panel, 12, 12)
         close.Depth:Set(function() return page.Depth() + 20 end)
         EscapeHandler.PushEscapeHandler(function() dialog:Close() end)
+        function cover:Close() dialog:Close() end
         current = dialog
         building = false
         LOG('LOBBY CHANGELOG: open, ' .. table.getn(view.items) .. ' versions, showing ' ..
