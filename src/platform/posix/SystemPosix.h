@@ -13,6 +13,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -64,6 +65,19 @@ namespace platform::posix
    * the mask is recorded and reported back.
    */
   [[nodiscard]] std::uint64_t SetThreadCpuMask(std::uint64_t mask) noexcept;
+
+#if SCFA_PLATFORM_LINUX // Linux keeps CPUs for each thread and rates their speed, macOS has neither
+  /// The CPUs the calling thread may run on now.
+  [[nodiscard]] std::uint64_t ThreadCpuMask() noexcept;
+
+  /// Restricts every thread of the process to the mask `maskOf` has for its id, where SetProcessCpuMask reaches the
+  /// calling thread and the ones it starts from then on.
+  void SetThreadsCpuMasks(const std::function<std::uint64_t(std::uint32_t)>& maskOf);
+
+  /// The kernel's rating of each CPU's speed, cpu0's first, the fastest 1024; empty where it rates none, as on a PC.
+  /// `cpus` is the sysfs folder it is read from.
+  [[nodiscard]] std::vector<unsigned> CpuSpeeds(const std::string& cpus = "/sys/devices/system/cpu");
+#endif
 
   /// The logical CPUs of each physical core (SMT siblings share one), in CPU order.
   [[nodiscard]] std::vector<std::uint64_t> CoreCpuMasks();

@@ -22,6 +22,15 @@
 #include "moho/core/CpuBudget.h"
 #include "moho/misc/StartupHelpers.h"
 
+#if SCFA_PLATFORM_ANDROID // KeepToFastCores
+#include <chrono>
+#include <cstdint>
+#include <set>
+
+#include "moho/core/FastCores.h"
+#include "platform/posix/SystemPosix.h"
+#endif
+
 namespace moho
 {
   namespace
@@ -296,11 +305,96 @@ namespace moho
     return sProcessCpusLocked;
   }
 
+#if SCFA_PLATFORM_ANDROID // see the header
+  namespace
+  {
+    bool sys_FastCores = true;
+
+    /// The threads that draw and simulate, by PlaceCurrentThread.
+    std::mutex sGameThreadsMutex;
+    std::set<std::uint32_t> sGameThreads;
+
+    TConVar<bool> gTConVar_sys_FastCores(
+      "sys_FastCores",
+      "Drawing and the simulation run on a phone's fast cores alone (1, the default) or on all of them (0). Read once "
+      "a "
+      "second.",
+      &sys_FastCores
+    );
+
+    [[nodiscard]] std::uint64_t ReadFastCores()
+    {
+      const std::vector<unsigned> speeds = platform::posix::CpuSpeeds();
+      std::string rated;
+      for (const unsigned speed : speeds) {
+        rated += " " + std::to_string(speed);
+      }
+      const std::uint64_t fast = FastCores(speeds);
+      scfa::Logf(
+        "ThreadPlacement: the kernel rates this phone's CPUs%s; the fast ones are %#llx (0: nothing to choose)",
+        rated.c_str(),
+        static_cast<unsigned long long>(fast)
+      );
+      return fast;
+    }
+  } // namespace
+
+  void KeepToFastCores()
+  {
+    using Clock = std::chrono::steady_clock;
+    static const std::uint64_t sFast = ReadFastCores();
+    static Clock::time_point sNextLook;
+    static std::uint64_t sWanted = 0;
+    static std::uint64_t sGiven = 0;
+
+    const Clock::time_point now = Clock::now();
+    if (sFast == 0 || now < sNextLook) {
+      return;
+    }
+    sNextLook = now + std::chrono::seconds(1);
+
+    constexpr std::uint64_t kEvery = ~std::uint64_t{0};
+    const std::uint64_t wanted = sys_FastCores ? sFast : kEvery;
+    const std::uint64_t found = platform::posix::ThreadCpuMask();
+    const bool lost = wanted != sWanted || found != sGiven;
+    if (lost) {
+      // Refused while Android leaves an app that isn't on the screen slow cores alone. The worker pools size themselves
+      // by it, so they start as many threads as the fast cores have room for.
+      (void)SetProcessCpus(wanted);
+    }
+    // A thread starts with the cores of the one that starts it, so the others are given all of them back.
+    {
+      const std::lock_guard<std::mutex> lock(sGameThreadsMutex);
+      platform::posix::SetThreadsCpuMasks([&](const std::uint32_t thread) {
+        return sGameThreads.contains(thread) ? wanted : kEvery;
+      });
+    }
+    if (!lost) {
+      return;
+    }
+    sGiven = platform::posix::ThreadCpuMask();
+    if (wanted != sWanted || (found & ~wanted) != 0) {
+      scfa::Logf(
+        "ThreadPlacement: drawing and the simulation were on CPUs %#llx, now %#llx",
+        static_cast<unsigned long long>(found),
+        static_cast<unsigned long long>(sGiven)
+      );
+    }
+    sWanted = wanted;
+  }
+#endif
+
   void PlaceCurrentThread(
     const EThreadRole role,
     const unsigned int index
   )
   {
+#if SCFA_PLATFORM_ANDROID // KeepToFastCores sets their cores
+    {
+      const std::lock_guard<std::mutex> lock(sGameThreadsMutex);
+      sGameThreads.insert(platform::posix::CurrentThreadId());
+    }
+#endif
     const int mode = ResolvePlacementMode();
     if (mode != 1 && mode != 2) {
       return;
