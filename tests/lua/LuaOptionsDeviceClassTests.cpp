@@ -1,0 +1,206 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2026 Draiget and contributors. Source-available; see LICENSE.
+// A profile follows the device's class (data/scfa/lua/options/optionslogic.lua, issue #666): a new one starts on the
+// class's options, and one filled for another class takes this one's for every option the player left alone. The engine
+// appends the hook to FAF's optionslogic.lua; the tests run it after stand-ins for what it takes from FAF's files.
+
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <gtest/gtest.h>
+
+#include "LuaTestSupport.h"
+
+namespace
+{
+  class LuaOptionsDeviceClass : public scfa_lua_tests::LuaFixture
+  {
+  protected:
+    void SetUp() override
+    {
+      Run(R"(
+        function LOG(text) logged = text end
+        function import() return {} end
+        -- The preferences: one profile, and how often it was written to disk.
+        profile = {}
+        saves = 0
+        function SavePreferences() saves = saves + 1 end
+        local function Copy(value)
+          if type(value) ~= 'table' then return value end
+          local out = {}
+          for k, v in value do out[k] = Copy(v) end
+          return out
+        end
+        Prefs = {
+          GetFromCurrentProfile = function(field) return profile and Copy(profile[field]) end,
+          SetToCurrentProfile = function(field, data) if profile then profile[field] = Copy(data) end end,
+        }
+        -- FAF's optionslogic.lua: the options, their items by key, and GetCurrent, which stores missing defaults.
+        local options = {
+          video = { items = {
+            { key = 'graphics_api', title = 'api', type = 'toggle', default = 'd3d12' },
+            { key = 'fidelity', title = 'fidelity', type = 'toggle', default = 1 },
+          } },
+          ui = { items = {
+            { key = 'mainmenu_bgmovie', title = 'film', type = 'toggle', default = true },
+            { key = 'scfa_menu_battle', title = 'battle', type = 'toggle', default = true },
+          } },
+        }
+        optionItemMap = {}
+        for _, section in options do
+          for _, item in section.items do optionItemMap[item.key] = item end
+        end
+        function GetOptionsData() return options end
+        function GetCurrent()
+          local current = Prefs.GetFromCurrentProfile('options') or {}
+          local missing = false
+          for _, section in GetOptionsData() do
+            for _, item in section.items do
+              if current[item.key] == nil then
+                current[item.key] = item.default
+                missing = true
+              end
+            end
+          end
+          if missing then
+            Prefs.SetToCurrentProfile('options', current)
+            SavePreferences()
+          end
+          return current
+        end
+        function SetValue() end
+        function SetCustomData() end
+        -- The engine (RenderFeatures.cpp): two registered entries and the options that start by the class.
+        api, class, olderProfile = 'vulkan', 'low', 'medium'
+        local starting = {
+          render_scale = { low = '0', medium = '100', high = '100' },
+          fps_limit = { low = 'fps60', medium = 'off', high = 'off' },
+          mainmenu_bgmovie = { low = 'false', medium = 'true', high = 'true' },
+          scfa_menu_battle = { low = 'false', medium = 'true', high = 'true' },
+        }
+        local function Feature(key, numeric, keys)
+          local states = {}
+          for index, text in keys do
+            table.insert(states, { text = text, key = text, value = '', level = index - 1 })
+          end
+          return { key = key, title = key, tip = '', console = '', after = '', numericKeys = numeric,
+            restart = false, formerKey = '', default = starting[key][class], states = states }
+        end
+        function GetRenderFeatures()
+          if api == '' then return { api = '', rayTracing = false, features = {} } end
+          return {
+            api = api, rayTracing = true,
+            features = {
+              Feature('render_scale', true, { '0', '100', '75' }),
+              Feature('fps_limit', false, { 'off', 'fps60', 'fps120' }),
+            },
+            device = { class = class, reason = '', olderProfile = olderProfile, options = starting },
+          }
+        end
+        -- What the profile holds, in one line.
+        function Held()
+          local held = GetCurrent()
+          return tostring(held.render_scale) .. ' ' .. tostring(held.fps_limit) .. ' '
+            .. tostring(held.mainmenu_bgmovie) .. ' ' .. tostring(held.scfa_menu_battle) .. ' '
+            .. tostring(held.fidelity)
+        end)");
+      std::ifstream in(std::string(SCFA_HOOK_LUA_DIR) + "/options/optionslogic.lua", std::ios::binary);
+      ASSERT_TRUE(in.good());
+      Run(std::string{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()});
+    }
+  };
+
+  TEST_F(
+    LuaOptionsDeviceClass,
+    ANewProfileStartsOnItsClass
+  )
+  {
+    EXPECT_EQ(Str("return Held()"), "0 fps60 false false 1");
+    EXPECT_EQ(Str("return profile.options.fps_limit"), "fps60");
+    // As the options' states have them: a number and a boolean, not their text.
+    EXPECT_EQ(Str("return type(profile.options.render_scale)"), "number");
+    EXPECT_EQ(Str("return type(profile.options.scfa_menu_battle)"), "boolean");
+  }
+
+  TEST_F(
+    LuaOptionsDeviceClass,
+    TheHighClassKeepsTheOptionsOwnDefaults
+  )
+  {
+    Run("class = 'high'");
+    EXPECT_EQ(Str("return Held()"), "100 off true true 1");
+    EXPECT_TRUE(Bool("return optionItemMap.mainmenu_bgmovie.default"));
+  }
+
+  // "Reset to defaults" reads the items' defaults.
+  TEST_F(
+    LuaOptionsDeviceClass,
+    TheGamesOwnOptionsHaveTheClassesDefaults
+  )
+  {
+    Run("GetOptionsData()");
+    EXPECT_FALSE(Bool("return optionItemMap.mainmenu_bgmovie.default"));
+    EXPECT_FALSE(Bool("return optionItemMap.scfa_menu_battle.default"));
+    EXPECT_EQ(Num("return optionItemMap.fidelity.default"), 1.0);
+  }
+
+  // The app's versions before the classes filled a phone's profile with what Medium has.
+  TEST_F(
+    LuaOptionsDeviceClass,
+    AnOlderPhoneProfileMovesWhereThePlayerLeftItAlone
+  )
+  {
+    Run(
+      "profile = { options = { render_scale = 75, fps_limit = 'off', mainmenu_bgmovie = true, scfa_menu_battle = true,"
+      " fidelity = 2, graphics_api = 'd3d12' } }"
+    );
+    EXPECT_EQ(Str("return Held()"), "75 fps60 false false 2");
+    EXPECT_EQ(Str("return profile.scfa_device_class"), "low");
+    EXPECT_EQ(Num("return saves"), 1.0);
+    // What the player turns back on stays on.
+    Run("profile.options.scfa_menu_battle = true profile.options.fps_limit = 'off'");
+    EXPECT_EQ(Str("return Held()"), "75 off false true 2");
+    EXPECT_EQ(Num("return saves"), 1.0);
+  }
+
+  TEST_F(
+    LuaOptionsDeviceClass,
+    AnOlderComputerProfileKeepsEveryOption
+  )
+  {
+    Run(
+      "olderProfile = 'low' profile = { options = { render_scale = 100, fps_limit = 'off', mainmenu_bgmovie = true,"
+      " scfa_menu_battle = true, fidelity = 2, graphics_api = 'd3d12' } }"
+    );
+    EXPECT_EQ(Str("return Held()"), "100 off true true 2");
+    EXPECT_EQ(Str("return profile.scfa_device_class"), "low");
+  }
+
+  TEST_F(
+    LuaOptionsDeviceClass,
+    AProfileMovesWithAChangedDevice
+  )
+  {
+    Run("class = 'high' Held()");
+    EXPECT_EQ(Str("return profile.scfa_device_class"), "high");
+    // Another graphics card: the same profile at the next start, with one option the player set.
+    Run("profile.options.fps_limit = 'fps120' class = 'low'");
+    Run("GetRenderFeatures = (function(was) return function() local info = was() info.api = 'd3d12' return info end "
+        "end)(GetRenderFeatures)"); // the options are listed anew, as at a start
+    EXPECT_EQ(Str("return Held()"), "0 fps120 false false 1");
+    EXPECT_EQ(Str("return profile.scfa_device_class"), "low");
+    EXPECT_TRUE(Bool("return string.find(logged, 'render_scale') ~= nil and string.find(logged, 'fps_limit') == nil"));
+  }
+
+  // The options are first read while the graphics card is still unknown.
+  TEST_F(
+    LuaOptionsDeviceClass,
+    NothingMovesBeforeTheGraphicsCardIsKnown
+  )
+  {
+    Run("api = '' profile = { options = { fps_limit = 'off' } } GetCurrent()");
+    EXPECT_TRUE(Bool("return profile.scfa_device_class == nil and profile.options.fps_limit == 'off'"));
+    Run("profile = nil api = 'vulkan'"); // no profile at all
+    EXPECT_EQ(Str("return Held()"), "0 fps60 false false 1");
+  }
+} // namespace

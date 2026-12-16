@@ -173,7 +173,16 @@ target_link_libraries(scfa_visual_preset_tests PRIVATE gtest_main)
 set_target_properties(scfa_visual_preset_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME visual_preset COMMAND scfa_visual_preset_tests)
 set_tests_properties(visual_preset PROPERTIES LABELS "Render")
-# The same against the registry the engine builds (every table entry a registered feature with those states).
+# The class of a device and what its new profiles start on (src/moho/render/DeviceClass.cpp, issue #666). No device, no
+# Lua.
+add_executable(scfa_device_class_tests EXCLUDE_FROM_ALL render/DeviceClassTests.cpp
+  ${CMAKE_SOURCE_DIR}/src/moho/render/DeviceClass.cpp ${CMAKE_SOURCE_DIR}/src/moho/render/VisualPreset.cpp)
+target_include_directories(scfa_device_class_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_device_class_tests PRIVATE gtest_main)
+set_target_properties(scfa_device_class_tests PROPERTIES FOLDER "Tests/Render")
+add_test(NAME device_class COMMAND scfa_device_class_tests)
+set_tests_properties(device_class PROPERTIES LABELS "Render")
+# Both against the registry the engine builds (every table entry a registered feature with those states).
 add_executable(scfa_visual_preset_registry_tests EXCLUDE_FROM_ALL render/VisualPresetRegistryTests.cpp)
 target_link_libraries(scfa_visual_preset_registry_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_visual_preset_registry_tests PROPERTIES FOLDER "Tests/Render")

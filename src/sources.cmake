@@ -984,6 +984,7 @@ set(SCFA_ENGINE_SOURCES
   moho/render/Backdrop.cpp
   moho/render/RenderFeatures.cpp
   moho/render/ImageQualityFeatures.cpp
+  moho/render/DeviceClass.cpp
   moho/render/VisualPreset.cpp
   moho/render/VisualPresetFeatures.cpp
   moho/render/RenderScale.cpp
@@ -1213,6 +1214,7 @@ set(SCFA_ENGINE_SOURCES
   platform/sdl/WindowSdl.cpp
   platform/sdl/ToolWindow.cpp
   platform/sdl/TestInput.cpp
+  platform/sdl/MemorySdl.cpp
   platform/sdl/PowerSdl.cpp
   platform/windows/WindowSdlWindows.cpp
   # The touch controls (issue #480, docs/TOUCH_CONTROLS.md): the window system's touch host, the gestures, the touch

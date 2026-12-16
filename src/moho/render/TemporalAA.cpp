@@ -56,9 +56,10 @@ namespace moho
 
     TConVar<float> gTConVar_ren_RenderScale(
       "ren_RenderScale",
-      "With ren_Taa: the world is drawn at this share of the view's width and height (0.5 to 1; 1, the default, is "
-      "full size) and the TAA pass rebuilds the full view from it and the last frames (temporal upscaling). Lower is "
-      "faster on a slow graphics card and softer. The interface and strategic icons stay full size.",
+      "The world is drawn at this share of the view's width and height (0.5 to 1; 1, the default, is full size; 0, "
+      "Automatic, is the share that leaves about 1.5 million pixels, full size on a smaller view). With ren_Taa its "
+      "pass rebuilds the full view from it and the last frames (temporal upscaling), otherwise it is scaled up. Lower "
+      "is faster on a slow graphics card and softer. The interface and strategic icons stay full size.",
       &ren_RenderScale
     );
 
@@ -192,7 +193,7 @@ namespace moho
     }
     // ren_RenderScale: the world is drawn into the top-left share of the view; the resolve rebuilds the rest (only
     // with the history for the full view, so a resolve that couldn't run never leaves the world in a corner).
-    mScale = std::clamp(REN_RequestedRenderScale(), 0.5f, 1.0f); // ren_RenderScale, or ren_BackdropScale
+    mScale = std::clamp(REN_RequestedRenderScale(fullWidth, fullHeight), 0.5f, 1.0f); // or ren_BackdropScale
     const float width = std::max(std::floor(fullWidth * mScale), 1.0f);
     const float height = std::max(std::floor(fullHeight * mScale), 1.0f);
     // 8 offsets of the Halton (2, 3) sequence, within the pixel; in clip space x grows right and y up.

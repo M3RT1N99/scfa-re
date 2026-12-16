@@ -133,6 +133,60 @@ function ScfaGroupAdvanced(video)
     video.items = basic
 end
 
+-- The device's class (issue #666, src/moho/render/DeviceClass.cpp): low, medium or high. A profile starts on what suits
+-- it, so the engine names the options that don't start the same in every class, with the state for each. The
+-- registry's entries come with their default; the game's own options (the film and the battle behind the launcher) get
+-- theirs here. FAF's GetCurrent stores every default in the profile, where it looks like a choice, so the profile
+-- remembers the class it was filled for (scfa_device_class). On a device of another class each option still at the old
+-- class's state takes the new one's, and what the player changed stays.
+local scfaDevice = nil         -- GetRenderFeatures().device, once the engine knows the graphics card
+local scfaDeviceClassField = 'scfa_device_class'
+
+-- A state's key as a profile stores it, from the engine's text.
+local function ScfaStoredKey(text)
+    if text == 'true' or text == 'false' then
+        return text == 'true'
+    end
+    local number = tonumber(text)
+    if number ~= nil and tostring(number) == text then
+        return number
+    end
+    return text
+end
+
+local function ScfaClassDefaults()
+    for key, states in scfaDevice.options do
+        local item = optionItemMap[key]
+        if item and not item.renderFeature then
+            item.default = ScfaStoredKey(states[scfaDevice.class])
+        end
+    end
+end
+
+local function ScfaFollowDeviceClass()
+    local current = scfaDevice and Prefs.GetFromCurrentProfile('options')
+    local filledFor = current and Prefs.GetFromCurrentProfile(scfaDeviceClassField)
+    if not current or filledFor == scfaDevice.class then
+        return
+    end
+    filledFor = filledFor or scfaDevice.olderProfile
+    local changed = ''
+    for key, states in scfaDevice.options do
+        local state = states[scfaDevice.class]
+        if states[filledFor] ~= state and tostring(current[key]) == states[filledFor] then
+            current[key] = ScfaStoredKey(state)
+            changed = changed .. ' ' .. key
+        end
+    end
+    if changed ~= '' then
+        LOG('options: filled for a device of the ' .. filledFor .. ' class, this one is ' .. scfaDevice.class
+            .. ': changed' .. changed)
+    end
+    Prefs.SetToCurrentProfile('options', current)
+    Prefs.SetToCurrentProfile(scfaDeviceClassField, scfaDevice.class)
+    SavePreferences()
+end
+
 do
     local baseGetOptionsData = GetOptionsData
     local syncedApi = nil
@@ -332,9 +386,18 @@ do
                     end
                     ScfaGroupAdvanced(video)
                 end
+                scfaDevice = info.device
+                ScfaClassDefaults()
             end
         end
         return data
+    end
+
+    local baseGetCurrent = GetCurrent
+    function GetCurrent()
+        GetOptionsData()
+        ScfaFollowDeviceClass()
+        return baseGetCurrent()
     end
 
     local baseSetValue = SetValue

@@ -40,6 +40,23 @@ namespace scfa::gal
     return requested < 0.5f ? 0.5f : requested;
   }
 
+  /** About how many pixels of world Automatic (`ren_RenderScale` 0) draws at most: between 720p and 1080p. */
+  inline constexpr float kAutomaticRenderPixels = 1.5e6f;
+
+  /**
+   * Automatic's fraction for a view of this size: 1 up to kAutomaticRenderPixels, else what leaves about that many. A
+   * phone's screen has 2.5 to 4.5 million pixels and can change its resolution at any time; a fixed share would be too
+   * much on one setting of it or too little on the other.
+   */
+  [[nodiscard]] inline float AutomaticRenderScale(
+    const float width,
+    const float height
+  ) noexcept
+  {
+    const float pixels = width * height;
+    return pixels > kAutomaticRenderPixels ? std::sqrt(kAutomaticRenderPixels / pixels) : 1.0f;
+  }
+
   /** Size of the scaled target for a window extent: rounded up, at least 1. */
   [[nodiscard]] inline std::uint32_t RenderScaleExtent(
     const std::uint32_t extent,

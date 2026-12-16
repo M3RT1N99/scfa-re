@@ -654,6 +654,28 @@ TEST(
   TestArithmetic();
 }
 
+// ren_RenderScale 0, Automatic: the world keeps to about 1.5 million pixels on any screen.
+TEST(
+  RenderScale,
+  AutomaticCapsThePixelsNotTheShare
+)
+{
+  // A Galaxy S22 Ultra's three screen modes: its smallest is drawn whole, the others at the same size as each other.
+  EXPECT_FLOAT_EQ(AutomaticRenderScale(1544.0f, 720.0f), 1.0f);
+  EXPECT_NEAR(AutomaticRenderScale(2316.0f, 1080.0f), 0.774f, 0.001f);
+  EXPECT_NEAR(AutomaticRenderScale(3088.0f, 1440.0f), 0.581f, 0.001f);
+  for (const float height : {1080.0f, 1440.0f}) {
+    const float width = height * 3088.0f / 1440.0f;
+    const float scale = RenderScaleFactorFor(AutomaticRenderScale(width, height));
+    EXPECT_NEAR(width * scale * height * scale, kAutomaticRenderPixels, 1.0e4f);
+  }
+  EXPECT_FLOAT_EQ(AutomaticRenderScale(1366.0f, 768.0f), 1.0f); // a small laptop
+  EXPECT_NEAR(AutomaticRenderScale(1920.0f, 1080.0f), 0.851f, 0.001f);
+  // At 4K and more the render scale's own floor decides.
+  EXPECT_FLOAT_EQ(RenderScaleFactorFor(AutomaticRenderScale(3840.0f, 2160.0f)), 0.5f);
+  EXPECT_FLOAT_EQ(AutomaticRenderScale(0.0f, 0.0f), 1.0f); // a window that isn't there yet
+}
+
 // Backdrop mode (src/moho/render/Backdrop.h): the launcher's battle behind its pages is drawn at fewer frames and a
 // smaller scale, never at more than the player's own settings, and unchanged when the mode is off.
 TEST(
