@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The launcher's emblem in its cyan on its navy; the monochrome layer is for the system's themed icons. -->
+<!-- The project's logo (docs/images/logo.png) on the launcher's navy. Its tile spans 80dp of the layer's 108dp: the
+     round mask's 72dp keep the whole emblem, horns and wing, and every mask cuts the tile's own frame, which would
+     otherwise show inside a round icon. No monochrome layer: the logo has no one-colour form, and without one the
+     system shows the icon in its colours. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/panel" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+    <background android:drawable="@color/page" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
 </adaptive-icon>
