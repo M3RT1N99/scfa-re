@@ -67,6 +67,7 @@ end
 -- The launcher can run over a live background battle. SessionIsActive alone
 -- cannot distinguish its controls from a player's HUD.
 local inMenu = true
+local inScore = false
 local textFactor = 1
 
 function FontSize(points)
@@ -122,6 +123,16 @@ function Effective(chosen)
     return FitScale(chosen, WindowSize())
 end
 
+-- FAF's score screen is made for a window of 1024 x 768 units, about twice the HUD's room: its graph was a strip and its
+-- texts lay over each other on a phone, and at 200 % in a 1920x1080 window.
+local kScoreWidth, kScoreHeight = 1024, 768
+
+--- The layout scale of the score screen: `scale`, or the one that fits the current window.
+local function ScoreScale(scale)
+    local width, height = WindowSize()
+    return width and math.min(scale, width / kScoreWidth, height / kScoreHeight) or scale
+end
+
 -- Writes one option of the current profile. Nothing without a profile: FAF's SetToCurrentProfile errors then.
 local function SetOption(key, value)
     if not Prefs.GetCurrentProfile() then
@@ -168,7 +179,8 @@ end
 
 local function ScreenScale(gameScale)
     if not inMenu then
-        return Effective(gameScale), 1
+        local scale = Effective(gameScale)
+        return inScore and ScoreScale(scale) or scale, 1
     end
     local options = Options()
     -- The profile is a file the player can edit: anything but a number counts as unset.
@@ -383,11 +395,21 @@ local function SetFactors(gameScale)
     if rawget(EffectHelpers, 'SetPixelScaleFactor') then
         EffectHelpers.SetPixelScaleFactor(scale)
     end
+    if inScore then
+        import('/lua/ui/dialogs/hotstats.lua').SetPixelScaleFactor(scale)
+    end
     return true
 end
 
 function BeginScreen(menu)
     inMenu = menu
+    inScore = false
+    SetFactors(GameScale())
+end
+
+--- The match is over and its score screen comes.
+function BeginScore()
+    inScore = true
     SetFactors(GameScale())
 end
 

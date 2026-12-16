@@ -2,8 +2,9 @@
 -- /lua/ui/controls/filepicker.lua, the list of files in the save, load and replay dialogs.
 --
 -- FAF makes the header and the rows a frame after the dialog, and again for another order or everybody's files, and
--- sets the name's font then: they get the scale of a dialog that was fitted to a small window (uiscale.lua's Fitted). And its rows are 20 pixels high
--- at every UI Scale, so from 150 % on their texts overlapped: they grow with it, and a touch screen's suit a finger.
+-- sets the name's font then: they get the scale of a dialog that was fitted to a small window (uiscale.lua's Fitted).
+-- And its rows are 20 pixels high at every UI Scale, so from 150 % on their texts overlapped: they grow with it, and a
+-- touch screen's suit a finger.
 do
     local UiScale = import('/scfa/modules/lua/ui/uiscale.lua')
     local RowHeight = import('/scfa/modules/lua/ui/launcher/theme.lua').RowHeight
