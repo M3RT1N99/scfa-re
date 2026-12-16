@@ -37,23 +37,31 @@ function Build(launcher, page)
     local view = { channel = nil, lines = {}, seen = {}, unread = {}, atBottom = true }
     launcher.chatView = view
 
-    local title = Theme.Title(page, 'Chat', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
+    local low = Theme.Low()
+    local top = page.Top
     view.subtitle = Theme.Text(page, '', 13, C.subtle)
-    view.subtitle.Left:Set(function() return title.Right() + Scale(24) end)
-    view.subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return title.Bottom() + Scale(14) end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    if low then
+        view.subtitle.Right:Set(page.Right)
+        LayoutHelpers.AtVerticalCenterIn(view.subtitle, launcher.chatStrip)
+    else
+        local title = Theme.Title(page, 'Chat', 24)
+        LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
+        view.subtitle.Left:Set(function() return title.Right() + Scale(24) end)
+        view.subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
+        local divider = Theme.Rect(page, C.line)
+        divider.Left:Set(page.Left)
+        divider.Right:Set(page.Right)
+        divider.Top:Set(function() return title.Bottom() + Scale(14) end)
+        divider.Height:Set(1)
+        divider.Width:Set(function() return divider.Right() - divider.Left() end)
+        divider:DisableHitTest()
+        top = function() return divider.Bottom() + Scale(16) end
+    end
 
     local body = Group(page)
     body.Left:Set(page.Left)
     body.Right:Set(page.Right)
-    body.Top:Set(function() return divider.Bottom() + Scale(16) end)
+    body.Top:Set(top)
     body.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(body)
     view.body = body
@@ -63,7 +71,7 @@ function Build(launcher, page)
     channels.Left:Set(body.Left)
     channels.Top:Set(body.Top)
     channels.Bottom:Set(body.Bottom)
-    LayoutHelpers.SetWidth(channels, 210)
+    LayoutHelpers.SetWidth(channels, low and 170 or 210)
     channels.Right:Set(function() return channels.Left() + channels.Width() end)
     channels.Height:Set(function() return channels.Bottom() - channels.Top() end)
     view.channelList = Widgets.VirtualList(channels, {
@@ -80,7 +88,7 @@ function Build(launcher, page)
     view.channelList.Top:Set(channels.Top)
     view.channelList.Bottom:Set(function() return channels.Bottom() - Scale(48) end)
     Theme.SizeFromEdges(view.channelList)
-    view.joinField = Theme.TextField(channels, 210, 'Join a channel', 'plus', 40)
+    view.joinField = Theme.TextField(channels, low and 170 or 210, 'Join a channel', 'plus', 40)
     view.joinField.Left:Set(channels.Left)
     view.joinField.Top:Set(function() return channels.Bottom() - Scale(34) end)
     view.joinField.edit.OnEnterPressed = function(self, text)
@@ -97,7 +105,7 @@ function Build(launcher, page)
     users.Right:Set(body.Right)
     users.Top:Set(body.Top)
     users.Bottom:Set(body.Bottom)
-    LayoutHelpers.SetWidth(users, 200)
+    LayoutHelpers.SetWidth(users, low and 160 or 200)
     users.Left:Set(function() return users.Right() - users.Width() end)
     users.Height:Set(function() return users.Bottom() - users.Top() end)
     view.userList = Widgets.VirtualList(users, {
@@ -112,8 +120,9 @@ function Build(launcher, page)
 
     -- The lines, the topic over them, and the line to write in.
     local middle = Theme.Panel(body, C.panel, C.line)
-    middle.Left:Set(function() return channels.Right() + Scale(20) end)
-    middle.Right:Set(function() return users.Left() - Scale(20) end)
+    local gap = low and 12 or 20
+    middle.Left:Set(function() return channels.Right() + Scale(gap) end)
+    middle.Right:Set(function() return users.Left() - Scale(gap) end)
     middle.Top:Set(body.Top)
     middle.Bottom:Set(function() return body.Bottom() - Scale(48) end)
     view.middle = middle

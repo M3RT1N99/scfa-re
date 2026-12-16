@@ -53,38 +53,54 @@ function Host(url)
     return (string.gsub(host, '^www%.', ''))
 end
 
+--- The height of a card and what is between two, in units. A low window's card has the name and the address alone.
+local function CardHeight()
+    return Theme.Low() and 56 or 80
+end
+
+local function CardGap()
+    return Theme.Low() and 8 or 14
+end
+
 local function Card(view, parent, link)
+    local low = Theme.Low()
     local card = Theme.Panel(parent, 'ff0b1822', C.line)
-    LayoutHelpers.SetHeight(card, 80)
+    LayoutHelpers.SetHeight(card, CardHeight())
     card.link = link
     local plate = Theme.Panel(card, 'ff08121a', C.line)
-    LayoutHelpers.SetDimensions(plate, 48, 48)
-    LayoutHelpers.AtLeftIn(plate, card, 16)
+    LayoutHelpers.SetDimensions(plate, low and 36 or 48, low and 36 or 48)
+    LayoutHelpers.AtLeftIn(plate, card, low and 10 or 16)
     LayoutHelpers.AtVerticalCenterIn(plate, card)
-    card.icon = Theme.Icon(plate, link[2], 26, C.accent)
+    card.icon = Theme.Icon(plate, link[2], low and 20 or 26, C.accent)
     LayoutHelpers.AtCenterIn(card.icon, plate)
-    card.name = Theme.Cell(card, 16, C.text, true)
-    card.name.Left:Set(function() return plate.Right() + Scale(16) end)
-    card.name.Right:Set(function() return card.Right() - Scale(16) end)
+    card.name = Theme.Cell(card, low and 14 or 16, C.text, true)
+    card.name.Left:Set(function() return plate.Right() + Scale(low and 10 or 16) end)
+    card.name.Right:Set(function() return card.Right() - Scale(low and 8 or 16) end)
     LayoutHelpers.AtTopIn(card.name, card, 10)
     card.name:SetText(link[3])
-    card.hint = Theme.Cell(card, 12, C.muted)
-    card.hint.Left:Set(card.name.Left)
-    card.hint.Right:Set(function() return card.Right() - Scale(16) end)
-    card.hint.Top:Set(function() return card.name.Bottom() + Scale(4) end)
-    card.hint:SetText(link[4])
     card.host = Theme.Cell(card, 11, C.subtle)
     card.host.Left:Set(card.name.Left)
-    card.host.Right:Set(function() return card.open.Left() - Scale(8) end)
-    card.host.Top:Set(function() return card.hint.Bottom() + Scale(4) end)
     card.host:SetText(Host(link[5]))
-    card.tag = Theme.Tag(card, 'Official', C.accent)
-    -- On the address's line, right: the name and its line above keep the card's width.
-    card.tag.Right:Set(function() return card.Right() - Scale(16) end)
-    LayoutHelpers.AtVerticalCenterIn(card.tag, card.host)
     card.open = Theme.Icon(card, 'external', 16, C.subtle)
-    card.open.Right:Set(function() return card.tag.Left() - Scale(10) end)
-    LayoutHelpers.AtVerticalCenterIn(card.open, card.tag)
+    if low then
+        card.host.Right:Set(card.name.Right)
+        card.host.Top:Set(function() return card.name.Bottom() + Scale(4) end)
+        LayoutHelpers.AtRightTopIn(card.open, card, 8, 10)
+    else
+        card.hint = Theme.Cell(card, 12, C.muted)
+        card.hint.Left:Set(card.name.Left)
+        card.hint.Right:Set(function() return card.Right() - Scale(16) end)
+        card.hint.Top:Set(function() return card.name.Bottom() + Scale(4) end)
+        card.hint:SetText(link[4])
+        card.host.Right:Set(function() return card.open.Left() - Scale(8) end)
+        card.host.Top:Set(function() return card.hint.Bottom() + Scale(4) end)
+        card.tag = Theme.Tag(card, 'Official', C.accent)
+        -- On the address's line, right: the name and its line above keep the card's width.
+        card.tag.Right:Set(function() return card.Right() - Scale(16) end)
+        LayoutHelpers.AtVerticalCenterIn(card.tag, card.host)
+        card.open.Right:Set(function() return card.tag.Left() - Scale(10) end)
+        LayoutHelpers.AtVerticalCenterIn(card.open, card.tag)
+    end
     Theme.HitArea(card, function(self, event)
         if event.Type == 'MouseEnter' then
             Theme.HoverSound()
@@ -109,16 +125,21 @@ function Build(launcher, page)
     local view = { cards = {} }
     launcher.linksView = view
 
-    local title = Theme.Title(page, 'Links', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
-    local intro = Theme.Text(page, 'Sites FAF runs. Each opens in your browser; the address under it says where.', 13,
-        C.muted)
-    intro.Left:Set(function() return title.Right() + Scale(40) end)
-    LayoutHelpers.AtVerticalCenterIn(intro, title)
-    local divider = Theme.Rect(page, C.line)
+    local low = Theme.Low()
+    local divider = Theme.Rect(page, low and C.clear or C.line)
     divider.Left:Set(page.Left)
     divider.Right:Set(page.Right)
-    divider.Top:Set(function() return title.Bottom() + Scale(18) end)
+    if low then
+        divider.Top:Set(page.Top) -- the strip over the page has its line and says "Links"
+    else
+        local title = Theme.Title(page, 'Links', 24)
+        LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
+        local intro = Theme.Text(page, 'Sites FAF runs. Each opens in your browser; the address under it says where.', 13,
+            C.muted)
+        intro.Left:Set(function() return title.Right() + Scale(40) end)
+        LayoutHelpers.AtVerticalCenterIn(intro, title)
+        divider.Top:Set(function() return title.Bottom() + Scale(18) end)
+    end
     divider.Height:Set(1)
     divider.Width:Set(function() return divider.Right() - divider.Left() end)
     divider:DisableHitTest()
@@ -128,13 +149,15 @@ function Build(launcher, page)
     for _, link in kLinks do
         counts[link[6]] = (counts[link[6]] or 0) + 1
     end
+    local over, under = low and 8 or 20, low and 8 or 12 -- what a section's heading has above and below it
+    local height, gap = CardHeight(), CardGap()
     local function Columns()
         local room = page.Bottom() - divider.Bottom()
         for columns = 2, 4 do
             local need = 0
             for _, section in kSections do
                 local rows = math.ceil((counts[section[1]] or 0) / columns)
-                need = need + Scale(20 + 18 + 12) + rows * Scale(80) + math.max(0, rows - 1) * Scale(14)
+                need = need + Scale(over + 18 + under) + rows * Scale(height) + math.max(0, rows - 1) * Scale(gap)
             end
             if need <= room then
                 return columns
@@ -148,12 +171,12 @@ function Build(launcher, page)
         local heading = Kit.Heading(page, section[2])
         heading.Left:Set(page.Left)
         local headingAbove = above
-        heading.Top:Set(function() return headingAbove.Bottom() + Scale(20) end)
+        heading.Top:Set(function() return headingAbove.Bottom() + Scale(over) end)
         local area = Group(page)
         area.Left:Set(page.Left)
         area.Right:Set(page.Right)
         area.Width:Set(function() return area.Right() - area.Left() end)
-        area.Top:Set(function() return heading.Bottom() + Scale(12) end)
+        area.Top:Set(function() return heading.Bottom() + Scale(under) end)
         area:DisableHitTest()
         local cards = {}
         for _, link in kLinks do
@@ -161,7 +184,6 @@ function Build(launcher, page)
                 table.insert(cards, Card(view, area, link))
             end
         end
-        local gap = 14
         for i, card in cards do
             local index = i - 1
             card.Left:Set(function()
@@ -174,14 +196,14 @@ function Build(launcher, page)
                 return math.floor((area.Width() - Scale(gap) * (columns - 1)) / columns)
             end)
             card.Top:Set(function()
-                return area.Top() + math.floor(index / Columns()) * (Scale(80) + Scale(gap))
+                return area.Top() + math.floor(index / Columns()) * (Scale(height) + Scale(gap))
             end)
             table.insert(view.cards, card)
         end
         local count = table.getn(cards)
         area.Height:Set(function()
             local rows = math.ceil(count / Columns())
-            return rows * Scale(80) + math.max(0, rows - 1) * Scale(gap)
+            return rows * Scale(height) + math.max(0, rows - 1) * Scale(gap)
         end)
         above = area
     end

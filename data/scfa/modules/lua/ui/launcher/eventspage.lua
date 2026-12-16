@@ -72,10 +72,10 @@ local function DayText(day)
     return string.format('%04d-%02d-%02d', y, m, d)
 end
 
---- "Sat 5 Dec 2026": the list's short form.
-local function ShortDay(day)
+--- "Sat 5 Dec 2026": the list's short form; `bare` leaves the year out.
+local function ShortDay(day, bare)
     local y, m, d = CivilFromDays(day)
-    return kWeekdays[Weekday(day)] .. ' ' .. d .. ' ' .. string.sub(kMonths[m], 1, 3) .. ' ' .. y
+    return kWeekdays[Weekday(day)] .. ' ' .. d .. ' ' .. string.sub(kMonths[m], 1, 3) .. (bare and '' or (' ' .. y))
 end
 
 local function LongDay(day)
@@ -379,13 +379,25 @@ local function Chip(parent, view)
     chip.label.Left:Set(function() return chip.Left() + Scale(8) end)
     chip.label.Right:Set(function() return chip.Right() - Scale(4) end)
     LayoutHelpers.AtVerticalCenterIn(chip.label, chip)
+    chip.name = Theme.Cell(chip, 11, C.text) -- under the time, in a low window's week (PlaceCells)
+    chip.name.Left:Set(chip.label.Left)
+    chip.name.Right:Set(chip.label.Right)
+    chip.name.Top:Set(function() return chip.label.Bottom() + Scale(1) end)
     chip.Set = function(self, occurrence)
         self.occurrence = occurrence
         Theme.SetVisible(self, occurrence ~= nil)
         if occurrence then
             local color = kCategories[occurrence.entry.category][2]
             self.bar:SetSolidColor(color)
-            self.label:SetText((occurrence.clock and (occurrence.clock .. '  ') or '') .. occurrence.entry.title)
+            if view.twoLines then
+                self.label:SetText(occurrence.clock or 'All day')
+                self.name:SetText(occurrence.entry.title)
+            else
+                self.label:SetText((occurrence.clock and (occurrence.clock .. '  ') or '') .. occurrence.entry.title)
+            end
+            Theme.SetVisible(self.label, not view.marks)
+            Theme.SetVisible(self.name, view.twoLines)
+            self.bar.Width:Set(function() return view.marks and self.Width() or Scale(3) end)
             local chosen = view.chosen and view.chosen.key == occurrence.key
             self:SetColors(chosen and C.selected or 'ff0d2130', chosen and C.accent or Theme.WithAlpha(color, 0.35))
         end
@@ -393,6 +405,10 @@ local function Chip(parent, view)
     Theme.HitArea(chip, function(self, event)
         if event.Type == 'ButtonPress' and event.Modifiers.Left and chip.occurrence then
             Theme.ClickSound()
+            if view.marks then
+                view:PickDay(chip.occurrence.day)
+                return true
+            end
             view.chosen = chip.occurrence
             view.day = chip.occurrence.day
             view:Paint()
@@ -411,80 +427,85 @@ function Build(launcher, page)
     view.day = today
     view.anchor = today
 
-    local title = Theme.Title(page, 'Events', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
     view.tabs = Widgets.Tabs(page, kViews, function(key)
         view.mode = key
         view.anchor = view.day
         view:Paint()
     end)
-    view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
-    LayoutHelpers.AtTopIn(view.tabs, page, 0)
-    view.tabs.Right:Set(function() return page.Right() - Scale(560) end)
-    view.suggest = Theme.Button(page, 'Suggest an event', function() view:Suggest() end, 'secondary',
-        { icon = 'plus', width = 190 })
-    view.suggest.Right:Set(page.Right)
-    LayoutHelpers.AtTopIn(view.suggest, page, 2)
+    local top = Widgets.Heading(page, 'Events', view.tabs, launcher.newsStrip, 18)
+    local low = Theme.Low()
+    local detailWidth = 300 -- a low window's
+    -- What the calendar shows and how to go on in it: on the tabs' line, in a low window over the calendar.
+    view.suggest = Theme.Button(page, low and 'Suggest' or 'Suggest an event', function() view:Suggest() end, 'secondary',
+        { icon = 'plus', width = low and 112 or 190 })
+    if low then
+        view.suggest.Right:Set(function() return page.Right() - Scale(detailWidth + 12) end)
+        view.suggest.Top:Set(top)
+    else
+        view.tabs.Right:Set(function() return page.Right() - Scale(560) end)
+        view.suggest.Right:Set(page.Right)
+        LayoutHelpers.AtTopIn(view.suggest, page, 2)
+    end
     view.next = Theme.Button(page, '', function() view:Move(1) end, 'ghost', { icon = 'chevronRight', width = 40 })
-    view.next.Right:Set(function() return view.suggest.Left() - Scale(18) end)
+    view.next.Right:Set(function() return view.suggest.Left() - Scale(low and 6 or 18) end)
     view.next.Top:Set(view.suggest.Top)
     view.todayButton = Theme.Button(page, 'Today', function()
         view.day = view.today
         view.anchor = view.today
         view.chosen = nil
         view:Paint()
-    end, 'secondary', { width = 90 })
+    end, 'secondary', { width = low and 70 or 90 })
     view.todayButton.Right:Set(function() return view.next.Left() - Scale(6) end)
     view.todayButton.Top:Set(view.suggest.Top)
     view.prev = Theme.Button(page, '', function() view:Move(-1) end, 'ghost', { icon = 'arrowLeft', width = 40 })
     view.prev.Right:Set(function() return view.todayButton.Left() - Scale(6) end)
     view.prev.Top:Set(view.suggest.Top)
-    view.range = Theme.Text(page, '', 15, C.text, true)
-    view.range.Right:Set(function() return view.prev.Left() - Scale(14) end)
+    view.range = Theme.Text(page, '', low and 14 or 15, C.text, true)
+    if low then
+        view.range.Left:Set(page.Left)
+    else
+        view.range.Right:Set(function() return view.prev.Left() - Scale(14) end)
+    end
     LayoutHelpers.AtVerticalCenterIn(view.range, view.suggest)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return view.tabs.Bottom() end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
 
     -- Details on the right: the chosen event, or the chosen day's.
     local detail = Theme.Panel(page, C.panel, C.line)
     Theme.Brackets(detail, C.accent)
     detail.Right:Set(page.Right)
-    detail.Top:Set(function() return divider.Bottom() + Scale(18) end)
+    detail.Top:Set(top)
     detail.Bottom:Set(page.Bottom)
-    detail.Width:Set(function() return math.min(Scale(440), math.floor((page.Right() - page.Left()) * 0.3)) end)
+    detail.Width:Set(function()
+        return low and Scale(detailWidth) or math.min(Scale(440), math.floor((page.Right() - page.Left()) * 0.3))
+    end)
     detail.Left:Set(function() return detail.Right() - detail.Width() end)
     detail.Height:Set(function() return detail.Bottom() - detail.Top() end)
-    view.detailTitle = Theme.Paragraph(detail, 18, C.text)
-    view.detailTitle.Left:Set(function() return detail.Left() + Scale(24) end)
-    view.detailTitle.Right:Set(function() return detail.Right() - Scale(24) end)
-    view.detailTitle.Top:Set(function() return detail.Top() + Scale(24) end)
+    local x = low and 14 or 24
+    view.detailTitle = Theme.Paragraph(detail, low and 15 or 18, C.text)
+    view.detailTitle.Left:Set(function() return detail.Left() + Scale(x) end)
+    view.detailTitle.Right:Set(function() return detail.Right() - Scale(x) end)
+    view.detailTitle.Top:Set(function() return detail.Top() + Scale(low and 12 or 24) end)
     view.detailTag = Theme.Tag(detail, '', C.accent)
     view.detailTag.Left:Set(view.detailTitle.Left)
-    view.detailTag.Top:Set(function() return view.detailTitle.Bottom() + Scale(10) end)
+    view.detailTag.Top:Set(function() return view.detailTitle.Bottom() + Scale(low and 4 or 10) end)
     view.detailOrigin = Theme.Tag(detail, 'Official', C.accent)
     view.detailOrigin.Left:Set(function() return view.detailTag.Right() + Scale(8) end)
     view.detailOrigin.Top:Set(view.detailTag.Top)
     view.detail = Widgets.TextView(detail)
     view.detail.Left:Set(view.detailTitle.Left)
     view.detail.Right:Set(function() return detail.Right() - Scale(12) end)
-    view.detail.Top:Set(function() return view.detailTag.Bottom() + Scale(14) end)
-    view.detail.Bottom:Set(function() return detail.Bottom() - Scale(70) end)
+    view.detail.Top:Set(function() return view.detailTag.Bottom() + Scale(low and 6 or 14) end)
+    view.detail.Bottom:Set(function() return detail.Bottom() - Scale(low and 54 or 70) end)
     view.detail.Width:Set(function() return view.detail.Right() - view.detail.Left() end)
     view.detail.Height:Set(function() return view.detail.Bottom() - view.detail.Top() end)
     view.open = Theme.Button(detail, 'Open', function() view:OpenChosen() end, 'primary', { icon = 'external', width = 200 })
     view.open.Left:Set(view.detailTitle.Left)
-    LayoutHelpers.AtBottomIn(view.open, detail, 20)
+    LayoutHelpers.AtBottomIn(view.open, detail, low and x or 20)
 
     -- The calendar on the left.
     local area = Group(page)
     area.Left:Set(page.Left)
-    area.Right:Set(function() return detail.Left() - Scale(24) end)
-    area.Top:Set(detail.Top)
+    area.Right:Set(function() return detail.Left() - Scale(low and 12 or 24) end)
+    area.Top:Set(low and function() return view.suggest.Bottom() + Scale(8) end or detail.Top)
     area.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(area)
     area:DisableHitTest()
@@ -494,16 +515,21 @@ function Build(launcher, page)
     view.note.Bottom:Set(area.Bottom)
 
     -- Coming up: a list of the next weeks' occurrences.
-    view.list = Widgets.VirtualList(area, {
-        { 'When', 0.23, function(item) return ShortDay(item.day) .. (item.clock and ('  ' .. item.clock) or '') end, C.muted,
-            sort = function(item) return 'day ' .. item.day .. ' ' .. (item.clock or '') end },
-        { 'Event', 0.39, function(item) return item.entry.title end },
-        { 'Kind', 0.18, function(item)
+    local columns = {
+        { 'When', low and 0.26 or 0.23, function(item)
+            return ShortDay(item.day, low) .. (item.clock and ('  ' .. item.clock) or '')
+        end, C.muted, sort = function(item) return 'day ' .. item.day .. ' ' .. (item.clock or '') end },
+        { 'Event', low and 0.44 or 0.39, function(item) return item.entry.title end },
+        { 'Kind', low and 0.30 or 0.18, function(item)
             local category = kCategories[item.entry.category]
             return { category[1], category[2] }
         end, kind = 'badge' },
         { 'Host', 0.20, function(item) return item.entry.host end, C.subtle },
-    }, function(item)
+    }
+    if low then
+        table.remove(columns, 4) -- the details name it
+    end
+    view.list = Widgets.VirtualList(area, columns, function(item)
         view.chosen = item
         view.day = item.day
         view:Paint()
@@ -511,14 +537,14 @@ function Build(launcher, page)
     view.list.Left:Set(area.Left)
     view.list.Right:Set(area.Right)
     view.list.Top:Set(area.Top)
-    view.list.Bottom:Set(function() return view.note.Top() - Scale(10) end)
+    view.list.Bottom:Set(function() return view.note.Top() - Scale(low and 4 or 10) end)
 
     -- Week and month: a grid of day cells, each with its chips.
     view.grid = Group(area)
     view.grid.Left:Set(area.Left)
     view.grid.Right:Set(area.Right)
     view.grid.Top:Set(area.Top)
-    view.grid.Bottom:Set(function() return view.note.Top() - Scale(10) end)
+    view.grid.Bottom:Set(function() return view.note.Top() - Scale(low and 4 or 10) end)
     Theme.SizeFromEdges(view.grid)
     view.grid:DisableHitTest()
     local heads = {}
@@ -533,20 +559,8 @@ function Build(launcher, page)
     for index = 1, 42 do
         local cell = Theme.Panel(view.grid, 'ff0a1620', C.line)
         local column = math.mod(index - 1, 7)
-        local row = math.floor((index - 1) / 7)
-        local function Rows()
-            return view.mode == 'week' and 1 or 6
-        end
         cell.Left:Set(function() return view.grid.Left() + math.floor(column * view.grid.Width() / 7) end)
         cell.Width:Set(function() return math.floor(view.grid.Width() / 7) - Scale(4) end)
-        cell.Top:Set(function()
-            local top = heads[1].Bottom() + Scale(8)
-            return top + math.floor(row * (view.grid.Bottom() - top) / Rows())
-        end)
-        cell.Height:Set(function()
-            local top = heads[1].Bottom() + Scale(8)
-            return math.floor((view.grid.Bottom() - top) / Rows()) - Scale(4)
-        end)
         cell.number = Theme.Text(cell, '', 12, C.muted, true)
         LayoutHelpers.AtLeftTopIn(cell.number, cell, 8, 6)
         cell.more = Theme.Text(cell, '', 10, C.subtle)
@@ -555,24 +569,77 @@ function Build(launcher, page)
         cell.chips = {}
         for slot = 1, kChipsPerCell + 5 do
             local chip = Chip(cell, view)
-            local s = slot - 1
-            chip.Left:Set(function() return cell.Left() + Scale(4) end)
             chip.Right:Set(function() return cell.Right() - Scale(4) end)
             chip.Width:Set(function() return chip.Right() - chip.Left() end)
-            chip.Top:Set(function() return cell.number.Bottom() + Scale(6) + s * Scale(24) end)
             cell.chips[slot] = chip
         end
         Theme.HitArea(cell, function(self, event)
             if event.Type == 'ButtonPress' and event.Modifiers.Left and cell.day then
                 Theme.ClickSound()
-                view.day = cell.day
-                view.chosen = nil
-                view:Paint()
+                view:PickDay(cell.day)
                 return true
             end
             return false
         end)
         view.cells[index] = cell
+    end
+
+    --- The grid for the mode: a week's days fill it, a month has six rows of them. In a low window a week's day has an
+    --- event's time over its name, and a month's, with no room for names, marks its events with lines beside its number.
+    function view:PlaceCells()
+        if self.placedFor == self.mode then
+            return
+        end
+        self.placedFor = self.mode
+        local rows = self.mode == 'week' and 1 or 6
+        self.marks, self.twoLines = low and rows > 1, low and rows == 1
+        for index, entry in self.cells do
+            local cell = entry
+            local row = math.floor((index - 1) / 7)
+            cell.Top:Set(function()
+                local top = heads[1].Bottom() + Scale(low and 4 or 8)
+                return top + math.floor(row * (self.grid.Bottom() - top) / rows)
+            end)
+            cell.Height:Set(function()
+                local top = heads[1].Bottom() + Scale(low and 4 or 8)
+                return math.floor((self.grid.Bottom() - top) / rows) - Scale(4)
+            end)
+            for slot, chip in cell.chips do
+                local s = slot - 1
+                if self.marks then
+                    chip.Left:Set(function() return cell.Left() + Scale(30) end)
+                    chip.Top:Set(function() return cell.Top() + Scale(7) + s * Scale(6) end)
+                else
+                    local height = self.twoLines and 34 or 20
+                    chip.Left:Set(function() return cell.Left() + Scale(4) end)
+                    chip.Top:Set(function() return cell.number.Bottom() + Scale(6) + s * Scale(height + 4) end)
+                end
+                LayoutHelpers.SetHeight(chip, self.marks and 4 or self.twoLines and 34 or 20)
+                if self.twoLines then
+                    LayoutHelpers.AtTopIn(chip.label, chip, 3)
+                end
+            end
+        end
+    end
+    view:PlaceCells()
+
+    --- A day clicked: its events are listed beside the calendar. Where the calendar only marks them, a day's one event
+    --- is chosen with it.
+    function view:PickDay(day)
+        self.day = day
+        self.chosen = nil
+        if self.marks then
+            local found = {}
+            for _, occurrence in self.shown or {} do
+                if occurrence.day == day then
+                    table.insert(found, occurrence)
+                end
+            end
+            if table.getn(found) == 1 then
+                self.chosen = found[1]
+            end
+        end
+        self:Paint()
     end
 
     ----------------------------------------------------------------------------------------------------------------
@@ -721,13 +788,14 @@ function Build(launcher, page)
         Theme.SetVisible(self.list, listMode)
         Theme.SetVisible(self.grid, not listMode)
         if listMode then
-            Theme.SetText(self.range, 'From ' .. LongDay(from))
+            Theme.SetText(self.range, 'From ' .. (low and ShortDay(from) or LongDay(from)))
             self.list.selectedKey = self.chosen and self.chosen.key or false
             self.list:SetItems(shown)
         else
             local y, m = CivilFromDays(self.anchor)
             Theme.SetText(self.range, self.mode == 'month' and (kMonths[m] .. ' ' .. y) or
-                (LongDay(from) .. '  -  ' .. LongDay(to)))
+                (low and (ShortDay(from, true) .. '  -  ' .. ShortDay(to)) or (LongDay(from) .. '  -  ' .. LongDay(to))))
+            self:PlaceCells()
             local byDay = {}
             for _, occurrence in shown do
                 byDay[occurrence.day] = byDay[occurrence.day] or {}
@@ -735,6 +803,9 @@ function Build(launcher, page)
             end
             local count = self.mode == 'week' and 7 or 42
             local room = self.mode == 'week' and (kChipsPerCell + 5) or kChipsPerCell
+            if low then
+                room = 4
+            end
             for index, cell in self.cells do
                 local visible = index <= count
                 Theme.SetVisible(cell, visible)
@@ -752,7 +823,7 @@ function Build(launcher, page)
                         chip:Set(slot <= room and list[slot] or nil)
                     end
                     local extra = table.getn(list) - room
-                    Theme.SetText(cell.more, extra > 0 and ('+' .. extra .. ' more') or '')
+                    Theme.SetText(cell.more, extra > 0 and not self.marks and ('+' .. extra .. ' more') or '')
                 end
             end
         end

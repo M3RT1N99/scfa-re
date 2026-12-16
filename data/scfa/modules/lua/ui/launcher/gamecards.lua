@@ -318,43 +318,53 @@ end
 --- opts.joinHint: the other way to join.
 function DetailsPanel(parent, launcher, opts)
     opts = opts or {}
+    -- In a low window the title takes the caption's place, and the map is a small picture beside its line and the bar:
+    -- the players get the room.
+    local low = Theme.Low()
+    local edge = low and 12 or 18
     local panel = Theme.Panel(parent, C.panel, C.line)
     Theme.Brackets(panel, C.accent)
-    local caption = Theme.Caption(panel, 'Game details', C.accent)
-    LayoutHelpers.AtLeftTopIn(caption, panel, 18, 16)
+    if not low then
+        local caption = Theme.Caption(panel, 'Game details', C.accent)
+        LayoutHelpers.AtLeftTopIn(caption, panel, 18, 16)
+    end
     local sourceTag = Theme.Tag(panel, 'FAF', C.subtle)
-    LayoutHelpers.AtRightTopIn(sourceTag, panel, 18, 13)
+    LayoutHelpers.AtRightTopIn(sourceTag, panel, edge, low and 11 or 13)
 
     local content = Group(panel)
-    LayoutHelpers.AtLeftTopIn(content, panel, 18, 40)
-    content.Right:Set(function() return panel.Right() - Scale(18) end)
-    content.Bottom:Set(function() return panel.Bottom() - Scale(96) end)
+    LayoutHelpers.AtLeftTopIn(content, panel, edge, low and 11 or 40)
+    content.Right:Set(function() return panel.Right() - Scale(edge) end)
+    content.Bottom:Set(function() return panel.Bottom() - Scale(low and 70 or 96) end)
     content:DisableHitTest()
 
-    local title = Theme.Cell(content, 18, C.text, true)
+    local title = Theme.Cell(content, low and 15 or 18, C.text, true)
     title.Left:Set(content.Left)
-    title.Right:Set(content.Right)
+    title.Right:Set(low and function() return sourceTag.Left() - Scale(8) end or content.Right)
     LayoutHelpers.AtTopIn(title, content, 0)
     local meta = Theme.Cell(content, 12, C.muted)
     meta.Left:Set(content.Left)
     meta.Right:Set(content.Right)
-    LayoutHelpers.AtTopIn(meta, content, 26)
+    LayoutHelpers.AtTopIn(meta, content, low and 21 or 26)
 
     local frame = Theme.Panel(content, C.field, C.line)
     frame.Left:Set(content.Left)
-    frame.Right:Set(content.Right)
-    LayoutHelpers.AtTopIn(frame, content, 50)
-    -- A short panel keeps its room for the players and the mods.
-    frame.Height:Set(function()
-        local share = math.floor((content.Bottom() - content.Top()) * 0.25)
-        return math.max(0, math.min(frame.Width(), Scale(150), share))
-    end)
-    frame.Width:Set(function() return frame.Right() - frame.Left() end)
+    LayoutHelpers.AtTopIn(frame, content, low and 42 or 50)
+    if low then
+        LayoutHelpers.SetDimensions(frame, 50, 50)
+    else
+        frame.Right:Set(content.Right)
+        -- A short panel keeps its room for the players and the mods.
+        frame.Height:Set(function()
+            local share = math.floor((content.Bottom() - content.Top()) * 0.25)
+            return math.max(0, math.min(frame.Width(), Scale(150), share))
+        end)
+        frame.Width:Set(function() return frame.Right() - frame.Left() end)
+    end
     MapPicture(frame)
     local mapLine = Theme.Cell(content, 12, C.muted)
-    mapLine.Left:Set(content.Left)
+    mapLine.Left:Set(low and function() return frame.Right() + Scale(10) end or content.Left)
     mapLine.Right:Set(content.Right)
-    mapLine.Top:Set(function() return frame.Bottom() + Scale(6) end)
+    mapLine.Top:Set(low and function() return frame.Top() + Scale(3) end or function() return frame.Bottom() + Scale(6) end)
 
     -- The share of the rating each team brings, as one bar.
     local balanceCaption = Theme.Caption(content, 'Share of team rating')
@@ -365,9 +375,10 @@ function DetailsPanel(parent, launcher, opts)
     teamCount.Top:Set(balanceCaption.Top)
     local bar = Group(content)
     bar:DisableHitTest()
-    bar.Left:Set(content.Left)
+    bar.Left:Set(mapLine.Left)
     bar.Right:Set(content.Right)
-    bar.Top:Set(function() return balanceCaption.Bottom() + Scale(6) end)
+    bar.Top:Set(low and function() return frame.Bottom() - bar.Height() end or
+        function() return balanceCaption.Bottom() + Scale(6) end)
     bar.Height:Set(Scale(20))
     bar.Width:Set(function() return bar.Right() - bar.Left() end)
     local segments = {}
@@ -388,10 +399,16 @@ function DetailsPanel(parent, launcher, opts)
     roster:DisableHitTest()
     roster.Left:Set(content.Left)
     roster.Right:Set(content.Right)
-    -- Under the bar when it shows, else straight under the map's line.
-    roster.Top:Set(function()
-        return (panel.barShown and bar.Bottom() or mapLine.Bottom()) + Scale(14)
-    end)
+    -- Under the bar when it shows, else straight under the map's line; in a low window both are beside the map.
+    local function PlaceRoster()
+        roster.Top:Set(function()
+            if low then
+                return frame.Bottom() + Scale(8)
+            end
+            return (panel.barShown and bar.Bottom() or mapLine.Bottom()) + Scale(14)
+        end)
+    end
+    PlaceRoster()
     roster.Bottom:Set(content.Bottom)
     local rosterRows = {}
     local rosterLines = {}
@@ -424,15 +441,15 @@ function DetailsPanel(parent, launcher, opts)
         else
             launcher:JoinSelected()
         end
-    end, 'primary', { height = 44 })
-    join.Left:Set(function() return panel.Left() + Scale(18) end)
-    join.Right:Set(function() return panel.Right() - Scale(18) end)
+    end, 'primary', { height = low and 36 or 44 })
+    join.Left:Set(function() return panel.Left() + Scale(edge) end)
+    join.Right:Set(function() return panel.Right() - Scale(edge) end)
     join.Width:Set(function() return join.Right() - join.Left() end)
-    LayoutHelpers.AtBottomIn(join, panel, 40)
+    LayoutHelpers.AtBottomIn(join, panel, low and 26 or 40)
     local note = Theme.Cell(panel, 12, C.subtle)
     note.Left:Set(join.Left)
     note.Right:Set(join.Right)
-    LayoutHelpers.AtBottomIn(note, panel, 16)
+    LayoutHelpers.AtBottomIn(note, panel, low and 7 or 16)
     panel.join = join
 
     local function RosterRow(i)
@@ -473,7 +490,7 @@ function DetailsPanel(parent, launcher, opts)
             join:SetEnabled(false)
             -- `gone`: why the game that was chosen isn't there any more.
             Theme.SetText(empty, gone or opts.hint or 'Pick a game to see its players.')
-            Theme.SetText(note, 'Double-click a game to join it directly.')
+            Theme.SetText(note, Theme.Clicks('Double-click a game to join it directly.'))
             Theme.SetColor(note, C.subtle)
             return
         end
@@ -513,12 +530,10 @@ function DetailsPanel(parent, launcher, opts)
         local showBar = table.getn(rated) >= 2
         if panel.barShown ~= showBar then
             panel.barShown = showBar
-            roster.Top:Set(function()
-                return (panel.barShown and bar.Bottom() or mapLine.Bottom()) + Scale(14)
-            end)
+            PlaceRoster()
         end
-        Theme.SetVisible(balanceCaption, showBar)
-        Theme.SetVisible(teamCount, showBar)
+        Theme.SetVisible(balanceCaption, showBar and not low)
+        Theme.SetVisible(teamCount, showBar and not low)
         Theme.SetVisible(bar, showBar)
         if showBar then
             Theme.SetText(teamCount, table.getn(rated) .. ' teams')
@@ -591,7 +606,8 @@ function DetailsPanel(parent, launcher, opts)
         local why = WhyNotJoinable(game, status)
         local busy = status.match == 'preparing' or status.match == 'running'
         join:SetEnabled(why == nil and not busy)
-        Theme.SetText(note, why or (busy and 'A game is starting.' or opts.joinHint or 'Or double-click its card.'))
+        Theme.SetText(note, why or (busy and 'A game is starting.' or Theme.Clicks(opts.joinHint or
+            'Or double-click its card.')))
         Theme.SetColor(note, why and C.warn or C.subtle)
     end
 

@@ -72,23 +72,27 @@ function Build(launcher, page)
     local view = { games = {}, rows = {} }
     launcher.lanView = view
 
-    local title = Theme.Title(page, 'LAN', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
-    local subtitle = Theme.Text(page, 'Games on this network, or one at an address you know', 13, C.subtle)
-    subtitle.Left:Set(function() return title.Right() + Scale(24) end)
-    subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return title.Bottom() + Scale(14) end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    local top = page.Top
+    if not Theme.Low() then
+        local title = Theme.Title(page, 'LAN', 24)
+        LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
+        local subtitle = Theme.Text(page, 'Games on this network, or one at an address you know', 13, C.subtle)
+        subtitle.Left:Set(function() return title.Right() + Scale(24) end)
+        subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
+        local divider = Theme.Rect(page, C.line)
+        divider.Left:Set(page.Left)
+        divider.Right:Set(page.Right)
+        divider.Top:Set(function() return title.Bottom() + Scale(14) end)
+        divider.Height:Set(1)
+        divider.Width:Set(function() return divider.Right() - divider.Left() end)
+        divider:DisableHitTest()
+        top = function() return divider.Bottom() + Scale(16) end
+    end
 
     -- The toolbar: the player's name, Host game, Connect by address.
     view.hostButton = Theme.Button(page, 'Host game', function() view:OpenHost() end, 'primary', { icon = 'plus' })
     LayoutHelpers.AtLeftIn(view.hostButton, page, 0)
-    view.hostButton.Top:Set(function() return divider.Bottom() + Scale(16) end)
+    view.hostButton.Top:Set(top)
     view.connectButton = Theme.Button(page, 'Connect by address', function() view:OpenConnect() end, 'secondary',
         { icon = 'globe' })
     view.connectButton.Left:Set(function() return view.hostButton.Right() + Scale(12) end)

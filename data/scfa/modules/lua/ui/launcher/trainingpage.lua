@@ -48,16 +48,21 @@ function Build(launcher, page)
     local view = { jobs = {}, thumbJobs = {} }
     launcher.trainingView = view
 
-    local title = Theme.Title(page, 'Training', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 0)
-    local subtitle = Theme.Text(page, 'FAF\'s tutorials: short games that teach one thing each.', 13, C.subtle)
-    subtitle.Left:Set(function() return title.Right() + Scale(24) end)
-    subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
+    local low = Theme.Low()
+    local top = page.Top
+    if not low then
+        local title = Theme.Title(page, 'Training', 24)
+        LayoutHelpers.AtLeftTopIn(title, page, 0, 0)
+        local subtitle = Theme.Text(page, 'FAF\'s tutorials: short games that teach one thing each.', 13, C.subtle)
+        subtitle.Left:Set(function() return title.Right() + Scale(24) end)
+        subtitle.Bottom:Set(function() return title.Bottom() - Scale(3) end)
+        top = function() return title.Bottom() + Scale(22) end
+    end
 
     local body = Group(page)
     body.Left:Set(page.Left)
     body.Right:Set(page.Right)
-    body.Top:Set(function() return title.Bottom() + Scale(22) end)
+    body.Top:Set(top)
     body.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(body)
 
@@ -92,9 +97,10 @@ function Build(launcher, page)
     detail.Top:Set(body.Top)
     detail.Bottom:Set(body.Bottom)
     Theme.SizeFromEdges(detail)
-    local x = 24
+    local x = low and 16 or 24
+    local side = low and 96 or 170
     view.picture = Theme.Panel(detail, 'ff08121a', C.line)
-    LayoutHelpers.SetDimensions(view.picture, 170, 170)
+    LayoutHelpers.SetDimensions(view.picture, side, side)
     LayoutHelpers.AtLeftTopIn(view.picture, detail, x, x)
     view.pictureMap = Bitmap(view.picture)
     view.pictureMap:DisableHitTest()
@@ -104,7 +110,7 @@ function Build(launcher, page)
     LayoutHelpers.AtCenterIn(view.placeholder, view.picture)
     view.name = Theme.Title(detail, '', 18, C.text)
     view.name.Left:Set(function() return view.picture.Right() + Scale(20) end)
-    view.name.Top:Set(function() return detail.Top() + Scale(28) end)
+    view.name.Top:Set(function() return detail.Top() + Scale(x + 4) end)
     view.facts = Theme.Cell(detail, 13, C.muted)
     view.facts.Left:Set(view.name.Left)
     view.facts.Right:Set(function() return detail.Right() - Scale(x) end)
@@ -112,7 +118,7 @@ function Build(launcher, page)
     view.startButton = Theme.Button(detail, 'Start tutorial', function() view:Start() end, 'primary',
         { icon = 'play', width = 220 })
     LayoutHelpers.AtRightIn(view.startButton, detail, x)
-    LayoutHelpers.AtBottomIn(view.startButton, detail, 22)
+    LayoutHelpers.AtBottomIn(view.startButton, detail, low and 12 or 22)
     view.status = Theme.Cell(detail, 13, C.muted)
     view.status.Left:Set(function() return detail.Left() + Scale(x) end)
     view.status.Right:Set(function() return view.startButton.Left() - Scale(16) end)
@@ -120,7 +126,7 @@ function Build(launcher, page)
     view.document = Widgets.TextView(detail)
     view.document.Left:Set(function() return detail.Left() + Scale(x) end)
     view.document.Right:Set(function() return detail.Right() - Scale(16) end)
-    view.document.Top:Set(function() return view.picture.Bottom() + Scale(20) end)
+    view.document.Top:Set(function() return view.picture.Bottom() + Scale(low and 12 or 20) end)
     view.document.Bottom:Set(function() return view.startButton.Top() - Scale(14) end)
     view.document.Width:Set(function() return view.document.Right() - view.document.Left() end)
     view.document.Height:Set(function() return view.document.Bottom() - view.document.Top() end)

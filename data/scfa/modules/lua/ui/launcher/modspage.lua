@@ -133,26 +133,16 @@ function Build(launcher, page)
         status = '', statusColor = C.subtle }
     launcher.modsView = view
 
-    local title = Theme.Title(page, 'Mods', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
     view.tabs = Widgets.Tabs(page, { { 'local', 'Installed' }, { 'vault', 'FAF vault' } }, function(key)
         view:SetTab(key)
     end)
-    view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
-    LayoutHelpers.AtTopIn(view.tabs, page, 0)
-    view.tabs.Right:Set(page.Right)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return view.tabs.Bottom() end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    local top = Widgets.Heading(page, 'Mods', view.tabs, launcher.vaultStrip)
+    local low = Theme.Low()
 
     -- Installed filters immediately. The vault sends its own type with Search.
-    view.search = Theme.TextField(page, 300, 'Search mods by name', 'search', 60)
+    view.search = Theme.TextField(page, low and 220 or 300, 'Search mods by name', 'search', 60)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
-    view.search.Top:Set(function() return divider.Bottom() + Scale(16) end)
+    view.search.Top:Set(top)
     view.search:OnChange(function()
         if view.tab == 'local' then
             view.localList.top = 1
@@ -169,7 +159,7 @@ function Build(launcher, page)
     local lastType = view.search
     for _, entry in { { '', 'All' }, { 'UI', 'UI' }, { 'SIM', 'Sim' } } do
         local value = entry[1]
-        local choice = Theme.Choice(page, entry[2], 80, function()
+        local choice = Theme.Choice(page, entry[2], low and 64 or 80, function()
             view.typeByTab[view.tab] = value
             if view.tab == 'local' then
                 view.localList.top = 1
@@ -195,20 +185,9 @@ function Build(launcher, page)
     view.searchButton.Top:Set(view.search.Top)
 
     -- The list on the left, the details on the right.
-    local details = Theme.Panel(page, C.panel, C.line)
-    Theme.Brackets(details, C.accent)
-    details.Right:Set(page.Right)
-    details.Top:Set(function() return view.search.Bottom() + Scale(16) end)
-    details.Bottom:Set(page.Bottom)
-    details.Width:Set(Scale(400))
+    local listArea, details = Widgets.ListAndDetails(page, top, view.search, low and 340 or 400,
+        { across = true, under = 16, between = 20, foot = low and 36 or 34 })
     view.details = details
-    local listArea = Group(page)
-    listArea.Left:Set(page.Left)
-    listArea.Right:Set(function() return details.Left() - Scale(20) end)
-    listArea.Top:Set(details.Top)
-    listArea.Bottom:Set(function() return page.Bottom() - Scale(34) end)
-    listArea.Width:Set(function() return listArea.Right() - listArea.Left() end)
-    listArea.Height:Set(function() return listArea.Bottom() - listArea.Top() end)
 
     local jobs = {}
     local function Picture(item)
@@ -234,23 +213,33 @@ function Build(launcher, page)
             view:Act()
         end
     end
-    view.localList = Widgets.VirtualList(listArea, {
-        { 'Name', 0.42, function(item) return item.name end, thumbnail = Picture },
-        { 'Type', 0.10, function(item) return item.ui_only and { 'UI', C.accent } or { 'Sim', C.gold } end, kind = 'badge' },
-        { 'Version', 0.12, function(item) return tostring(item.version or '') end, C.muted },
+    -- In a low window the list is narrower: who made a mod is in the details.
+    local localColumns = {
+        { 'Name', low and 0.54 or 0.42, function(item) return item.name end, thumbnail = Picture },
+        { 'Type', low and 0.14 or 0.10, function(item) return item.ui_only and { 'UI', C.accent } or { 'Sim', C.gold } end,
+            kind = 'badge' },
+        { 'Version', low and 0.18 or 0.12, function(item) return tostring(item.version or '') end, C.muted },
         { 'Author', 0.22, function(item) return item.author or '' end, C.subtle },
         { 'On', 0.14, function(item) return view:IsOn(item.uid) and 'On' or '' end, C.good },
-    }, Pick, { sort = 'mods' })
-    LayoutHelpers.FillParent(view.localList, listArea)
-    view.vaultList = Widgets.VirtualList(listArea, {
-        { 'Name', 0.38, function(item) return item.name end, thumbnail = Picture },
-        { 'Type', 0.08, function(item) return item.type == 'UI' and { 'UI', C.accent } or { 'Sim', C.gold } end, kind = 'badge' },
+    }
+    local vaultColumns = {
+        { 'Name', low and 0.48 or 0.38, function(item) return item.name end, thumbnail = Picture },
+        { 'Type', low and 0.12 or 0.08, function(item) return item.type == 'UI' and { 'UI', C.accent } or { 'Sim', C.gold } end,
+            kind = 'badge' },
         { 'Author', 0.20, function(item) return item.author ~= '' and item.author or item.uploader end, C.subtle },
-        { 'Reviews', 0.14, function(item)
+        { 'Reviews', low and 0.20 or 0.14, function(item)
             return item.reviews > 0 and string.format('%.1f (%d)', item.reviewScore, item.reviews) or ''
         end, C.muted },
         { 'Status', 0.20, function(item) return view:VaultStatus(item) end, C.good },
-    }, Pick, { sort = false }) -- read page by page: a page sorted by itself would read as the whole vault
+    }
+    if low then
+        table.remove(localColumns, 4)
+        table.remove(vaultColumns, 3)
+    end
+    view.localList = Widgets.VirtualList(listArea, localColumns, Pick, { sort = 'mods' })
+    LayoutHelpers.FillParent(view.localList, listArea)
+    view.vaultList = Widgets.VirtualList(listArea, vaultColumns, Pick,
+        { sort = false }) -- read page by page: a page sorted by itself would read as the whole vault
     LayoutHelpers.FillParent(view.vaultList, listArea)
     view.empty = Theme.Text(listArea, '', 14, C.subtle)
     LayoutHelpers.AtCenterIn(view.empty, listArea)
@@ -260,11 +249,11 @@ function Build(launcher, page)
 
     view.footer = Theme.Cell(page, 12, C.subtle)
     view.footer.Left:Set(page.Left)
-    view.footer.Right:Set(function() return listArea.Right() - Scale(240) end)
+    view.footer.Right:Set(function() return listArea.Right() - Scale(low and 172 or 240) end)
     view.footer.Bottom:Set(function() return page.Bottom() - Scale(6) end)
     view.next = Theme.Button(page, '', function()
         view:SearchVault(view.vaultPage + 1)
-    end, 'ghost', { icon = 'chevronRight', width = 34, height = 26 })
+    end, 'ghost', { icon = 'chevronRight', width = 34, height = low and 32 or 26 })
     view.next.Right:Set(listArea.Right)
     view.next.Bottom:Set(page.Bottom)
     view.pageText = Theme.Text(page, '', 12, C.muted)
@@ -272,16 +261,20 @@ function Build(launcher, page)
     LayoutHelpers.AtVerticalCenterIn(view.pageText, view.next)
     view.previous = Theme.Button(page, '', function()
         view:SearchVault(view.vaultPage - 1)
-    end, 'ghost', { icon = 'arrowLeft', width = 34, height = 26 })
+    end, 'ghost', { icon = 'arrowLeft', width = 34, height = low and 32 or 26 })
     view.previous.Right:Set(function() return view.pageText.Left() - Scale(8) end)
     view.previous.Bottom:Set(page.Bottom)
 
     -- The details: name, who made it, kind, version, reviews, what it does; the next step for it.
-    local textLeft = function() return details.Left() + Scale(18) end
-    local textRight = function() return details.Right() - Scale(18) end
-    view.picture = Widgets.Thumbnail(details, 54, textLeft, function() return details.Top() + Scale(14) end)
-    view.detailTitle = Theme.Paragraph(details, 16, C.text)
-    view.detailTitle.maxLines = 3
+    -- The buttons stand under each other, in a low window two to a row.
+    local edge = low and 14 or 18
+    local textLeft = function() return details.Left() + Scale(edge) end
+    local textRight = function() return details.Right() - Scale(edge) end
+    local halfLeft = low and function() return textRight() - Scale(150) end or textLeft
+    local halfRight = low and function() return textLeft() + Scale(150) end or textRight
+    view.picture = Widgets.Thumbnail(details, low and 40 or 54, textLeft, function() return details.Top() + Scale(low and 10 or 14) end)
+    view.detailTitle = Theme.Paragraph(details, low and 15 or 16, C.text)
+    view.detailTitle.maxLines = low and 2 or 3
     view.detailTitle.Left:Set(textLeft)
     local function TitleWithPicture()
         return view.picture.Right() + Scale(12)
@@ -294,21 +287,21 @@ function Build(launcher, page)
         view.picture:ShowPath(path)
     end
     view.detailTitle.Right:Set(textRight)
-    view.detailTitle.Top:Set(function() return details.Top() + Scale(16) end)
+    view.detailTitle.Top:Set(function() return details.Top() + Scale(low and 12 or 16) end)
     view.action = Theme.Button(details, 'Install', function()
         view:Act()
-    end, 'primary', { icon = 'download', height = 38 })
-    view.action.Left:Set(textLeft)
+    end, 'primary', { icon = 'download', height = low and 34 or 38 })
+    view.action.Left:Set(halfLeft)
     view.action.Right:Set(textRight)
     view.action.Width:Set(function() return view.action.Right() - view.action.Left() end)
-    view.action.Bottom:Set(function() return details.Bottom() - Scale(18) end)
+    view.action.Bottom:Set(function() return details.Bottom() - Scale(edge) end)
     view.remove = Theme.Button(details, 'Remove', function()
         view:Remove()
     end, 'danger', { icon = 'trash', height = 32 })
-    view.remove.Left:Set(textLeft)
+    view.remove.Left:Set(halfLeft)
     view.remove.Right:Set(textRight)
     view.remove.Width:Set(function() return view.remove.Right() - view.remove.Left() end)
-    view.remove.Bottom:Set(function() return view.action.Top() - Scale(10) end)
+    view.remove.Bottom:Set(function() return view.action.Top() - Scale(low and 8 or 10) end)
     -- FAF's reviews of a vault mod, and the player's own (reviews.lua).
     view.reviewsButton = Theme.Button(details, 'Reviews', function()
         local item = view.selected
@@ -318,9 +311,9 @@ function Build(launcher, page)
         end
     end, 'ghost', { icon = 'star', height = 30 })
     view.reviewsButton.Left:Set(textLeft)
-    view.reviewsButton.Right:Set(textRight)
+    view.reviewsButton.Right:Set(halfRight)
     view.reviewsButton.Width:Set(function() return view.reviewsButton.Right() - view.reviewsButton.Left() end)
-    view.reviewsButton.Bottom:Set(function() return view.remove.Top() - Scale(10) end)
+    view.reviewsButton.Bottom:Set(low and view.action.Bottom or function() return view.remove.Top() - Scale(10) end)
     -- An installed mod of the vault's own folder up to FAF's vault (upload.lua).
     view.uploadButton = Theme.Button(details, 'Upload to FAF', function()
         local item = view.selected
@@ -332,17 +325,17 @@ function Build(launcher, page)
         end
     end, 'ghost', { icon = 'upload', height = 30 })
     view.uploadButton.Left:Set(textLeft)
-    view.uploadButton.Right:Set(textRight)
+    view.uploadButton.Right:Set(halfRight)
     view.uploadButton.Width:Set(function() return view.uploadButton.Right() - view.uploadButton.Left() end)
     view.uploadButton.Bottom:Set(view.reviewsButton.Bottom)
     view.detailNote = Theme.Paragraph(details, 12, C.muted)
-    view.detailNote.maxLines = 3
+    view.detailNote.maxLines = low and 2 or 3
     view.body = DetailsBody(details, textLeft, textRight,
-        function() return math.max(details.Top() + Scale(68), view.detailTitle.Bottom()) + Scale(10) end,
+        function() return math.max(details.Top() + Scale(low and 50 or 68), view.detailTitle.Bottom()) + Scale(low and 6 or 10) end,
         function() return view.detailNote.Top() - Scale(8) end)
     view.detailNote.Left:Set(textLeft)
-    view.detailNote.Right:Set(textRight)
-    view.detailNote.Top:Set(function() return view.reviewsButton.Top() - Scale(56) end)
+    view.detailNote.Right:Set(halfRight)
+    view.detailNote.Top:Set(low and view.remove.Top or function() return view.reviewsButton.Top() - Scale(56) end)
 
     -- -------------------------------------------------------------------------------------------------------------
 
@@ -572,7 +565,8 @@ function Build(launcher, page)
             self.action:SetLabel(self.installing and self.installing.uid == item.uid and 'Installing...' or 'Install')
             self.action:SetIconName('download')
             self.action:SetEnabled(self.tab == 'vault' and not self.installJob and item.downloadUrl ~= '')
-            note = 'Downloads into ' .. (rawget(_G, 'FafLibrary_ModsFolder') and FafLibrary_ModsFolder() or 'the mods folder')
+            note = 'Downloads into ' .. (not low and rawget(_G, 'FafLibrary_ModsFolder') and FafLibrary_ModsFolder() or
+                'the mods folder')
         else
             self.action:SetLabel(on and 'Turn off' or 'Turn on')
             self.action:SetIconName(on and 'minus' or 'plus')
@@ -649,8 +643,9 @@ function Build(launcher, page)
         Theme.SetText(self.empty, empty)
         Theme.SetVisible(self.loader, loading)
         Theme.SetText(self.footer, self.status ~= '' and self.status or (vault and
-            'Pick a mod, then Install. Installed mods are usable at once.' or
-            'Double-click a mod to turn it on or off. Your next game uses the mods that are on.'))
+            'Pick a mod, then Install.' .. (low and '' or ' Installed mods are usable at once.') or
+            Theme.Clicks('Double-click a mod to turn it on or off.') ..
+            (low and '' or ' Your next game uses the mods that are on.')))
         Theme.SetColor(self.footer, self.statusColor)
         self:ShowDetails()
     end

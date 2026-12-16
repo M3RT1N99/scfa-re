@@ -72,27 +72,17 @@ function Build(launcher, page)
     local view = { tab = 'all', jobs = {} }
     launcher.tournamentsView = view
 
-    local title = Theme.Title(page, 'Tournaments', 24)
-    LayoutHelpers.AtLeftTopIn(title, page, 0, 6)
     view.tabs = Widgets.Tabs(page, kTabs, function(key)
         view.tab = key
         view:Paint()
     end)
-    view.tabs.Left:Set(function() return title.Right() + Scale(40) end)
-    LayoutHelpers.AtTopIn(view.tabs, page, 0)
-    view.tabs.Right:Set(page.Right)
-    local divider = Theme.Rect(page, C.line)
-    divider.Left:Set(page.Left)
-    divider.Right:Set(page.Right)
-    divider.Top:Set(function() return view.tabs.Bottom() end)
-    divider.Height:Set(1)
-    divider.Width:Set(function() return divider.Right() - divider.Left() end)
-    divider:DisableHitTest()
+    local top = Widgets.Heading(page, 'Tournaments', view.tabs, launcher.rankStrip, 18)
+    local low = Theme.Low()
 
     local detail = Theme.Panel(page, C.panel, C.line)
     Theme.Brackets(detail, C.accent)
     detail.Right:Set(page.Right)
-    detail.Top:Set(function() return divider.Bottom() + Scale(18) end)
+    detail.Top:Set(top)
     detail.Bottom:Set(page.Bottom)
     -- 520 wide, but at most 40 % of the page, so the list keeps its columns at 1600x900.
     detail.Width:Set(function() return math.min(Scale(520), math.floor((page.Right() - page.Left()) * 0.4)) end)
@@ -100,18 +90,24 @@ function Build(launcher, page)
     detail.Height:Set(function() return detail.Bottom() - detail.Top() end)
     local area = Group(page)
     area.Left:Set(page.Left)
-    area.Right:Set(function() return detail.Left() - Scale(24) end)
+    area.Right:Set(function() return detail.Left() - Scale(low and 12 or 24) end)
     area.Top:Set(detail.Top)
     area.Bottom:Set(page.Bottom)
     Theme.SizeFromEdges(area)
-    view.list = Widgets.VirtualList(area, {
-        { 'Tournament', 0.36, function(item) return item.name end },
-        { 'State', 0.16, function(item) return { item.stateName or '?', kStateColors[item.state] or C.accent } end,
-            kind = 'badge' },
-        { 'Starts', 0.16, function(item) return Day(item.start) end, C.muted, sort = function(item) return item.start end },
+    local columns = {
+        { 'Tournament', low and 0.43 or 0.36, function(item) return item.name end },
+        { 'State', low and 0.23 or 0.16, function(item)
+            return { item.stateName or '?', kStateColors[item.state] or C.accent }
+        end, kind = 'badge' },
+        { 'Starts', low and 0.19 or 0.16, function(item) return Day(item.start) end, C.muted,
+            sort = function(item) return item.start end },
         { 'Type', 0.22, function(item) return item.kind end, C.muted },
-        { 'Players', 0.1, function(item) return tostring(item.players) end, C.muted },
-    }, function(item, double)
+        { 'Players', low and 0.15 or 0.1, function(item) return tostring(item.players) end, C.muted },
+    }
+    if low then
+        table.remove(columns, 4) -- the details say it
+    end
+    view.list = Widgets.VirtualList(area, columns, function(item, double)
         view.chosen = item
         if double and item.bracket then
             OpenURL(item.bracket)
@@ -127,12 +123,16 @@ function Build(launcher, page)
     view.loader = Theme.Loader(area)
     LayoutHelpers.AtCenterIn(view.loader, area)
 
-    local x = 24
-    view.name = Theme.Text(detail, '', 20, C.text, true)
-    LayoutHelpers.AtLeftTopIn(view.name, detail, x, 24)
+    local x = low and 14 or 24
+    view.name = low and Theme.Paragraph(detail, 15, C.text) or Theme.Text(detail, '', 20, C.text, true)
+    LayoutHelpers.AtLeftTopIn(view.name, detail, x, low and 12 or 24)
+    if low then
+        view.name.maxLines = 2
+        view.name.Right:Set(function() return detail.Right() - Scale(x) end)
+    end
     view.state = Theme.Tag(detail, '', C.accent)
     view.state.Left:Set(view.name.Left)
-    view.state.Top:Set(function() return view.name.Bottom() + Scale(10) end)
+    view.state.Top:Set(function() return view.name.Bottom() + Scale(low and 4 or 10) end)
     view.facts = {}
     local labels = { 'Starts', 'Finished', 'Type', 'Players' }
     for i, label in labels do
@@ -140,10 +140,10 @@ function Build(launcher, page)
         local line = math.floor((i - 1) / 2)
         local key = Theme.Text(detail, string.upper(label), 10, C.subtle, true)
         key.Left:Set(function() return detail.Left() + Scale(x) + math.floor((detail.Width() - Scale(2 * x)) * column / 2) end)
-        key.Top:Set(function() return view.state.Bottom() + Scale(18 + line * 46) end)
-        local value = Theme.Text(detail, '', 15, C.text, true)
+        key.Top:Set(function() return view.state.Bottom() + Scale(low and 8 + line * 32 or 18 + line * 46) end)
+        local value = Theme.Text(detail, '', low and 13 or 15, C.text, true)
         value.Left:Set(key.Left)
-        value.Top:Set(function() return key.Bottom() + Scale(4) end)
+        value.Top:Set(function() return key.Bottom() + Scale(low and 1 or 4) end)
         view.facts[i] = value
     end
     local lastFact = view.facts[4]
@@ -152,22 +152,22 @@ function Build(launcher, page)
             LOG('LAUNCHER: tournaments: opening ' .. view.chosen.bracket)
             OpenURL(view.chosen.bracket)
         end
-    end, 'primary', { icon = 'external', width = 200 })
+    end, 'primary', { icon = 'external', width = low and 154 or 200 })
     view.bracket.Right:Set(function() return detail.Right() - Scale(x) end)
-    view.bracket.Bottom:Set(function() return detail.Bottom() - Scale(18) end)
+    view.bracket.Bottom:Set(function() return detail.Bottom() - Scale(low and x or 18) end)
     view.signupButton = Theme.Button(detail, 'Sign up', function()
         if view.chosen and view.chosen.signup then
             LOG('LAUNCHER: tournaments: opening ' .. view.chosen.signup)
             OpenURL(view.chosen.signup)
         end
-    end, 'secondary', { icon = 'userCheck', width = 160 })
-    view.signupButton.Right:Set(function() return view.bracket.Left() - Scale(10) end)
+    end, 'secondary', { icon = 'userCheck', width = low and 130 or 160 })
+    view.signupButton.Right:Set(function() return view.bracket.Left() - Scale(low and 8 or 10) end)
     view.signupButton.Bottom:Set(view.bracket.Bottom)
     view.description = Widgets.TextView(detail)
     view.description.Left:Set(function() return detail.Left() + Scale(x) end)
     view.description.Right:Set(function() return detail.Right() - Scale(16) end)
-    view.description.Top:Set(function() return lastFact.Bottom() + Scale(20) end)
-    view.description.Bottom:Set(function() return view.bracket.Top() - Scale(14) end)
+    view.description.Top:Set(function() return lastFact.Bottom() + Scale(low and 8 or 20) end)
+    view.description.Bottom:Set(function() return view.bracket.Top() - Scale(low and 8 or 14) end)
     view.description.Width:Set(function() return view.description.Right() - view.description.Left() end)
     view.description.Height:Set(function() return view.description.Bottom() - view.description.Top() end)
 
@@ -272,7 +272,11 @@ function Build(launcher, page)
         self.list:Paint()
 
         local item = self.chosen
-        Theme.SetText(self.name, item and item.name or '')
+        if low then
+            self.name:SetText(item and item.name or '')
+        else
+            Theme.SetText(self.name, item and item.name or '')
+        end
         Theme.SetVisible(self.state, item ~= nil)
         if item then
             self.state:SetTag(item.stateName, kStateColors[item.state] or C.accent)

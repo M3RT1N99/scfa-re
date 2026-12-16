@@ -23,8 +23,15 @@
 
 local Prefs = import('/lua/user/prefs.lua')
 
---- The steps FAF's options screen offers for `ui_scale`.
+--- The steps FAF's options screen offers for `ui_scale`. A touch screen has larger ones too (options.lua adds them
+--- there): a phone's 1080 or 1440 lines are 65 to 75 mm of glass and its system's scale is 2.5 to 4, so at 200 % the
+--- HUD and the launcher would be smaller the sharper the phone (issue #667).
 Steps = { 0.8, 1.0, 1.25, 1.5, 1.75, 2.0 }
+if rawget(_G, 'Touch_Screen') and Touch_Screen() then
+    for _, step in { 2.25, 2.5, 3.0, 3.5, 4.0 } do
+        table.insert(Steps, step)
+    end
+end
 
 --- The step nearest `scale`; the smaller one when it lies half way.
 function Nearest(scale)
@@ -149,6 +156,16 @@ function FollowsDisplay()
     return follow == true
 end
 
+--- The profile's `ui_scale`; before it has one (a first start, whose launcher makes the profile), the display's.
+local function GameScale()
+    local scale = Options().ui_scale
+    if scale then
+        return scale
+    end
+    local display = DisplayScale()
+    return display and Nearest(display) or 1
+end
+
 local function ScreenScale(gameScale)
     if not inMenu then
         return Effective(gameScale), 1
@@ -161,9 +178,10 @@ local function ScreenScale(gameScale)
     return scale, text > 0 and math.min(text / scale, 1.5) or 1
 end
 
---- Seed existing profiles once from their current scale, before the options
---- screen fills in defaults. Game and menu choices are independent afterwards.
-function StartupScale()
+--- Seed a profile once from its current scale, before the options screen fills in
+--- defaults: at startup, and when a first start has made its profile (launcher.lua).
+--- Game and menu choices are independent afterwards.
+function Seed()
     local options = Options()
     if options.ui_scale_auto == nil then
         SetOption('ui_scale_auto', FollowsByDefault())
@@ -174,13 +192,17 @@ function StartupScale()
             SetOption('ui_scale', Nearest(display))
         end
     end
-    local gameScale = Options().ui_scale or 1
     if options.menu_scale == nil then
-        SetOption('menu_scale', gameScale)
+        SetOption('menu_scale', GameScale())
     end
+end
+
+--- The layout scale the game starts with.
+function StartupScale()
+    Seed()
     inMenu = not (rawget(_G, 'SessionIsActive') and SessionIsActive())
     local scale
-    scale, textFactor = ScreenScale(gameScale)
+    scale, textFactor = ScreenScale(GameScale())
     return scale
 end
 
@@ -366,7 +388,7 @@ end
 
 function BeginScreen(menu)
     inMenu = menu
-    SetFactors(Options().ui_scale or 1)
+    SetFactors(GameScale())
 end
 
 function Apply(scale)
@@ -401,7 +423,7 @@ function OnMenuChosen(key, value, startup)
         WaitSeconds(0)
         menuPending = false
         if inMenu and not import('/scfa/modules/lua/ui/launcher/battle.lua').Leave('Options') then
-            Apply(Options().ui_scale or 1)
+            Apply(GameScale())
         end
     end)
 end
@@ -441,7 +463,7 @@ end
 --- The window was resized: the layout scale follows the room the HUD has. Returns whether the scale changed (the
 --- interface was then laid out again for it).
 function OnWindowResized()
-    return Apply(Options().ui_scale or 1)
+    return Apply(GameScale())
 end
 
 --- The display scale changed (the window went to another display, or the system's scale changed).
