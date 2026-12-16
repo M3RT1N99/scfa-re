@@ -120,18 +120,20 @@ namespace moho::render
           "Draws the 3D world at a fraction of the window size and scales it up before the interface is drawn, "
           "so the interface and text stay sharp. With temporal anti-aliasing on, the picture is rebuilt from the "
           "last frames; otherwise it is upscaled by a sharp filter. A cheap way to gain frame rate on a weak graphics "
-          "card or at 4K. Render only, never affects the game. Takes effect at once.";
+          "card or at 4K. Automatic takes the size that leaves about 1.5 million pixels, and the whole window where it "
+          "has fewer. Render only, never affects the game. Takes effect at once.";
         feature.console = "ren_RenderScale";
         feature.numericKeys = true;
         feature.after = "texture_anisotropy";
         feature.states = {
+          {"Automatic", "0", "0"},
           {"100%", "100", "1"},
           {"85%", "85", "0.85"},
           {"75%", "75", "0.75"},
           {"67%", "67", "0.67"},
           {"50%", "50", "0.5"}
         };
-        feature.defaultLevel = 0;
+        feature.defaultLevel = 1; // 100%; a Low class device starts on Automatic (DeviceClass.cpp)
         SupportOn(feature, true, true, true);
         RegisterFeature(feature);
       }

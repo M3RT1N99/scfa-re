@@ -66,9 +66,13 @@ namespace moho
         ren_RenderScale = 2.0f / 3.0f;
       } else if (value == "50") {
         ren_RenderScale = 0.5f;
+      } else if (value == "auto") {
+        ren_RenderScale = 0.0f;
       } else {
         scfa::Warnf(
-          "/renderscale %s is not 100, 85, 75, 67 or 50; the render scale stays at %.2f", value.c_str(), ren_RenderScale
+          "/renderscale %s is not auto, 100, 85, 75, 67 or 50; the render scale stays at %.2f",
+          value.c_str(),
+          ren_RenderScale
         );
       }
     }
@@ -89,14 +93,19 @@ namespace moho
     HeadState gHeads[2];
   } // namespace
 
-  float REN_GetRenderScaleFactor()
+  float REN_GetRenderScaleFactor(
+    const int windowWidth,
+    const int windowHeight
+  )
   {
     ApplyCommandLine();
     // Temporal anti-aliasing draws the world at this scale itself and rebuilds the full view in its resolve.
     if (TemporalAA::Get().IsActive()) {
       return 1.0f;
     }
-    return scfa::gal::RenderScaleFactorFor(REN_RequestedRenderScale()); // ren_RenderScale, or ren_BackdropScale
+    return scfa::gal::RenderScaleFactorFor(
+      REN_RequestedRenderScale(static_cast<float>(windowWidth), static_cast<float>(windowHeight))
+    );
   }
 
   namespace
@@ -119,16 +128,16 @@ namespace moho
   )
   {
     frame = ScaledWorldFrame();
-    const float factor = REN_GetRenderScaleFactor();
     scfa::gal::Device* const galDevice = device.GetGalDevice();
     // The frame dump (dump_Frame / dump_Frames) accumulates the viewport's own frame-sized target: it is drawn at full
     // size while it runs.
-    if (factor >= 0.999f || galDevice == nullptr || head < 0 || head > 1 || dump_frameRate != 0) {
+    if (galDevice == nullptr || head < 0 || head > 1 || dump_frameRate != 0) {
       return false;
     }
     const int windowWidth = device.GetHeadWidth(static_cast<unsigned int>(head));
     const int windowHeight = device.GetHeadHeight(static_cast<unsigned int>(head));
-    if (windowWidth < 16 || windowHeight < 16) {
+    const float factor = REN_GetRenderScaleFactor(windowWidth, windowHeight);
+    if (factor >= 0.999f || windowWidth < 16 || windowHeight < 16) {
       return false;
     }
 

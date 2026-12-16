@@ -27,8 +27,9 @@ namespace moho
   // `limit` (frames per second, 0 = none) with backdrop mode's limit applied.
   [[nodiscard]] float REN_BackdropFrameLimit(float limit);
 
-  // The render scale the world is drawn at: ren_RenderScale, or backdrop mode's when that is smaller.
-  [[nodiscard]] float REN_RequestedRenderScale();
+  // The render scale a view of this size is drawn at: ren_RenderScale (0: Automatic, by the size), or backdrop mode's
+  // when that is smaller.
+  [[nodiscard]] float REN_RequestedRenderScale(float width, float height);
 
   // A game session starts: backdrop mode is off until the launcher asks for it again.
   void REN_ResetBackdrop();

@@ -2,17 +2,21 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 // The Visual preset against the render feature registry the engine builds (issue #553): every feature the presets'
 // table names is registered, each preset gives it a state it has, and Balanced and Original really move the costly
-// features off their Enhanced default. Linked with the engine, so the registrations are the shipped ones.
+// features off their Enhanced default. The same for what each class of device starts on (issue #666). Linked with the
+// engine, so the registrations are the shipped ones.
 
 #include <string>
 #include <gtest/gtest.h>
 
+#include "moho/render/DeviceClass.h"
 #include "moho/render/RenderFeatures.h"
 
 using moho::render::Api;
+using moho::render::DeviceClass;
 using moho::render::FeaturePresetLevel;
 using moho::render::FindFeature;
 using moho::render::PresetStateKey;
+using moho::render::StartingStateKey;
 using moho::render::Supported;
 using moho::render::VisualPreset;
 using moho::render::VisualPresetFeatureCount;
@@ -73,6 +77,27 @@ namespace
       const auto level = FeaturePresetLevel(*detail, Api::D3D9, preset);
       ASSERT_LT(static_cast<std::size_t>(level), detail->states.size());
       EXPECT_EQ(detail->states[static_cast<std::size_t>(level)].key, preset == VisualPreset::Enhanced ? "1" : "0");
+    }
+  }
+
+  // A key no state has would quietly leave the registered default, on a Low device the unlimited one.
+  TEST(
+    VisualPresetRegistry,
+    EveryClassStartsOnAStateTheFeatureHas
+  )
+  {
+    for (const char* const key : {"render_scale", "fps_limit"}) {
+      const moho::render::Feature* const feature = FindFeature(key);
+      ASSERT_NE(feature, nullptr) << key;
+      const std::string& registered = feature->states[static_cast<std::size_t>(feature->defaultLevel)].key;
+      EXPECT_EQ(registered, StartingStateKey(key, DeviceClass::High)) << key;
+      EXPECT_EQ(registered, StartingStateKey(key, DeviceClass::Medium)) << key;
+      const char* const low = StartingStateKey(key, DeviceClass::Low);
+      bool found = false;
+      for (const moho::render::FeatureState& state : feature->states) {
+        found = found || state.key == low;
+      }
+      EXPECT_TRUE(found) << key << " has no state " << low;
     }
   }
 
