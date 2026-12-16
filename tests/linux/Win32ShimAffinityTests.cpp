@@ -4,7 +4,8 @@
 // Windows does: a superset of the process's set that doesn't follow it, and narrowing the process
 // with SetProcessAffinityMask changes the process mask alone. On Linux both masks come from the
 // online CPUs read at every call (#633), so a CPU that goes offline leaves them. And the main thread's pin stays
-// off the threads it starts, as on Windows.
+// off the threads it starts, as on Windows. What keeps the game on a phone's fast cores (moho/core/ThreadPlacement.h)
+// is tested here too: setting the CPUs of threads that run already, and reading the kernel's rating of each CPU.
 
 #include <gtest/gtest.h>
 
@@ -20,10 +21,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <latch>
 #include <optional>
 #include <string>
 #include <unistd.h>
+#include <vector>
 
 #include "platform/posix/SystemPosix.h"
 #endif
@@ -169,5 +173,56 @@ TEST(
   (void)std::remove(list.c_str());
   EXPECT_EQ(CpuMasksFromOnlineList(list.c_str()), (CpuMasks{recorded, recorded}));
   (void)::rmdir(folder.c_str());
+}
+
+TEST(
+  ThreadAffinity,
+  EveryThreadGetsItsCpusWhileItRuns
+)
+{
+  const std::uint64_t all = platform::posix::ThreadCpuMask();
+  const std::uint64_t lowest = all & (~all + 1u);
+  if (all == lowest) {
+    GTEST_SKIP() << "the process has one CPU";
+  }
+
+  std::latch running{1};
+  std::latch set{1};
+  std::uint64_t given = 0;
+  std::thread other([&] {
+    running.count_down();
+    set.wait();
+    given = platform::posix::ThreadCpuMask();
+  });
+  running.wait();
+  platform::posix::SetEveryThreadsCpuMask(lowest);
+  const std::uint64_t own = platform::posix::ThreadCpuMask();
+  set.count_down();
+  other.join();
+  platform::posix::SetEveryThreadsCpuMask(all);
+
+  EXPECT_EQ(given, lowest);
+  EXPECT_EQ(own, lowest);
+  EXPECT_EQ(platform::posix::ThreadCpuMask(), all);
+}
+
+TEST(
+  CpuSpeeds,
+  AreReadInTheirOrderUpToTheLastCpu
+)
+{
+  std::string cpus = testing::TempDir() + "scfa_cpus_XXXXXX";
+  ASSERT_NE(::mkdtemp(cpus.data()), nullptr);
+  EXPECT_TRUE(platform::posix::CpuSpeeds(cpus).empty()); // as on a PC, whose kernel rates none
+
+  const std::vector<unsigned> speeds{355, 355, 715, 1024};
+  for (std::size_t cpu = 0; cpu < speeds.size(); ++cpu) {
+    const std::filesystem::path folder = cpus + "/cpu" + std::to_string(cpu);
+    ASSERT_TRUE(std::filesystem::create_directory(folder));
+    std::ofstream(folder / "cpu_capacity") << speeds[cpu] << '\n';
+  }
+  ASSERT_TRUE(std::filesystem::create_directory(cpus + "/cpufreq")); // the kernel's own folder beside them
+  EXPECT_EQ(platform::posix::CpuSpeeds(cpus), speeds);
+  std::filesystem::remove_all(cpus);
 }
 #endif

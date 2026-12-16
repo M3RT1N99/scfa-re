@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #pragma once
 
+#include "platform/PlatformDefines.h"
+
 namespace moho
 {
   /**
@@ -49,4 +51,14 @@ namespace moho
 
   /// True when `LockAssignedProcessCpus` found the process confined.
   [[nodiscard]] bool ProcessCpusAreLocked() noexcept;
+
+#if SCFA_PLATFORM_ANDROID // a phone's cores differ in speed, and Android sets an app's threads on others
+  /**
+   * Added in our engine implementation: keeps the game's threads on a phone's fast cores (FastCores.h) while
+   * `sys_FastCores` is on. Called each frame on the main thread and looks once a second: Android gives a process's
+   * threads other CPUs as the player leaves the app and comes back (kernels before Linux 6.2 forget a thread's own with
+   * that), and a core it pauses comes back too.
+   */
+  void KeepToFastCores();
+#endif
 } // namespace moho

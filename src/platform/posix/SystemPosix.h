@@ -65,6 +65,19 @@ namespace platform::posix
    */
   [[nodiscard]] std::uint64_t SetThreadCpuMask(std::uint64_t mask) noexcept;
 
+#if SCFA_PLATFORM_LINUX // Linux keeps CPUs for each thread and rates their speed, macOS has neither
+  /// The CPUs the calling thread may run on now.
+  [[nodiscard]] std::uint64_t ThreadCpuMask() noexcept;
+
+  /// Restricts every thread of the process to `mask`, where SetProcessCpuMask reaches the calling thread and the ones
+  /// it starts from then on.
+  void SetEveryThreadsCpuMask(std::uint64_t mask) noexcept;
+
+  /// The kernel's rating of each CPU's speed, cpu0's first, the fastest 1024; empty where it rates none, as on a PC.
+  /// `cpus` is the sysfs folder it is read from.
+  [[nodiscard]] std::vector<unsigned> CpuSpeeds(const std::string& cpus = "/sys/devices/system/cpu");
+#endif
+
   /// The logical CPUs of each physical core (SMT siblings share one), in CPU order.
   [[nodiscard]] std::vector<std::uint64_t> CoreCpuMasks();
 
