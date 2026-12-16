@@ -27,3 +27,7 @@ set_target_properties(scfa_setup_core PROPERTIES FOLDER "tools")
 add_executable(scfa_re_setup SetupMain.cpp)
 target_link_libraries(scfa_re_setup PRIVATE scfa_setup_core scfa_codegen)
 set_target_properties(scfa_re_setup PROPERTIES OUTPUT_NAME "scfa-re-setup" FOLDER "tools")
+if(SCFA_PLATFORM_WINDOWS)
+  # The game's icon.
+  target_sources(scfa_re_setup PRIVATE "${PROJECT_SOURCE_DIR}/src/moho/app/MohoResources.rc")
+endif()

@@ -1,4 +1,4 @@
-// Win32 resource script for the engine executable.
+// Win32 resource script for the icon of our Windows programs: the engine, its editor and scfa-re-setup.
 //
 // It is a *named* resource, not a numeric id, which is what an .rc line
 // produces when the symbol on the left is not #defined - so the original script
@@ -12,5 +12,6 @@
 // has no icon, and Windows falls back to the generic default in the caption bar
 // and the taskbar.
 //
-// faicon.ico was rebuilt from that GROUP_ICON and its nine ICON resources.
+// faicon.ico is the project's logo (docs/images/logo.png) in the sizes Windows shows at its display scales: 16, 20, 24,
+// 32, 40, 48 and 64 pixels as 32-bit bitmaps, and 256 as a PNG.
 IDI_WIN_FAICON ICON "res/faicon.ico"

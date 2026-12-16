@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The first start's page, in the in-game launcher's look: its bar with the emblem, and the game files in a dialog's
-     panel (launcher.lua's top bar and rail, widgets.lua's Modal). -->
+<!-- The first start's page, in the in-game launcher's look: its bar, here with the app's icon, and the game files in a
+     dialog's panel (launcher.lua's top bar and rail, widgets.lua's Modal). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -23,10 +23,10 @@
             android:paddingEnd="24dp">
 
             <ImageView
-                android:layout_width="36dp"
-                android:layout_height="36dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:importantForAccessibility="no"
-                android:src="@drawable/emblem" />
+                android:src="@mipmap/ic_launcher" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
