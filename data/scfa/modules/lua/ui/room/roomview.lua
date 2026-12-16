@@ -925,8 +925,6 @@ function LobbyView:RefreshMap()
         local ok, scenario = pcall(MapUtil.LoadScenario, file)
         self.scenario = ok and scenario or false
         if self.scenario then
-            self.preview:SetScenario(self.scenario, true)
-            pcall(api.ConfigureMapListeners, self.preview, self.scenario)
             Theme.SetText(self.mapName, LOC(self.scenario.name or file))
             local armies = MapUtil.GetArmies(self.scenario) or {}
             local width = self.scenario.size and math.floor(self.scenario.size[1] / 51.2 + 0.5) or 0
@@ -949,7 +947,13 @@ function LobbyView:RefreshMap()
             end
         end
     end
-    if self.scenario then
+    -- FAF's picture shows every mark it makes, so a hidden one (another side is open) gets them when it shows again.
+    if self.scenario and not self.preview:IsHidden() then
+        if self.pictured ~= self.scenario then
+            self.pictured = self.scenario
+            self.preview:SetScenario(self.scenario, true)
+            pcall(api.ConfigureMapListeners, self.preview, self.scenario)
+        end
         pcall(api.ShowMapPositions, self.preview, self.scenario)
     end
     local host = api.IsHost()
