@@ -110,6 +110,8 @@ Box and Plus (`src/platform/touch/Rail.h`), at the top left in the look of FAF's
 
 A tap lights a button for the next action, which puts it out, as does a second tap. Held, a button counts until it goes up and 150 ms after, as a thumb and a finger often lift together; a thumb may hold Plus while another finger taps. An action that has no use for a button leaves it lit: a pan, the handle's tap, and in the draft its plans, so that a lit Plus waits for the tick. FAF's orders panel has the attack-move, for factories too, where it sets the rally point (the `orders.lua` hook), so the rail has no Attack.
 
+Under these stand **Keys** and the key actions the player put beside it (`griffkeys.lua`), as a touch screen has no keyboard. Keys opens a panel of FAF's key actions, with FAF's words for each; it leaves out what FAF's panels have a button for or Griff a gesture, what acts where the mouse is, and what FAF's developers have keys for. A tap runs one, as its key does. A rest puts it beside Keys as a button of its own or takes it out, at most seven of them, which the profile keeps; Distribute orders (the key G, "Spread attack" here) is there from the start, and spreads the orders of the selected unit that has the most.
+
 ### The draft
 
 With Griff a build icon of FAF's construction panel opens Griff's draft instead of FAF's ghost (`src/moho/ui/GriffDraft.h`): buildings are planned on the map first, and nothing is ordered until the tick.
@@ -138,7 +140,8 @@ Griff has no Ctrl to make a control group with, so groups 1, 2 and 3 always show
 
 Everything Griff shows is FAF's UI, in FAF's look and at the HUD's scale:
 
-- the rail, the Undo button, and the draft's tick and cross above the construction panel, made as FAF's orders panel makes its buttons (`griffhud.lua`); its hints where FAF prints its own messages;
+- the rail, the Undo button, Keys and its actions, and the draft's tick and cross above the construction panel, made as FAF's orders panel makes its buttons (`griffhud.lua`); its hints where FAF prints its own messages;
+- the panel of key actions, in FAF's popup (`griffkeys.lua`);
 - the handle, a resting finger's ring, a route being drawn as FAF's command graph draws an ordered one with its label in FAF's tooltip, the draft's plans and Box's box over deposits (`griffmap.lua`);
 - the groups' icons (`griffgroups.lua`).
 
