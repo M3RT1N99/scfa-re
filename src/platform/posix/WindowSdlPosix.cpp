@@ -247,6 +247,7 @@ namespace
   /// What goes on once the player has left the app (platform::background::Set), and whether they are in it.
   platform::background::Need gGoesOn = platform::background::Need::Nothing;
   bool gPlayerIsHere = true;
+  bool gPlayerCameBack = false; ///< since TakeGraphicsReset asked last
 
   [[nodiscard]] const char* GoesOnText()
   {
@@ -281,6 +282,7 @@ namespace
       (void)std::strftime(clock, sizeof(clock), "%H:%M:%S", &local);
       gPlayerIsHere = event->type == SDL_EVENT_DID_ENTER_FOREGROUND;
       if (gPlayerIsHere) {
+        gPlayerCameBack = true;
         scfa::Logf("The player is back in the app at %s", clock);
       } else {
         scfa::Logf("The player left the app at %s: %s", clock, GoesOnText());
@@ -677,5 +679,20 @@ void platform::background::Set(
 bool platform::background::PlayerIsHere() noexcept
 {
   return gPlayerIsHere;
+}
+
+bool platform::background::TakeGraphicsReset()
+{
+  if (!gPlayerCameBack) {
+    return false;
+  }
+  gPlayerCameBack = false;
+  bool asked = false;
+  (void)CallActivity(
+    "takeGraphicsReset", "()Z", [&asked](JNIEnv* const env, const jobject activity, const jmethodID method) {
+    asked = env->CallBooleanMethod(activity, method) == JNI_TRUE;
+  }
+  );
+  return asked;
 }
 #endif

@@ -1578,6 +1578,9 @@ void CScApp::Main()
 
 #if SCFA_PLATFORM_ANDROID // a phone stops an app the player leaves (platform/Background.h)
   TellWhatGoesOn(); // before the session's step, which loads for seconds with the window system's events read in it
+  if (platform::background::TakeGraphicsReset()) {
+    moho::CON_Execute("UI_Lua import('/lua/options/optionslogic.lua').ScfaResetGraphics()");
+  }
 #endif
   if (!moho::WLD_Frame(smoothedFrameSeconds) && gShellApp != nullptr) {
     gShellApp->ExitMainLoop();

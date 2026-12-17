@@ -454,34 +454,48 @@ function ScfaToggleFullscreen(fullscreen, save)
     end
 end
 
--- /resetgraphics: the Video options go back to what this device starts on, as if the player had pressed Defaults and
--- Apply there. It is for settings that leave no picture to reach them in; the Android app starts the game with it from
--- its icon's menu (Reset graphics). The displays stay as they are. Every game gets a new Lua state, whose options are
--- applied as at the start, so the front end's data remembers that the reset is done.
+-- The Video options go back to what this device starts on, as if the player had pressed Defaults and Apply there. It is
+-- for settings that leave no picture to reach them in. The displays stay as they are. /resetgraphics does it at the
+-- start; every game gets a new Lua state, whose options are applied as at the start, so the front end's data remembers
+-- that it is done. The Android app has it in its icon's menu (Reset graphics), also for a game that runs.
 do
     local resetField = 'scfa_graphics_reset'
     local kept = { primary_adapter = true, secondary_adapter = true }
     local baseApply = Apply
 
-    function Apply(startup)
-        if startup and HasCommandLineArg and HasCommandLineArg('/resetgraphics') and not GetFrontEndData(resetField) then
-            local data = GetOptionsData()
-            if scfaDevice then
-                SetFrontEndData(resetField, true)
-                local wanted = {}
-                for key, value in GetCurrent() do
-                    wanted[key] = value
-                end
-                for _, item in data.video.items do
-                    if item.default ~= nil and not kept[item.key] then
-                        wanted[item.key] = item.default
-                    end
-                end
-                LOG('options: /resetgraphics, the Video options are back on what a device of the ' .. scfaDevice.class
-                    .. ' class starts with')
-                SetCurrent(wanted)
+    --- Whether it could: the engine names the device's class.
+    local function PutBack()
+        local data = GetOptionsData()
+        if not scfaDevice then
+            return false
+        end
+        local wanted = {}
+        for key, value in GetCurrent() do
+            wanted[key] = value
+        end
+        for _, item in data.video.items do
+            if item.default ~= nil and not kept[item.key] then
+                wanted[item.key] = item.default
             end
         end
+        LOG('options: graphics reset, the Video options are back on what a device of the ' .. scfaDevice.class
+            .. ' class starts with')
+        SetCurrent(wanted)
+        return true
+    end
+
+    function Apply(startup)
+        if startup and HasCommandLineArg and HasCommandLineArg('/resetgraphics') and not GetFrontEndData(resetField)
+            and PutBack() then
+            SetFrontEndData(resetField, true)
+        end
         return baseApply(startup)
+    end
+
+    --- In a game that runs, for the engine (CScApp.cpp), when the player comes back from the Android icon's menu.
+    function ScfaResetGraphics()
+        if PutBack() then
+            baseApply()
+        end
     end
 end

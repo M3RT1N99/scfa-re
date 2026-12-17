@@ -27,5 +27,7 @@ namespace platform::background
   void Set(Need need);
   /** Whether the player is in the app, on the main thread. */
   [[nodiscard]] bool PlayerIsHere() noexcept;
+  /** Once: whether they came back from Reset graphics in the app icon's menu, on the main thread. */
+  [[nodiscard]] bool TakeGraphicsReset();
 #endif
 } // namespace platform::background

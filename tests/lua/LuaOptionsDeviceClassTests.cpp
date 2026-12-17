@@ -263,5 +263,10 @@ namespace
     Run("Apply(true)");
     EXPECT_EQ(Str("return Held()"), "75 off false true 2");
     EXPECT_EQ(Num("return applied"), 3.0);
+    // The Android app's icon's menu, while the game runs: at once, and as often as it is asked.
+    Run("ScfaResetGraphics()");
+    EXPECT_EQ(Str("return Held()"), "0 fps60 false true 1");
+    EXPECT_EQ(Str("return GetCurrent().primary_adapter"), "windowed");
+    EXPECT_EQ(Num("return applied"), 4.0);
   }
 } // namespace

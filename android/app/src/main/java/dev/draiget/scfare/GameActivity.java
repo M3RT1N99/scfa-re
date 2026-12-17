@@ -72,6 +72,11 @@ public class GameActivity extends SDLActivity {
         return true;
     }
 
+    /** Whether Reset graphics brought the player back to a game that runs (src/platform/Background.h, as shareLogs). */
+    public boolean takeGraphicsReset() {
+        return ResetGraphicsActivity.takeRequest(this);
+    }
+
     /** What goes on once the player has left the app (src/platform/Background.h, from the engine's thread). */
     public void keepRunning(int need) {
         runOnUiThread(() -> KeepRunning.need(this, KeepRunning.Need.values()[need]));
