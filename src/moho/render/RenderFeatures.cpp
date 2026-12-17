@@ -15,6 +15,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/GpuDriven.h"
+#include "scfa/gal/effects/RayTracedShadows.h"
 #include "lua/LuaObject.h"
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaBinder.h"
@@ -621,6 +622,18 @@ namespace moho::render
   )
   {
     return PresetLevel(feature, api, preset);
+  }
+
+  void DecideRayTracing()
+  {
+    const DeviceVerdict& device = Gpu().device;
+    if (scfa::gal::effects::gRayTracedShadows != 0 || SetsUpRayTracing(device.deviceClass)) {
+      return;
+    }
+    scfa::gal::effects::gRayTracedShadows = -1;
+    scfa::Logf(
+      "render features: no ray tracing on the %s class (%s)", DeviceClassKey(device.deviceClass), device.reason.c_str()
+    );
   }
 
   void ApplyStartupSettings()

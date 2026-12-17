@@ -56,7 +56,10 @@ namespace scfa::gal::effects
    */
   extern bool gRayQueryShaders;
 
-  /** ren_RayTracedShadows: 1 on where the device can, 0 off (live), -1 the devices don't look (at creation). */
+  /**
+   * ren_RayTracedShadows: 1 on where the device can, 0 off (live), -1 the devices don't look (at creation; a phone or
+   * tablet starts with it, moho::render::DecideRayTracing).
+   */
   extern int gRayTracedShadows;
 
   [[nodiscard]] inline bool RayTracedShadowsWanted() noexcept
