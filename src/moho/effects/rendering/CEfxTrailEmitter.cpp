@@ -142,6 +142,7 @@ namespace moho
     , mVisible(false)
     , mLastUpdate(0u)
   {
+    mFidelities = EFFECT_Fidelities(blueprint);
     // Size the effect parameter lanes: params -> 6 floats, textures -> 2 null
     // slots, strings -> 2 empty.
     mParams.resize(TRAIL_LASTPARAM, 0.0f);
@@ -268,6 +269,7 @@ namespace moho
     const scfa::RRef nullOwner{};
     archive->Read(CEffectImpl::StaticGetClass(), static_cast<CEffectImpl*>(this), nullOwner);
     (void)archive->ReadPointer(&mTrailBlueprint, &nullOwner);
+    mFidelities = EFFECT_Fidelities(mTrailBlueprint);
 
     archive->ReadInt(&mTrailLength);
     archive->ReadFloat(&mTotalTicks);
@@ -441,7 +443,7 @@ namespace moho
    */
   void CEfxTrailEmitter::OnTick()
   {
-    if (EFFECT_LifetimeOnly()) {
+    if (EFFECT_LifetimeOnly() || !EFFECT_DrawnAt(mFidelities)) {
       if (!ProcessLifetime()) {
         ++mTrailLength; // what `CalculateVisible` does for a trail no camera sees
       }

@@ -308,6 +308,7 @@ namespace moho
     , mBeam{}
     , mIsNew(true)
   {
+    mFidelities = EFFECT_Fidelities(blueprint);
     // Size the effect parameter lanes: params -> 21 floats, textures -> 2 null
     // slots, strings -> 2 empty.
     mParams.resize(BEAM_LASTPARAM, 0.0f);
@@ -619,7 +620,8 @@ namespace moho
     // The sim's cameras and particle buffer, or a hosted beam's host's (EffectHost.h).
     const CEffectWorld world(*mManager);
     const fa::vector<GeomCamera3>& cameras = world.Cameras();
-    for (std::size_t cameraIndex = 0; cameraIndex < cameras.size(); ++cameraIndex) {
+    const std::size_t cameraCount = EFFECT_DrawnAt(mFidelities) ? cameras.size() : 0u;
+    for (std::size_t cameraIndex = 0; cameraIndex < cameraCount; ++cameraIndex) {
       if (CanSeeCam(&cameras[cameraIndex])) {
         world.ParticleBuffer()->mBeams.push_back(mBeam);
         break;

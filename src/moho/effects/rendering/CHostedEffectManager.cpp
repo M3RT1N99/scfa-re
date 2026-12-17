@@ -58,16 +58,6 @@ namespace moho
     return effect;
   }
 
-  void CHostedEffectManager::ApplyFidelity(
-    IEffect* const effect,
-    const REffectBlueprint* const blueprint
-  )
-  {
-    if (blueprint != nullptr && !EFFECT_EnabledAtFidelity(blueprint)) {
-      DestroyEffect(effect);
-    }
-  }
-
   IEffect* CHostedEffectManager::HostEmitterAt(
     const moho::math::Vector3<float>& position,
     const REmitterBlueprint* const blueprint,
@@ -78,7 +68,6 @@ namespace moho
     if (effect == nullptr) {
       return nullptr;
     }
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -95,7 +84,6 @@ namespace moho
       return nullptr;
     }
     AttachBone(*effect, std::move(target), bone);
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -114,7 +102,6 @@ namespace moho
     const VTransform boneTransform = target.BoneWorld(bone);
     effect->mMatrix.Set(boneTransform.orient_, boneTransform.pos_);
     effect->Interpolate();
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -131,7 +118,6 @@ namespace moho
     }
     effect->SetNParam(0, &target.Current().pos_.x, 3);
     effect->Interpolate();
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -147,7 +133,6 @@ namespace moho
       return nullptr;
     }
     Attach(*effect, std::move(target));
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -167,7 +152,6 @@ namespace moho
       return nullptr;
     }
     AttachBone(*effect, std::move(target), bone);
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -183,7 +167,6 @@ namespace moho
     if (effect == nullptr) {
       return nullptr;
     }
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -229,7 +212,6 @@ namespace moho
     const float targetLane[3] = {targetTransform.pos_.x, targetTransform.pos_.y, targetTransform.pos_.z};
     effect->SetNParam(0, sourceLane, 3);
     effect->SetNParam(3, targetLane, 3);
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 
@@ -254,7 +236,6 @@ namespace moho
     AttachBone(*effect, std::move(source), sourceBone);
     effect->mEnd.mParentBoneIndex = targetBone < 0 ? 0 : targetBone;
     mFollows[effect].end = std::move(target);
-    ApplyFidelity(effect, blueprint);
     return effect;
   }
 

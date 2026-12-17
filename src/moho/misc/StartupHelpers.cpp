@@ -1570,9 +1570,16 @@ moho::MovieManagerPresentHook moho::sMovieManagerPresent = nullptr;
 
 // Added in our engine implementation (dedicated-server plan WPL.4): the
 // `graphics_Fidelity` option stays with the sim side, whose effect manager
-// gates emitters by it (CEffectManagerImpl.cpp); the client's console variable
-// and fidelity setup write it. Device caps and the options apply later.
+// gates emitters by it (CEffectManagerImpl.cpp); the client's fidelity setup
+// writes it. Device caps and the options apply later.
 std::int32_t moho::graphics_Fidelity = 2;
+
+namespace
+{
+  // Here for a headless build too: a replay's checksums are the same at every level.
+  moho::TConVar<int>
+    gTConVar_graphics_Fidelity("graphics_Fidelity", "current graphics fidelity setting", &moho::graphics_Fidelity);
+} // namespace
 
 /**
  * FAForever launch-patch wrapper around `Sim::Create`. After the sim is built, it scans the terrain heightfield for its
