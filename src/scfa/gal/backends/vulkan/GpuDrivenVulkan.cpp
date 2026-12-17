@@ -130,6 +130,7 @@ namespace scfa::gal
     [[nodiscard]] VkShaderModule CompileModule(
       VkDevice device,
       const VkPhysicalDeviceLimits& limits,
+      const bool rayQueries,
       const GpuProgramDesc& desc,
       const char* const entry,
       const wchar_t* const profile,
@@ -145,9 +146,10 @@ namespace scfa::gal
         L"-spirv",
         L"-fvk-use-dx-layout",
         // Added in our engine implementation (ren_RayTracedShadows): ray queries need
-        // Vulkan 1.2's SPIR-V.
-        (std::string_view(desc.source, desc.sourceBytes).contains("RayQuery<")) ? L"-fspv-target-env=vulkan1.2"
-                                                                                : L"-fspv-target-env=vulkan1.1",
+        // Vulkan 1.2's SPIR-V. A source also holds them, unused, on a device without (SCFA_RAY_QUERY).
+        (rayQueries && std::string_view(desc.source, desc.sourceBytes).contains("RayQuery<"))
+          ? L"-fspv-target-env=vulkan1.2"
+          : L"-fspv-target-env=vulkan1.1",
         L"-fvk-b-shift",
         L"0",
         L"0",
@@ -532,7 +534,8 @@ namespace scfa::gal
 
     if (desc.computeEntry != nullptr) {
       program->mComputeEntry = desc.computeEntry;
-      program->mCompute = CompileModule(mDevice, mProperties.limits, desc, desc.computeEntry, L"cs_6_0", false);
+      program->mCompute =
+        CompileModule(mDevice, mProperties.limits, mRayQuery, desc, desc.computeEntry, L"cs_6_0", false);
       if (program->mCompute == VK_NULL_HANDLE) {
         return {};
       }
@@ -558,8 +561,8 @@ namespace scfa::gal
     }
     program->mVertexEntry = desc.vertexEntry;
     program->mPixelEntry = desc.pixelEntry;
-    program->mVertex = CompileModule(mDevice, mProperties.limits, desc, desc.vertexEntry, L"vs_6_0", true);
-    program->mPixel = CompileModule(mDevice, mProperties.limits, desc, desc.pixelEntry, L"ps_6_0", false);
+    program->mVertex = CompileModule(mDevice, mProperties.limits, mRayQuery, desc, desc.vertexEntry, L"vs_6_0", true);
+    program->mPixel = CompileModule(mDevice, mProperties.limits, mRayQuery, desc, desc.pixelEntry, L"ps_6_0", false);
     if (program->mVertex == VK_NULL_HANDLE || program->mPixel == VK_NULL_HANDLE) {
       return {};
     }

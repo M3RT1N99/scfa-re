@@ -59,6 +59,7 @@
 #include "scfa/gal/RenderTargetContext.hpp"
 #include "scfa/gal/TextureContext.h"
 #include "scfa/gal/VertexBufferContext.hpp"
+#include "Vulkan11.h"
 #include "VulkanFrameFailure.h"
 #include "VulkanAttachmentBarrier.h"
 #include "VulkanLimits.h"
@@ -127,6 +128,43 @@ namespace scfa::gal
     constexpr std::uint32_t kTextureBindings = effects::kMaxTextureSlots; // set 0, bindings 0..63
     constexpr std::uint32_t kSamplerBindings = effects::kMaxSamplerSlots; // set 0, bindings 64..127
     constexpr std::uint32_t kZeroBinding = 15U;                           // vertex binding of missing inputs
+
+    /** Diagnostics: SCFA_GAL_VULKAN_11=1 has a device with more than Vulkan 1.1 go the way of one without. */
+    [[nodiscard]] bool OnlyVulkan11()
+    {
+      static const char* const asked = std::getenv(SCFA_ENV("GAL_VULKAN_11"));
+      return asked != nullptr && asked[0] == '1';
+    }
+
+    /** The Vulkan version the backend uses `device` with. */
+    [[nodiscard]] std::uint32_t DeviceVersion(
+      const VkPhysicalDevice device
+    )
+    {
+      VkPhysicalDeviceProperties properties{};
+      Vk().vkGetPhysicalDeviceProperties(device, &properties);
+      return OnlyVulkan11() ? std::min(properties.apiVersion, vulkan::kOldestVulkan) : properties.apiVersion;
+    }
+
+    /** Whether a device below Vulkan 1.3 has the two things Vulkan11.h has no stand-in for. */
+    [[nodiscard]] bool ServesBefore13(
+      const VkPhysicalDevice device
+    )
+    {
+      if (DeviceVersion(device) < vulkan::kOldestVulkan) {
+        return false;
+      }
+      VkPhysicalDeviceTimelineSemaphoreFeatures timeline{};
+      timeline.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
+      VkPhysicalDeviceScalarBlockLayoutFeatures scalar{};
+      scalar.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SCALAR_BLOCK_LAYOUT_FEATURES;
+      scalar.pNext = &timeline;
+      VkPhysicalDeviceFeatures2 features{};
+      features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+      features.pNext = &scalar;
+      Vk().vkGetPhysicalDeviceFeatures2(device, &features); // a driver without them leaves them false
+      return timeline.timelineSemaphore == VK_TRUE && scalar.scalarBlockLayout == VK_TRUE;
+    }
 
     [[nodiscard]] bool CommandLineHas(
       const char* const option
@@ -593,8 +631,8 @@ namespace scfa::gal
     if (Vk().vkEnumerateInstanceVersion != nullptr) {
       Vk().vkEnumerateInstanceVersion(&version);
     }
-    if (version < VK_API_VERSION_1_3) {
-      ThrowError("DeviceVulkan.cpp", __LINE__, "the Vulkan loader is older than 1.3");
+    if (version < vulkan::kOldestVulkan) {
+      ThrowError("DeviceVulkan.cpp", __LINE__, "the Vulkan loader is older than 1.1");
     }
 
     std::vector<const char*> extensions{VK_KHR_SURFACE_EXTENSION_NAME, vulkan::PlatformSurfaceExtension()};
@@ -635,7 +673,7 @@ namespace scfa::gal
     application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     application.pApplicationName = "Forged Alliance";
     application.pEngineName = "Moho";
-    application.apiVersion = VK_API_VERSION_1_3;
+    application.apiVersion = OnlyVulkan11() ? VK_API_VERSION_1_1 : VK_API_VERSION_1_3;
     VkInstanceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
     info.flags = instanceFlags;
@@ -672,11 +710,10 @@ namespace scfa::gal
       ThrowError("DeviceVulkan.cpp", __LINE__, "no Vulkan device");
     }
 
-    // A device with Vulkan 1.3 and a queue that draws and presents to head 0.
+    // A device with Vulkan 1.3, or with what the backend needs of an older one, and a queue that draws and
+    // presents to head 0.
     const auto usable = [&](const VkPhysicalDevice device, std::uint32_t& family) {
-      VkPhysicalDeviceProperties properties{};
-      Vk().vkGetPhysicalDeviceProperties(device, &properties);
-      if (properties.apiVersion < VK_API_VERSION_1_3) {
+      if (DeviceVersion(device) < VK_API_VERSION_1_3 && !ServesBefore13(device)) {
         return false;
       }
       std::uint32_t families = 0U;
@@ -737,7 +774,8 @@ namespace scfa::gal
         VK_API_VERSION_MAJOR(properties.apiVersion),
         VK_API_VERSION_MINOR(properties.apiVersion),
         canDraw ? "can draw to the game's window"
-                : "can't draw to the game's window (needs Vulkan 1.3 and present support)"
+                : "can't draw to the game's window (needs present support and Vulkan 1.3, or 1.1 with timeline "
+                  "semaphores and scalar block layout)"
       );
       if (properties.apiVersion < VK_API_VERSION_1_3) {
         // Which parts of 1.3 the driver has all the same.
@@ -785,10 +823,14 @@ namespace scfa::gal
       ThrowError(
         "DeviceVulkan.cpp",
         __LINE__,
-        ("no graphics card can draw to the game's window with Vulkan 1.3: " + cards).c_str()
+        ("no graphics card has what the game draws with (Vulkan 1.3, or 1.1 with timeline semaphores and scalar "
+         "block layout): " +
+         cards)
+          .c_str()
       );
     }
     Vk().vkGetPhysicalDeviceProperties(mPhysical, &mProperties);
+    mProperties.apiVersion = DeviceVersion(mPhysical);
 
     // The driver's own name and version text (Vulkan 1.2); driverVersion's
     // encoding is vendor-specific.
@@ -803,6 +845,7 @@ namespace scfa::gal
 
   void DeviceVulkan::CreateLogicalDevice()
   {
+    const bool before13 = mProperties.apiVersion < VK_API_VERSION_1_3;
     VkPhysicalDeviceVulkan13Features available13{};
     available13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
     // Added in our engine implementation (ren_RayTracedShadows): inline ray queries need these two, and
@@ -818,13 +861,14 @@ namespace scfa::gal
     available12.pNext = &available13;
     VkPhysicalDeviceFeatures2 available{};
     available.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-    available.pNext = &available12;
+    available.pNext = before13 ? nullptr : &available12;
     Vk().vkGetPhysicalDeviceFeatures2(mPhysical, &available);
     // scalarBlockLayout: $Globals keeps Direct3D's constant-buffer packing
     // (-fvk-use-dx-layout), which std140 rules do not allow.
     if (
-      available13.dynamicRendering != VK_TRUE || available13.synchronization2 != VK_TRUE ||
-      available12.timelineSemaphore != VK_TRUE || available12.scalarBlockLayout != VK_TRUE
+      !before13 && // else ServesBefore13 has looked
+      (available13.dynamicRendering != VK_TRUE || available13.synchronization2 != VK_TRUE ||
+       available12.timelineSemaphore != VK_TRUE || available12.scalarBlockLayout != VK_TRUE)
     ) {
       ThrowError(
         "DeviceVulkan.cpp",
@@ -843,9 +887,16 @@ namespace scfa::gal
     features12.timelineSemaphore = VK_TRUE;
     features12.scalarBlockLayout = VK_TRUE;
     features12.samplerMirrorClampToEdge = available12.samplerMirrorClampToEdge;
+    VkPhysicalDeviceTimelineSemaphoreFeatures timelineFeature{};
+    timelineFeature.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES;
+    timelineFeature.timelineSemaphore = VK_TRUE;
+    VkPhysicalDeviceScalarBlockLayoutFeatures scalarFeature{};
+    scalarFeature.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SCALAR_BLOCK_LAYOUT_FEATURES;
+    scalarFeature.pNext = &timelineFeature;
+    scalarFeature.scalarBlockLayout = VK_TRUE;
     VkPhysicalDeviceFeatures2 features{};
     features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-    features.pNext = &features12;
+    features.pNext = before13 ? static_cast<void*>(&scalarFeature) : &features12;
     features.features.samplerAnisotropy = available.features.samplerAnisotropy;
     features.features.fillModeNonSolid = available.features.fillModeNonSolid;
     // Without BC textures (phones' GPUs mostly: the Galaxy S22's Xclipse 920 has ETC2 and ASTC), BC1 to BC3,
@@ -904,6 +955,16 @@ namespace scfa::gal
     if (hasExtension("VK_KHR_portability_subset")) {
       extensions.push_back("VK_KHR_portability_subset");
     }
+    if (before13) { // what features12 asks for, as the extensions it came from
+      for (const char* const name :
+           {VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME,
+            VK_EXT_SCALAR_BLOCK_LAYOUT_EXTENSION_NAME,
+            VK_KHR_SAMPLER_MIRROR_CLAMP_TO_EDGE_EXTENSION_NAME}) {
+        if (hasExtension(name)) {
+          extensions.push_back(name);
+        }
+      }
+    }
     VkPhysicalDeviceRayQueryFeaturesKHR rayQueryFeatures{};
     rayQueryFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
     rayQueryFeatures.rayQuery = VK_TRUE;
@@ -934,8 +995,11 @@ namespace scfa::gal
     info.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
     info.ppEnabledExtensionNames = extensions.data();
     CheckVk("DeviceVulkan.cpp", __LINE__, Vk().vkCreateDevice(mPhysical, &info, nullptr, &mDevice));
-    if (!Vk().LoadDevice(mDevice)) {
+    if (!Vk().LoadDevice(mDevice, mProperties.apiVersion)) {
       ThrowError("DeviceVulkan.cpp", __LINE__, "the Vulkan device lacks required functions");
+    }
+    if (before13) {
+      scfa::Logf("Vulkan: older than 1.3: render passes and Vulkan 1.0's barriers stand in for what it lacks");
     }
     if (mRayQuery && !Vk().LoadRay(mDevice)) {
       mRayQuery = false;
@@ -2564,7 +2628,7 @@ namespace scfa::gal
     colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     colorAttachment.imageView = color;
     colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; // Vulkan11.cpp's render passes load and store too
     colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     VkRenderingAttachmentInfo depthAttachment{};
     depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
