@@ -1526,6 +1526,11 @@ void CScApp::Main()
   }
 
   scfa::diag::FrameSamplerMark(); // debugging aid, off unless SCFA_FRAME_SAMPLER is set
+
+#if SCFA_PLATFORM_ANDROID // a phone's cores differ in speed
+  moho::KeepToFastCores();
+#endif
+
   // Added in our engine implementation (wld_FrameClock): the clock may follow real time, in network
   // sessions only with wld_FrameClockNetwork. With wld_FrameClockOpening it then drops the session's
   // opening frames (its long first frame of play) from the window once its first tick is on screen;

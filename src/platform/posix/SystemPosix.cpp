@@ -15,7 +15,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include <fcntl.h>
@@ -24,6 +26,7 @@
 #include <unistd.h>
 
 #if SCFA_PLATFORM_LINUX // /proc, malloc_usable_size, sched_*affinity, gettid, prctl
+#include <dirent.h>
 #include <malloc.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
@@ -223,6 +226,46 @@ namespace platform::posix
     }
     const std::uint64_t previousMask = MaskOf(previous);
     return previousMask != 0 ? previousMask : 1u;
+  }
+
+  std::uint64_t ThreadCpuMask() noexcept
+  {
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    (void)::sched_getaffinity(0, sizeof(set), &set);
+    return MaskOf(set);
+  }
+
+  void SetThreadsCpuMasks(
+    const std::function<std::uint64_t(std::uint32_t)>& maskOf
+  )
+  {
+    DIR* const threads = ::opendir("/proc/self/task");
+    if (threads == nullptr) {
+      return;
+    }
+    while (const dirent* const entry = ::readdir(threads)) {
+      if (const pid_t thread = std::atoi(entry->d_name); thread != 0) { // 0: "." and ".."
+        const cpu_set_t wanted = SetOf(maskOf(static_cast<std::uint32_t>(thread)));
+        (void)::sched_setaffinity(thread, sizeof(wanted), &wanted); // refused for a thread that has just ended
+      }
+    }
+    (void)::closedir(threads);
+  }
+
+  std::vector<unsigned> CpuSpeeds(
+    const std::string& cpus
+  )
+  {
+    std::vector<unsigned> speeds;
+    while (true) {
+      std::ifstream file(cpus + "/cpu" + std::to_string(speeds.size()) + "/cpu_capacity");
+      unsigned speed = 0;
+      if (!(file >> speed)) {
+        return speeds;
+      }
+      speeds.push_back(speed);
+    }
   }
 
   std::vector<std::uint64_t> CoreCpuMasks()
