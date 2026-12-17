@@ -1239,16 +1239,22 @@ end
 do
     local video = options and options.video
     if video and video.items then
+        local adapter
         for _, item in video.items do
             if item.key == 'primary_adapter' and item.set then
-                local oldSet = item.set
-                item.set = function(key, value, startup)
-                    oldSet(key, value, startup)
-                    if not startup then
-                        import('/scfa/modules/lua/ui/windowedmenu.lua').OnPrimaryAdapterChanged(value)
-                    end
-                end
+                adapter = item
                 break
+            end
+        end
+        -- Wrapped after the loop: the game's Lua leaves a loop's locals open at a break, so oldSet, taken inside the
+        -- loop, became whatever the next loop put in its place.
+        if adapter then
+            local oldSet = adapter.set
+            adapter.set = function(key, value, startup)
+                oldSet(key, value, startup)
+                if not startup then
+                    import('/scfa/modules/lua/ui/windowedmenu.lua').OnPrimaryAdapterChanged(value)
+                end
             end
         end
 

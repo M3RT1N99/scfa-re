@@ -498,6 +498,30 @@ namespace
     EXPECT_EQ(Num("local i = 0 repeat i = i + 1 if i == 3 then break end until false return i"), 3.0);
   }
 
+  // Fork: `break` closes no local of the loop it leaves (breakstat, FindEnclosingLoop), so a function made there reads
+  // what the next locals put in its register. Take such a local after the loop.
+  TEST_F(
+    LuaLanguage,
+    BreakLeavesTheLoopsLocalsOpen
+  )
+  {
+    EXPECT_NE(
+      Num(
+        "local f for i = 1, 3 do if i == 2 then local mine = 7 f = function() return mine end break end end "
+        "local a, b, c, d, e, g, h = 11, 12, 13, 14, 15, 16, 17 return f()"
+      ),
+      7.0
+    );
+    EXPECT_EQ(
+      Num(
+        "local f, found for i = 1, 3 do if i == 2 then found = 7 break end end "
+        "if found then local mine = found f = function() return mine end end "
+        "local a, b, c, d, e, g, h = 11, 12, 13, 14, 15, 16, 17 return f()"
+      ),
+      7.0
+    );
+  }
+
   // Fork: `continue` is a keyword.
   TEST_F(
     LuaLanguage,
