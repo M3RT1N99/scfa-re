@@ -414,11 +414,15 @@ do
 
     local baseSetCustomData = SetCustomData
     function SetCustomData(optionKey, newCustomData, newDefault)
-        if optionKey == scfaMsaaKey then
-            GetOptionsData()
-            if scfaMsaaDropped then
-                return
-            end
+        GetOptionsData()
+        if optionKey == scfaMsaaKey and scfaMsaaDropped then
+            return
+        end
+        -- The engine sets some of the game's own entries up itself, each with one default for every device
+        -- (SetupFidelitySettings, SetupShadowQualitySettings).
+        local states = scfaDevice and scfaDevice.options[optionKey]
+        if states then
+            newDefault = ScfaStoredKey(states[scfaDevice.class])
         end
         return baseSetCustomData(optionKey, newCustomData, newDefault)
     end

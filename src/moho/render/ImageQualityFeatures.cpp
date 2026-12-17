@@ -133,7 +133,7 @@ namespace moho::render
           {"67%", "67", "0.67"},
           {"50%", "50", "0.5"}
         };
-        feature.defaultLevel = 1; // 100%; a Low class device starts on Automatic (DeviceClass.cpp)
+        feature.defaultLevel = 1; // 100%; a Lowest or Low class device starts on Automatic (DeviceClass.cpp)
         SupportOn(feature, true, true, true);
         RegisterFeature(feature);
       }
