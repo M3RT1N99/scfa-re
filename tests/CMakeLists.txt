@@ -155,9 +155,9 @@ set_target_properties(scfa_adapter_pick_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME adapter_pick COMMAND scfa_adapter_pick_tests)
 set_tests_properties(adapter_pick PROPERTIES LABELS "Render")
 
-# Added in our engine implementation: the stable shadow box (ren_ShadowStable), pure
-# maths with no device.
-add_executable(scfa_shadow_fit_tests EXCLUDE_FROM_ALL render/ShadowStableFitTests.cpp)
+# Added in our engine implementation: the stable shadow box (ren_ShadowStable) and the ground outside the view
+# that shades it (ren_ShadowGround), pure maths with no device.
+add_executable(scfa_shadow_fit_tests EXCLUDE_FROM_ALL render/ShadowStableFitTests.cpp render/ShadowCasterRegionTests.cpp)
 target_include_directories(scfa_shadow_fit_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_shadow_fit_tests PRIVATE gtest_main)
 set_target_properties(scfa_shadow_fit_tests PROPERTIES FOLDER "Tests/Render")

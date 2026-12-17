@@ -9,6 +9,7 @@
 #include <limits>
 
 #include "moho/console/CConCommand.h"
+#include "moho/render/Shadow.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/STIMap.h"
 
@@ -928,6 +929,7 @@ namespace moho
       crossesWaterSurface = true;
     }
 
+    bool inView = true;
     if (*activePlaneMask != 0u) {
       float clippedMaxY = tierBounds.y;
       if (waterElevation > clippedMaxY) {
@@ -935,11 +937,12 @@ namespace moho
       }
       bounds.Max.y = clippedMaxY;
 
-      if (!mGeomSolid.Intersects(bounds, activePlaneMask)) {
+      inView = mGeomSolid.Intersects(bounds, activePlaneMask);
+      bounds.Max.y = tierBounds.y;
+      // Added in our engine implementation (ren_ShadowGround): a hill outside the view stays while it can shade it.
+      if (!inView && !(mShadowGround.active && mShadowGround.MayShadow(bounds))) {
         return kReject;
       }
-
-      bounds.Max.y = tierBounds.y;
     }
 
     const float activeShoreTessCoeff = sActiveShoreTess.active ? sActiveShoreTess.shoreCoeff : ren_ShoreTessCoeff;
@@ -955,6 +958,14 @@ namespace moho
     const Vector4f& row1 = mCam->viewport.r[1];
     const float projectedDepth = (row1.z * testCorner.z) + (row1.y * testCorner.y) + (row1.x * testCorner.x) + row1.w;
     const float depthError = projectedDepth * ren_maxViewError;
+
+    // Added in our engine implementation (ren_ShadowGround): of ground outside the view only the shadow is seen, so its
+    // shores need no finer cells, and behind the camera, where the error allowed by distance goes to nothing, this
+    // height does.
+    if (!inView) {
+      constexpr float kShadowGroundError = 0.25f;
+      return tierMaxError < std::max(depthError, kShadowGroundError) ? kAccept : kSplit;
+    }
 
     // FAF: see ren_ShoreTessCell
     if (
@@ -1628,6 +1639,7 @@ namespace moho
 
     mGeomSolid = camera->solid2;
     mActivePlaneMask = (1u << mGeomSolid.planes_.Size()) - 1u;
+    mShadowGround = ShadowGroundRegion(*camera, *field, terrainResource->GetSunDirection());
 
     // the heightfield's own (0, 0) corner, not a clamped far corner.
     const float baselineHeight = static_cast<float>(mField->data[0]) * 0.0078125f;
@@ -1679,10 +1691,15 @@ namespace moho
         }
       }
 
-      if (!sActiveShoreTess.abortPass) {
+      // Added in our engine implementation (ren_ShadowGround): the ground in view comes first where there's no room for
+      // what only shades it.
+      if (mShadowGround.active && (sActiveShoreTess.abortPass || mRectCache.Size() >= kRectLimit)) {
+        mShadowGround.active = false;
+      } else if (!sActiveShoreTess.abortPass) {
         break;
+      } else {
+        sActiveShoreTess.StepBack();
       }
-      sActiveShoreTess.StepBack();
       mRectCache.Clear();
       mCollisionRectLut.Clear();
       mSplitWorkQueue.Clear();

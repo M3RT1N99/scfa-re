@@ -7,6 +7,7 @@
 
 #include "scfa/core/containers/FastVector.h"
 #include "moho/collision/CGeomSolid3.h"
+#include "moho/render/ShadowCasterRegion.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/sim/STIMap.h"
 
@@ -297,6 +298,8 @@ namespace moho
     std::uint32_t mWorkFlags;
     CGeomSolid3 mGeomSolid;
     std::uint32_t mActivePlaneMask;
+    /** Added in our engine implementation (ren_ShadowGround): the ground outside the view that shades it is kept. */
+    ShadowCasterRegion mShadowGround;
     std::uint32_t mCornerSelectionMask;
     float mWaterElevation;
     float mMinY;

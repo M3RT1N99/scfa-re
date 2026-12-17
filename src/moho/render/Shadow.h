@@ -7,10 +7,12 @@
 
 #include <memory>
 
+#include "moho/render/ShadowCasterRegion.h"
 #include "moho/render/camera/GeomCamera3.h"
 
 namespace moho
 {
+  class CHeightField;
   class TerrainCommon;
 
   class CD3DDepthStencil;
@@ -33,6 +35,17 @@ namespace moho
    */
   extern float ren_ShadowExtraMinY;
   extern float ren_ShadowExtraMaxY;
+
+  /**
+   * Added in our engine implementation (ren_ShadowGround): for the tesselator's mesh of the ground as `camera` sees it,
+   * which the shadow map draws too: the region the ground outside the view is kept for while its shadow can reach it.
+   * Inactive while the ground casts no shadow, as with the shipped lookup or with none at all.
+   */
+  [[nodiscard]] ShadowCasterRegion ShadowGroundRegion(
+    const GeomCamera3& camera,
+    const CHeightField& heightField,
+    const moho::math::Vector3f& sunDirection
+  );
 
   class Shadow
   {

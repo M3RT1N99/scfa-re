@@ -63,8 +63,9 @@ namespace moho::shadowfilter
   float FootprintTexels();
 
   // Called by the shadow renderer when it derives the light camera: the world size of the light volume (width of the
-  // map in world units, depth range in world units).
-  void SetLightVolume(float width, float depthRange);
+  // map in world units, depth range in world units), and the part of the depth range the constant bias is meant for:
+  // all but what the box reaches further towards the sun for hills outside the view (ren_ShadowGround).
+  void SetLightVolume(float width, float depthRange, float biasRange);
 
   // Writes the shader parameters of the current level (every frame, before the shadow lookups are drawn).
   void UpdateShaderVars(int textureSize, bool cameraValid);

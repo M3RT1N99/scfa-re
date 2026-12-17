@@ -166,6 +166,56 @@ namespace moho
     ShadowCasterRegion sCasterRegion{};
 
     /**
+     * Added in our engine implementation: `ren_ShadowGround`. With the shadow filter the ground in the shadow map casts
+     * (ShadowEffectPatch.cpp), but the map held no more of it than the view: the mesh the tesselator makes for the
+     * camera, cut off where the light's box begins, 25 units before the view. So a hill's shadow came and went with
+     * the hill, however far into the view it fell. With this on, the tesselator keeps the ground whose shadow can reach
+     * the view, and the light's box begins where the map's highest ground can stand for it.
+     */
+    bool ren_ShadowGround = true;
+
+    TConVar<bool> gTConVar_ren_ShadowGround(
+      "ren_ShadowGround",
+      "With filtered shadows, hills outside the view shade it (1, the default), or only the ground in view casts (0).",
+      &ren_ShadowGround
+    );
+
+    /** The last shadow map held the ground, and it casts. */
+    bool sGroundCasts = false;
+
+    /** The part of the world inside these planes, lit along `lightDirection`; inactive with more planes than it has. */
+    ShadowCasterRegion RegionInside(
+      const CGeomSolid3& solid,
+      const moho::math::Vector3f& lightDirection,
+      const float floorY
+    )
+    {
+      ShadowCasterRegion region{};
+      const std::uint32_t planeCount = static_cast<std::uint32_t>(solid.planes_.Size());
+      const float lightLength = std::sqrt(
+        lightDirection.X() * lightDirection.X() + lightDirection.Y() * lightDirection.Y() +
+        lightDirection.Z() * lightDirection.Z()
+      );
+      if (planeCount > ShadowCasterRegion::kMaxPlanes || lightLength <= 0.0f) {
+        return region;
+      }
+      for (std::uint32_t index = 0U; index < planeCount; ++index) {
+        const moho::math::Plane3f& plane = solid.planes_[index];
+        region.planes[index][0] = plane.Normal.x;
+        region.planes[index][1] = plane.Normal.y;
+        region.planes[index][2] = plane.Normal.z;
+        region.planes[index][3] = plane.Constant;
+      }
+      region.planeCount = planeCount;
+      region.light[0] = lightDirection.X() / lightLength;
+      region.light[1] = lightDirection.Y() / lightLength;
+      region.light[2] = lightDirection.Z() / lightLength;
+      region.floorY = floorY;
+      region.active = true;
+      return region;
+    }
+
+    /**
      * Added in our engine implementation: `ren_ShadowTileReuse`. The finer cascade tiles take their
      * meshes from the whole-view tile's batch, filtered by their own box
      * (MeshRenderer::BatchFromSaved), instead of a full Batch each: a second spatial query, LOD walk
@@ -644,6 +694,24 @@ namespace moho
     );
   } // namespace
 
+  ShadowCasterRegion ShadowGroundRegion(
+    const GeomCamera3& camera,
+    const CHeightField& heightField,
+    const moho::math::Vector3f& sunDirection
+  )
+  {
+    if (!ren_ShadowGround || !ren_Shadows || !sGroundCasts) {
+      return {};
+    }
+    const moho::math::AxisAlignedBox3f ground = heightField.ConvexIntersection(camera.solid2);
+    if (ground.Max.X() <= ground.Min.X()) {
+      return {};
+    }
+    return RegionInside(
+      camera.solid2, moho::math::Vector3f(-sunDirection.X(), -sunDirection.Y(), -sunDirection.Z()), ground.Min.Y()
+    );
+  }
+
   bool Shadow::PrepareLightCamera(
     const GeomCamera3& viewCamera,
     const moho::math::Vector3f& sunDirection,
@@ -731,7 +799,8 @@ namespace moho
     }
 
     // Lift the top so casters standing above the terrain still fit.
-    volume.Max.Y() = volume.Max.Y() + 8.0f;
+    constexpr float kStandingLift = 8.0f;
+    volume.Max.Y() = volume.Max.Y() + kStandingLift;
 
     // Added in our engine implementation: the stable fit looks at the world origin rather than
     // the view centre, from far enough back that the largest map stays in front of the eye. The
@@ -760,11 +829,27 @@ namespace moho
 
     const float nearMagnitude = std::fabs(lightSpaceVolume.Max.Z());
     const float farMagnitude = std::fabs(lightSpaceVolume.Min.Z());
-    const float nearDepth = std::min(nearMagnitude, farMagnitude) - 25.0f;
+    // Added in our engine implementation (ren_ShadowCasterCull): the region the mesh batches keep casters for.
+    sCasterRegion = RegionInside(shadowFrustum, lightDirection, volume.Min.Y());
+
+    constexpr float kNearMargin = 25.0f;
+    float nearMargin = kNearMargin;
+    // Added in our engine implementation (ren_ShadowGround): as far as the map's highest ground, with the same lift for
+    // what stands on it, can shade the view from.
+    if (ren_ShadowGround && shadowfilter::Active()) {
+      const float highest = heightField->GetBounds3D().Max.Y() + kStandingLift;
+      nearMargin =
+        std::max(nearMargin, ShadowNearReach(highest, volume.Min.Y(), volume.Max.Y(), sCasterRegion.light[1]));
+    }
+    const float nearDepth = std::min(nearMagnitude, farMagnitude) - nearMargin;
     const float farDepth = std::max(nearMagnitude, farMagnitude);
     // Added in our engine implementation (shadow filtering): the world size of the light volume, for the penumbra
-    // estimate of the filter.
-    shadowfilter::SetLightVolume(lightSpaceVolume.Max.X() - lightSpaceVolume.Min.X(), farDepth - nearDepth);
+    // estimate of the filter, and the depth its bias is meant for.
+    shadowfilter::SetLightVolume(
+      lightSpaceVolume.Max.X() - lightSpaceVolume.Min.X(),
+      farDepth - nearDepth,
+      farDepth - nearDepth - (nearMargin - kNearMargin)
+    );
 
     ShadowStableBox box{
       lightSpaceVolume.Min.X(),
@@ -787,32 +872,9 @@ namespace moho
     // rather than through a helper.
     BuildShadowLightCamera(lightView, nearDepth, farDepth, box, mCamera);
 
-    // Added in our engine implementation (ren_ShadowCasterCull): the region the mesh
-    // batches keep casters for.
-    sCasterRegion = ShadowCasterRegion{};
-    {
-      const float lightLength = std::sqrt(
-        lightDirection.X() * lightDirection.X() + lightDirection.Y() * lightDirection.Y() +
-        lightDirection.Z() * lightDirection.Z()
-      );
-      if (planeCount <= ShadowCasterRegion::kMaxPlanes && lightLength > 0.0f) {
-        for (std::uint32_t index = 0U; index < planeCount; ++index) {
-          const moho::math::Plane3f& plane = shadowFrustum.planes_[index];
-          sCasterRegion.planes[index][0] = plane.Normal.x;
-          sCasterRegion.planes[index][1] = plane.Normal.y;
-          sCasterRegion.planes[index][2] = plane.Normal.z;
-          sCasterRegion.planes[index][3] = plane.Constant;
-        }
-        sCasterRegion.planeCount = planeCount;
-        sCasterRegion.light[0] = lightDirection.X() / lightLength;
-        sCasterRegion.light[1] = lightDirection.Y() / lightLength;
-        sCasterRegion.light[2] = lightDirection.Z() / lightLength;
-        sCasterRegion.floorY = volume.Min.Y();
-        const float texel = std::max(box.maxX - box.minX, box.maxY - box.minY) / static_cast<float>(content);
-        sCasterRegion.margin = std::max(kCasterMarginTexels, shadowfilter::FootprintTexels() + 1.0f) * texel;
-        sCasterRegion.active = true;
-      }
-    }
+    // The blur and the filter reach past the region's edge.
+    const float texel = std::max(box.maxX - box.minX, box.maxY - box.minY) / static_cast<float>(content);
+    sCasterRegion.margin = std::max(kCasterMarginTexels, shadowfilter::FootprintTexels() + 1.0f) * texel;
 
     mShadowCameraValid = true;
     if (atlas) {
@@ -982,6 +1044,7 @@ namespace moho
     CD3DDevice* const device = D3D_GetDevice();
     (void)device->GetResources();
 
+    sGroundCasts = false;
     if (!mShadowCameraValid) {
       RayScene::PublishOff();
       // Nothing to draw - just leave the targets bound and cleared.
@@ -1104,6 +1167,7 @@ namespace moho
       meshRenderer->RenderDepth(mCamera, meshRenderer->meshes);
     }
     gShadowCasterRegion.active = false;
+    sGroundCasts = terrainInMap && shadowfilter::Active();
 
     restoreViewport();
     // Added in our engine implementation (ren_RayTracedShadows): only the shadow pass leaves the
