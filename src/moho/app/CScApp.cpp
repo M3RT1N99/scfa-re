@@ -2306,6 +2306,7 @@ bool CScApp::CreateAppFrame(
     if (moho::gAppBeforeDeviceCreate != nullptr) {
       moho::gAppBeforeDeviceCreate(context, primaryHead.mHandle);
     }
+    moho::render::DecideRayTracing();
     scfa::gal::Device::Create(&context);
 
     device->SetRenViewport(static_cast<moho::WRenViewport*>(viewport));
