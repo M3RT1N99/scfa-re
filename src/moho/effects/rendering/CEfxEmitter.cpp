@@ -934,7 +934,7 @@ namespace moho
    */
   void CEfxEmitter::OnTick()
   {
-    if (EFFECT_LifetimeOnly() || !EFFECT_DrawnAt(mFidelities)) {
+    if (EFFECT_LifetimeOnly()) {
       if (!ProcessLifetime()) {
         ++mLife;
       }
@@ -981,6 +981,15 @@ namespace moho
     }
     if (!IsVisible()) {
       observed.SetHidden();
+      return;
+    }
+    if (!EFFECT_DrawnAt(mFidelities)) {
+      // The graphics level leaves it out: its life goes on as a drawn one's below, only without particles. As one no
+      // camera sees, it would gather ticks that a camera seeing it again drops past 24, so a level raised during the
+      // game would make it live longer than at the other players.
+      observed.SetHidden();
+      mLife = 0u;
+      mParams.start_[EFFECT_TICKCOUNT] = mParams.start_[EFFECT_TICKINCREMENT] + mParams.start_[EFFECT_TICKCOUNT];
       return;
     }
 

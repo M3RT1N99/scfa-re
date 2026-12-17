@@ -250,7 +250,6 @@ namespace moho
     if (type == typeid(CEfxEmitter)) {
       const auto* const emitter = static_cast<const CEfxEmitter*>(effect);
       const float* const params = emitter->mParams.start_;
-      step.mFidelities = emitter->mFidelities;
       if (params[EFFECT_CREATEIFVISIBLE] > 0.0f) {
         step.mKind = kOther;
         return;
@@ -317,10 +316,9 @@ namespace moho
     const std::uint32_t curTick
   ) noexcept
   {
-    // An effect this graphics level leaves out only ages, as in its own OnTick: no camera sees it.
-    const bool drawn = EFFECT_DrawnAt(step.mFidelities);
-    const bool onlyAges = lifetimeOnly || !drawn;
-    const bool unseen = noCameras || !drawn;
+    // A beam this graphics level leaves out steps as one no camera sees: its own OnTick only draws nothing then. An
+    // emitter it leaves out takes its full steps (CEfxEmitter::OnTick).
+    const bool unseen = noCameras || !EFFECT_DrawnAt(step.mFidelities);
     switch (step.mKind) {
     case kEmitter: {
       // CEfxEmitter::ProcessLifetime's first test: the emitter ends this step.
@@ -329,7 +327,7 @@ namespace moho
       ) {
         return false;
       }
-      if (!onlyAges) {
+      if (!lifetimeOnly) {
         // Emits when EMITIFVISIBLE is off or a camera exists; refreshes mPos every third step until it has its value
         // (unattached: the fixed matrix and position parameters, so every later refresh gives the same value).
         if ((step.mFlags & kEmitIfVisible) == 0u || !noCameras) {
@@ -366,7 +364,7 @@ namespace moho
       ) {
         return false;
       }
-      if (!onlyAges) {
+      if (!lifetimeOnly) {
         // The every-third-step position refresh reads the entity's transform and bones: that step runs in full.
         if ((step.mFlags & kEmitIfVisible) == 0u || !noCameras || (curTick % 3u) == 0u) {
           return false;

@@ -241,16 +241,18 @@ TEST(
     int ticks = 0;
     std::size_t particles = 0u;
   };
-  const auto live = [notOnLow](const std::int32_t level) {
-    const std::int32_t before = std::exchange(moho::graphics_Fidelity, level);
+  // At `first` up to tick `switchAt`, then at `then`: as a player who changes the level during a game.
+  const auto live = [notOnLow](const std::int32_t first, const int switchAt, const std::int32_t then) {
+    const std::int32_t before = moho::graphics_Fidelity;
     CFakeHost host;
     moho::CHostedEffectManager manager(host);
     moho::IEffect* const effect = manager.HostEmitterAt(moho::math::Vector3<float>(1.0f, 2.0f, 3.0f), nullptr, 0);
     static_cast<moho::CEffectImpl*>(effect)->mFidelities = notOnLow;
     MakeEmit(*effect, 1.0f);
-    effect->SetFloatParam(moho::EFFECT_LIFETIME, 5.0f);
+    effect->SetFloatParam(moho::EFFECT_LIFETIME, 40.0f);
     SLife life;
-    for (; manager.ActiveCount() != 0u && life.ticks < 50; ++life.ticks) {
+    for (; manager.ActiveCount() != 0u && life.ticks < 100; ++life.ticks) {
+      moho::graphics_Fidelity = life.ticks < switchAt ? first : then;
       manager.Tick();
       manager.PurgeDestroyedEffects();
     }
@@ -259,12 +261,17 @@ TEST(
     return life;
   };
 
-  const SLife low = live(0);
-  const SLife high = live(2);
-  EXPECT_LT(high.ticks, 50);
+  const SLife high = live(2, 0, 2);
+  const SLife low = live(0, 0, 0);
+  const SLife raised = live(0, 30, 2); // past the 24 ticks a seen emitter catches up on
+  const SLife lowered = live(2, 30, 0);
+  EXPECT_LT(high.ticks, 100);
   EXPECT_EQ(low.ticks, high.ticks);
+  EXPECT_EQ(raised.ticks, high.ticks);
+  EXPECT_EQ(lowered.ticks, high.ticks);
   EXPECT_GT(high.particles, 0u);
   EXPECT_EQ(low.particles, 0u);
+  EXPECT_GT(raised.particles, 0u);
 }
 
 TEST(
