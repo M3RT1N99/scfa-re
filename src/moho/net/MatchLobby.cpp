@@ -2725,7 +2725,12 @@ void CMatchLobby::PullTask()
     }
   }
 
+  // A message of this pull can end the lobby: FAF's script destroys it in `Ejected` and `ConnectionFailed`.
+  const bool* const destroyed = CPullTask<CMatchLobby>::mDestroyFlag;
   connector->Pull();
+  if (destroyed != nullptr && *destroyed) {
+    return;
+  }
 
   // Added in our engine implementation (flow-field pathing): players who never
   // announced.

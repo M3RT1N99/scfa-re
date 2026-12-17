@@ -12,14 +12,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <limits>
+#include <new>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -838,7 +842,14 @@ namespace
     {}
     // Addresses that are trying to connect, for FindNextAddress.
     std::vector<std::pair<u_long, u_short>> incoming;
-    void Pull() override {}
+    // What the messages of the next Pull do.
+    std::function<void()> onPull;
+    void Pull() override
+    {
+      if (onPull) {
+        std::exchange(onPull, nullptr)();
+      }
+    }
     void Push() override {}
     void SelectEvent(
       HANDLE
@@ -1179,6 +1190,25 @@ namespace
     delete f->lobby;
     f->lobby = nullptr;
     EXPECT_EQ(f->connector.linkedAtDestroy, 0);
+  }
+
+  // A message of the lobby's own pull can end it: FAF's script destroys the lobby in `Ejected` and `ConnectionFailed`.
+  // The lobby lives in memory of the test, which is cleared with its end, so a pull that goes on with it stops here.
+  void TestLobbyCanEndInItsOwnPull()
+  {
+    LuaPlus::LuaObject lobbyClass;
+    lobbyClass.AssignNewTable(&TestLuaState(), 0, 0);
+    FakeConnector connector;
+    alignas(CMatchLobby) std::byte memory[sizeof(CMatchLobby)];
+    auto* const lobby = ::new (static_cast<void*>(memory)) CMatchLobby(lobbyClass, &connector, 16, false, "local", kLocalUid);
+    bool ended = false;
+    connector.onPull = [&] {
+      lobby->~CMatchLobby();
+      std::memset(memory, 0, sizeof(memory));
+      ended = true;
+    };
+    WIN_GetBeforeEventsStage().UserFrame();
+    EXPECT_TRUE(ended);
   }
 
   // --- Order stream check ------------------------------------------------------------------
@@ -2084,6 +2114,13 @@ TEST(
 )
 {
   TestLobbyLetsGoOfItsConnectionsBeforeDestroyingTheConnector();
+}
+TEST(
+  Lobby,
+  CanEndInItsOwnPull
+)
+{
+  TestLobbyCanEndInItsOwnPull();
 }
 TEST(
   Existing_NetRobustness,
