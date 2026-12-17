@@ -13,7 +13,8 @@
 //     blend / depth / rasterizer state, the target formats and the topology;
 //     vertex inputs and the vertex-to-pixel interface are matched by HLSL
 //     semantic (Vulkan matches locations, which DXC numbers per shader);
-//   - dynamic rendering (Vulkan 1.3), timeline-semaphore frame pacing,
+//   - dynamic rendering (Vulkan 1.3; Vulkan11.h on an older device),
+//     timeline-semaphore frame pacing,
 //     kFramesInFlight frames of command pools and descriptor pools;
 //   - the window surface comes from VulkanSurface (the one platform unit).
 //

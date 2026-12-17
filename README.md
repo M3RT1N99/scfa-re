@@ -96,7 +96,7 @@ Method, per-replay results, earlier runs and the causes of past divergences: [do
 
 ### Renderers and graphics
 
-Direct3D 9 and 10 as the original shipped, plus Direct3D 11, Direct3D 12 and Vulkan 1.3; by default the game takes the newest one that starts ([docs/RENDERER_BACKENDS.md](docs/RENDERER_BACKENDS.md)). The display, borderless or exclusive full screen (Alt+Enter switches) and the graphics card are options and command-line switches ([docs/DISPLAY.md](docs/DISPLAY.md)). On top of the original look, each with its own setting:
+Direct3D 9 and 10 as the original shipped, plus Direct3D 11, Direct3D 12 and Vulkan; by default the game takes the newest one that starts ([docs/RENDERER_BACKENDS.md](docs/RENDERER_BACKENDS.md)). The display, borderless or exclusive full screen (Alt+Enter switches) and the graphics card are options and command-line switches ([docs/DISPLAY.md](docs/DISPLAY.md)). On top of the original look, each with its own setting:
 
 - **Shadow filtering:** softer, filtered shadows, a larger shadow map and optional contact hardening ([docs/SHADOW_FILTERING.md](docs/SHADOW_FILTERING.md)).
 - **Ambient occlusion:** darkens the feet of buildings, the gaps between units and the creases of their parts ([docs/AMBIENT_OCCLUSION.md](docs/AMBIENT_OCCLUSION.md)).
@@ -285,7 +285,7 @@ Apple silicon has no x87 unit, so the simulation's x87 routines run in software 
 
 ### Android
 
-An arm64 app for Android 13 or later (the first whose Vulkan loader is 1.3, which the renderer needs), built on a Linux or macOS host with the pinned NDK (`cmake/toolchains/android-pins.cmake`, looked for under `$ANDROID_HOME/ndk`), CMake 3.25+ and Ninja, and for the app JDK 17 and the Android SDK. The client is a shared library, `libscfa_client.so`, which the app's SDL activity starts (`android/`); DXC and FFmpeg are cross-built from their sources. The same presets build the headless simulation and its tests.
+An arm64 app for Android 13 or later and a GPU with Vulkan 1.3, or 1.1 with timeline semaphores and scalar block layout, built on a Linux or macOS host with the pinned NDK (`cmake/toolchains/android-pins.cmake`, looked for under `$ANDROID_HOME/ndk`), CMake 3.25+ and Ninja, and for the app JDK 17 and the Android SDK. The client is a shared library, `libscfa_client.so`, which the app's SDL activity starts (`android/`); DXC and FFmpeg are cross-built from their sources. The same presets build the headless simulation and its tests.
 
 ```sh
 cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON

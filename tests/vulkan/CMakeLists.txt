@@ -26,6 +26,24 @@ set_target_properties(scfa_vulkan_allocator_tests PROPERTIES FOLDER "Tests/Vulka
 add_test(NAME vulkan_allocator COMMAND scfa_vulkan_allocator_tests)
 set_tests_properties(vulkan_allocator PROPERTIES LABELS "Vulkan" TIMEOUT 120)
 
+# What stands in for Vulkan 1.3 on an older device (Vulkan11.h), compiled directly over a table of noting functions.
+add_executable(scfa_vulkan_11_tests EXCLUDE_FROM_ALL
+  Vulkan11Tests.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/../../src/scfa/gal/backends/vulkan/Vulkan11.cpp)
+target_include_directories(scfa_vulkan_11_tests PRIVATE
+  ${CMAKE_CURRENT_LIST_DIR}/../../src
+  ${SCFA_DEPENDENCIES_DIR}/vulkan/include)
+target_link_libraries(scfa_vulkan_11_tests PRIVATE gtest_main)
+if(WIN32)
+  target_compile_definitions(scfa_vulkan_11_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+endif()
+if(MSVC)
+  target_compile_options(scfa_vulkan_11_tests PRIVATE /EHsc)
+endif()
+set_target_properties(scfa_vulkan_11_tests PROPERTIES FOLDER "Tests/Vulkan")
+add_test(NAME vulkan_11 COMMAND scfa_vulkan_11_tests)
+set_tests_properties(vulkan_11 PROPERTIES LABELS "Vulkan" TIMEOUT 120)
+
 # What a failed call a frame stands on leads to (VulkanFrameFailure.h): header-only, SDK structs only.
 add_executable(scfa_vulkan_frame_failure_tests EXCLUDE_FROM_ALL FrameFailureTests.cpp)
 target_include_directories(scfa_vulkan_frame_failure_tests PRIVATE

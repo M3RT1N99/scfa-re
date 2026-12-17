@@ -13,6 +13,8 @@
 #endif
 #include <vulkan/vulkan.h>
 
+#include <cstdint>
+
 #include <Windows.h>
 
 // Exported by the loader; resolved first.
@@ -50,7 +52,6 @@
   X(vkDestroyDevice)                                                                                                   \
   X(vkGetDeviceQueue)                                                                                                  \
   X(vkDeviceWaitIdle)                                                                                                  \
-  X(vkQueueSubmit2)                                                                                                    \
   X(vkQueueWaitIdle)                                                                                                   \
   X(vkCreateSwapchainKHR)                                                                                              \
   X(vkDestroySwapchainKHR)                                                                                             \
@@ -69,8 +70,6 @@
   X(vkResetFences)                                                                                                     \
   X(vkGetFenceStatus)                                                                                                  \
   X(vkCreateSemaphore)                                                                                                 \
-  X(vkWaitSemaphores)                                                                                                  \
-  X(vkGetSemaphoreCounterValue)                                                                                        \
   X(vkDestroySemaphore)                                                                                                \
   X(vkAllocateMemory)                                                                                                  \
   X(vkFreeMemory)                                                                                                      \
@@ -104,9 +103,6 @@
   X(vkResetDescriptorPool)                                                                                             \
   X(vkAllocateDescriptorSets)                                                                                          \
   X(vkUpdateDescriptorSets)                                                                                            \
-  X(vkCmdPipelineBarrier2)                                                                                             \
-  X(vkCmdBeginRendering)                                                                                               \
-  X(vkCmdEndRendering)                                                                                                 \
   X(vkCmdBindPipeline)                                                                                                 \
   X(vkCmdBindDescriptorSets)                                                                                           \
   X(vkCmdBindVertexBuffers)                                                                                            \
@@ -129,8 +125,31 @@
   X(vkCreateQueryPool)                                                                                                 \
   X(vkDestroyQueryPool)                                                                                                \
   X(vkCmdResetQueryPool)                                                                                               \
-  X(vkCmdWriteTimestamp2)                                                                                              \
   X(vkGetQueryPoolResults)
+
+// Vulkan 1.2's timeline semaphores; VK_KHR_timeline_semaphore's, under its names, on a 1.1 device.
+#define SCFA_VK_TIMELINE_FUNCTIONS(X)                                                                                  \
+  X(vkWaitSemaphores)                                                                                                  \
+  X(vkGetSemaphoreCounterValue)
+
+// Vulkan 1.3's; on an older device Vulkan11.cpp's, which need the ones below.
+#define SCFA_VK_13_FUNCTIONS(X)                                                                                        \
+  X(vkQueueSubmit2)                                                                                                    \
+  X(vkCmdPipelineBarrier2)                                                                                             \
+  X(vkCmdBeginRendering)                                                                                               \
+  X(vkCmdEndRendering)                                                                                                 \
+  X(vkCmdWriteTimestamp2)
+
+#define SCFA_VK_BEFORE_13_FUNCTIONS(X)                                                                                 \
+  X(vkQueueSubmit)                                                                                                     \
+  X(vkCreateRenderPass)                                                                                                \
+  X(vkDestroyRenderPass)                                                                                               \
+  X(vkCreateFramebuffer)                                                                                               \
+  X(vkDestroyFramebuffer)                                                                                              \
+  X(vkCmdBeginRenderPass)                                                                                              \
+  X(vkCmdEndRenderPass)                                                                                                \
+  X(vkCmdPipelineBarrier)                                                                                              \
+  X(vkCmdWriteTimestamp)
 
 // Added in our engine implementation (ren_RayTracedShadows): loaded only on a device made with the
 // ray query extensions.
@@ -163,6 +182,15 @@ namespace scfa::gal::vulkan
     SCFA_VK_DEVICE_FUNCTIONS(
       SCFA_VK_DECLARE
     )
+    SCFA_VK_TIMELINE_FUNCTIONS(
+      SCFA_VK_DECLARE
+    )
+    SCFA_VK_13_FUNCTIONS(
+      SCFA_VK_DECLARE
+    )
+    SCFA_VK_BEFORE_13_FUNCTIONS(
+      SCFA_VK_DECLARE
+    )
     SCFA_VK_RAY_FUNCTIONS(
       SCFA_VK_DECLARE
     )
@@ -172,8 +200,11 @@ namespace scfa::gal::vulkan
     [[nodiscard]] bool LoadGlobal();
     /** False when a required instance function is missing. */
     [[nodiscard]] bool LoadInstance(VkInstance instance);
-    /** False when a required device function is missing (Vulkan 1.3 core). */
-    [[nodiscard]] bool LoadDevice(VkDevice device);
+    /**
+     * The functions of a device that has Vulkan `version`, below 1.3 with stand-ins for what it lacks (Vulkan11.h);
+     * false when a required one is missing.
+     */
+    [[nodiscard]] bool LoadDevice(VkDevice device, std::uint32_t version);
     /** Added in our engine implementation (ren_RayTracedShadows): false when a ray function is missing. */
     [[nodiscard]] bool LoadRay(VkDevice device);
     void Unload() noexcept;
