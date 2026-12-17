@@ -17,6 +17,7 @@
 #include <future>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 namespace scfa::gal
 {
@@ -28,6 +29,13 @@ namespace scfa::gal
 
   /** How many PipelineDeferScope are open (render thread only). */
   inline int gPipelineDeferDepth = 0;
+
+  /** Draws that waited for their pipeline, in this frame so far and in the last one (render thread). */
+  inline std::uint32_t gDeferredDraws = 0U;
+  inline std::uint32_t gLastFrameDeferredDraws = 0U;
+
+  /** Whether the pipelines known from earlier games (PipelineList.h) are still being built ahead (render thread). */
+  inline bool gPipelineListBuilding = false;
 
   /**
    * `ren_PipelineSettle`: 1 (the default) builds missing pipelines in place for a few frames after the world's
@@ -69,6 +77,7 @@ namespace scfa::gal
   /** At the end of each frame (render thread). */
   inline void EndPipelineSettleFrame() noexcept
   {
+    gLastFrameDeferredDraws = std::exchange(gDeferredDraws, 0U);
     gPipelineSettleSpentUs = 0;
     int left = gPipelineSettleFramesLeft.load(std::memory_order_relaxed);
     while (left > 0 && !gPipelineSettleFramesLeft.compare_exchange_weak(left, left - 1, std::memory_order_relaxed)) {}

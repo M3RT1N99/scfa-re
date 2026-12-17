@@ -3690,6 +3690,7 @@ namespace scfa::gal
     AcquireNextImages();
     EndPipelineSettleFrame();
     BuildListedPipelines();
+    gPipelineListBuilding = gPipelineList && (mPipelineList.Next() != nullptr || !mListedPipelines.empty());
     if (mSkippedDraws != 0U) {
       static int logged = 0;
       if (logged++ < 10) {
@@ -5004,7 +5005,7 @@ namespace scfa::gal
     const VkPipeline pipeline = PipelineFor(mPass, topology);
     if (pipeline == VK_NULL_HANDLE) {
       // Waiting for a worker's pipeline (ren_AsyncPipelines) is expected, not the broken pass the warning reports.
-      ++(mPipelineDeferred ? mDeferredDraws : mSkippedDraws);
+      ++(mPipelineDeferred ? gDeferredDraws : mSkippedDraws);
       if (mPipelineDeferred) {
         SCFA_PROFILE_COUNT("pipelines.waitingdraws", 1);
       }
