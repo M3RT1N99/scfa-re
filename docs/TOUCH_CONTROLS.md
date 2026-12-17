@@ -51,9 +51,10 @@ Outside a game the fingers read and scroll screens (`src/platform/touch/PageInpu
 
 A phone's screen is about a fifth as high as a desktop's, so the launcher, the lobby's room and the match's menu have a second layout for a low window (`Low` in `data/scfa/modules/lua/ui/launcher/theme.lua`), which a small window on a desktop gets too. A window counts as low below 600 units of height; one unit is one pixel at 100 % menu scale, and a phone has 410 to 580 of them, by its shape.
 
-- **The scale** comes from the system's own display scale at the first start, and the largest step that leaves the match's panels their room is used (`data/scfa/modules/lua/ui/uiscale.lua`). A touch screen has steps up to 400 % for that. So everything is as large on the glass of a sharp screen as on that of a coarse one.
+- **The scale** comes from the system's own display scale at the first start, and the largest step that leaves the match's panels their room is used (`data/scfa/modules/lua/ui/uiscale.lua`). A touch screen has steps up to 400 % for that. So everything is as large on the glass of a sharp screen as on that of a coarse one. The match's panels are at two thirds of the menus' scale on a touch screen: at the whole of it they left the map a strip in the middle, and at two thirds a build button is still 6 mm.
 - **The lines belong to the lists.** The top bar is narrower and names the page, the page's own tabs stand beside the strip of pages, the headings and captions are gone, and details stand beside a list from the top.
 - **FAF's own dialogs** with one layout for every window (save, load, the replays' list, Notify, the score screen) are laid out at the scale that fits the window, when it is too small for the chosen one (`Fitted` and `BeginScore` in `uiscale.lua`).
+- **A campaign's speaker** stands beside the multifunction panel at half its size with the words at its right (the `missiontext.lua` hook): below the picture, as FAF puts them, they were under the screen's edge, and the picture covered the touch scheme's buttons.
 - **With a touch screen**, whatever the window, a list's and a dropdown's rows are 36 units high instead of 28, a checkbox's mark is larger, a tap on an option shows its help, and the texts say tap instead of click (`Touch` in `theme.lua`).
 
 ## Tap help
@@ -167,6 +168,6 @@ The `Griff_*` functions are the calls between FAF's UI and the engine (`src/moho
 | The touch host: SDL's fingers, on the window system's side | `src/platform/sdl/TouchSdl.cpp`; `WindowSdl.cpp` hands it the fingers where SDL makes no mouse of them |
 | The touch layer: the scheme, the millimetre, the rules' answers as the game's mouse | `src/moho/ui/TouchLayer.cpp`, `TouchMouse.cpp`, `TouchMenus.cpp` (the menus' lists); `WinApp.cpp` installs it |
 | Griff in the game: the handle's place, taps, routes, the draft, the groups, the undo, the camera | `src/moho/ui/Griff.cpp` and its rules in `src/moho/ui/Griff*.h`, tested in `tests/touch/` |
-| FAF's UI | `data/scfa/modules/lua/ui/griff/` and the hooks of FAF's files under `data/scfa/lua/` (`gamemain`, `construction`, `controlgroups`, `multifunction`, `tabs`, `popup`, `window`, `options`) |
+| FAF's UI | `data/scfa/modules/lua/ui/griff/` and the hooks of FAF's files under `data/scfa/lua/` (`gamemain`, `construction`, `controlgroups`, `missiontext`, `multifunction`, `tabs`, `popup`, `window`, `options`) |
 | The engine's own parts | `CUIWorldViewEvents.cpp` (a finger's taps on the ghost, the tap help), `CUIWorldView.cpp` (the draft's ground), `CameraImpl.cpp` (past the map's edges) |
 | Android | `GameActivity.java` (the screen's numbers, the buzz), `GameSurface.java` (a move's fingers all arrived, a palm the system took back) |
