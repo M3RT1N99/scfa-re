@@ -178,6 +178,16 @@ local function Row(content, entry, colour, words)
     return row
 end
 
+--- The open panel, or false.
+local open = false
+
+--- Puts the panel away where it is open.
+function Close()
+    if open then
+        open:Close()
+    end
+end
+
 --- Opens the panel over the game. `changed` is called when the player put an action in the rail or took one out.
 function Open(changed)
     local actions = Actions()
@@ -197,6 +207,12 @@ function Open(changed)
         local content = Group(GetFrame(0))
         LayoutHelpers.SetDimensions(content, width, height)
         local popup = Popup(GetFrame(0), content)
+        local Closed = popup.OnClosed
+        popup.OnClosed = function(self)
+            open = false
+            Closed(self)
+        end
+        open = popup
 
         local title = UIUtil.CreateText(content, 'Keys', 20, UIUtil.titleFont)
         LayoutHelpers.AtLeftTopIn(title, content, MARGIN + 8, 8)

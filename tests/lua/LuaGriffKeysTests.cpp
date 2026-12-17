@@ -37,12 +37,18 @@ namespace
         local files = {
           ['/lua/keymap/keymapper.lua'] = {GetKeyActions = function() return actions end},
           ['/lua/ui/game/hotkeys/distribute-queue.lua'] = distribute,
+          ['/lua/ui/controls/popups/popup.lua'] = {Popup = function() return popup end},
+          ['/scfa/modules/lua/ui/uiscale.lua'] = {Fitted = function(width, height, build) return build() end},
           ['/lua/user/prefs.lua'] = {
             GetFromCurrentProfile = function(key) return profile[key] end,
             SetToCurrentProfile = function(key, value) profile[key] = value end,
           },
         }
         function import(name) return files[name] or New() end
+        -- FAF's popup, as far as the panel closes it.
+        popup = {closed = 0, OnClosed = function(self) self.closed = self.closed + 1 end}
+        function popup:Close() self:OnClosed() end
+        function GetFrame() return New() end
         function SavePreferences() saves = saves + 1 end
         function ConExecute(command) ran = command end
         function WARN(text) warned = text end
@@ -116,6 +122,18 @@ namespace
     // An action of the profile's that this FAF or the panel doesn't have is left out.
     Run("profile.scfa_griff_keys = {'select_air', 'gone', 'select_radars'}");
     EXPECT_EQ(Str("return Names()"), "select_air");
+  }
+
+  // FAF hides its UI while a mission's scene runs (griffhud.lua, Frame), and the panel lay over the prologue.
+  TEST_F(
+    LuaGriffKeys,
+    TheOpenPanelIsPutAwayOnce
+  )
+  {
+    Run("Close()");
+    EXPECT_EQ(Num("return popup.closed"), 0.0);
+    Run("actions = {} Open(function() end) Close() Close()");
+    EXPECT_EQ(Num("return popup.closed"), 1.0);
   }
 
   TEST_F(

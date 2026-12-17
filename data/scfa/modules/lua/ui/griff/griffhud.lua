@@ -501,6 +501,10 @@ function Frame(opened, delta, anchors, hidden, colour)
         PlaceTickAndCross(anchors)
     end
     local shown = not hidden
+    if hidden then
+        -- A mission's scene began, say: the keys' panel would lie over it.
+        Keys.Close()
+    end
     local places = {}
     for _, item in {{'box', true}, {'plus', true}, {'undo', undoShown ~= UNDO_NONE}, {'tick', drafting},
             {'cross', escapes}} do
