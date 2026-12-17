@@ -57,7 +57,7 @@ namespace moho
       EKind mKind = kUnread;
       std::uint8_t mOwned = 0u; // mLife / mLifetime are newer than the effect's
       std::uint8_t mFlags = 0u; // kEmitIfVisible, kPosSettled, kBeamAttached
-      std::uint8_t mPad = 0u;
+      std::uint8_t mFidelities = 0x7u; // the effect's mFidelities
       // sim_EffectStepsTarget: the entity an attached emitter or a following beam is on, a copy of the effect's own
       // attachment link (both are cleared when the entity goes), so a record step reads no part of the effect.
       WeakPtr<Entity> mTarget{};

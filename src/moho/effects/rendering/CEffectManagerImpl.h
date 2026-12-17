@@ -28,11 +28,15 @@ namespace moho
 
   struct REffectBlueprint;
 
+  /// The graphics levels (`graphics_Fidelity`) an effect of `blueprint` is drawn at, a bit for each; all without one.
+  [[nodiscard]] std::uint8_t EFFECT_Fidelities(const REffectBlueprint* blueprint) noexcept;
   /**
-   * Added in our engine implementation (server mode, plan WP9.3): whether the creates keep an effect of `blueprint` at
-   * this machine's `graphics_Fidelity` (its Low/Med/HighFidelity flags); a null blueprint always.
+   * Whether the current graphics level is one of `fidelities`. Changed in our engine implementation: an effect the
+   * level leaves out lives and ends as it does at every other level and only isn't drawn, where the shipped game
+   * destroyed it as it was made. FAF's sim Lua holds effects in weak tables (TrashBag), and the first free place there
+   * decides where the next entry goes, so effects that only some players have are a desync.
    */
-  [[nodiscard]] bool EFFECT_EnabledAtFidelity(const REffectBlueprint* blueprint) noexcept;
+  [[nodiscard]] bool EFFECT_DrawnAt(std::uint8_t fidelities) noexcept;
 
   class CEffectManagerImpl : public IEffectManager
   {

@@ -86,6 +86,7 @@ namespace moho
     scfa::fastvector_n<fa::string, 2> mStrings;
     SEntAttachInfo mEntityInfo;
     std::uint8_t mNewAttachment;
+    std::uint8_t mFidelities = 0x7u; // EFFECT_Fidelities of its blueprint; in the padding here, and not saved
     VMatrix4 mMatrix;
   };
 } // namespace moho

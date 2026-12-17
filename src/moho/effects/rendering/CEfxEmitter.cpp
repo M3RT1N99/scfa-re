@@ -183,6 +183,7 @@ namespace moho
     SetFloatParam(EFFECT_SCALE, 1.0f);
 
     mBlueprint = const_cast<REmitterBlueprint*>(blueprint);
+    mFidelities = EFFECT_Fidelities(blueprint);
     if (blueprint != nullptr) {
       if (!EFFECT_LifetimeOnly()) {
         scfa::fastvector_n<SEfxCurve, kEmitterCurveCount>& curves = mCurves;
@@ -550,6 +551,7 @@ namespace moho
 
     const scfa::RRef blueprintOwner{};
     (void)archive->ReadPointer(&mBlueprint, &blueprintOwner);
+    mFidelities = EFFECT_Fidelities(mBlueprint);
 
     archive->ReadFloat(&mTotalEmissions);
     {
@@ -932,7 +934,7 @@ namespace moho
    */
   void CEfxEmitter::OnTick()
   {
-    if (EFFECT_LifetimeOnly()) {
+    if (EFFECT_LifetimeOnly() || !EFFECT_DrawnAt(mFidelities)) {
       if (!ProcessLifetime()) {
         ++mLife;
       }

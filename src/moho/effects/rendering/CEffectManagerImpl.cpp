@@ -157,19 +157,6 @@ namespace moho
       return fa::string("/textures/particles/") + textureName + ".dds";
     }
 
-    [[nodiscard]] bool IsBlueprintEnabledForCurrentFidelity(
-      const REffectBlueprint* const blueprint
-    )
-    {
-      if (blueprint == nullptr) {
-        return true;
-      }
-
-      const int enabledMask = static_cast<int>(blueprint->LowFidelity) |
-        (static_cast<int>(blueprint->MedFidelity) << 1) | (static_cast<int>(blueprint->HighFidelity) << 2);
-      return (enabledMask & (1 << graphics_Fidelity)) != 0;
-    }
-
     template <class TEffect>
     [[nodiscard]] TEffect* LinkActiveEffect(
       const IEffectManager* const manager,
@@ -308,7 +295,7 @@ namespace moho
       return nullptr;
     }
 
-    // Plan WP9.1: recorded once the effect exists and is attached, before the fidelity check may destroy it.
+    // Plan WP9.1: recorded once the effect exists and is attached.
     EFFECT_Op(
       EEffectOp::CreateEmitter,
       {.effect = effect,
@@ -317,10 +304,6 @@ namespace moho
        .values = &position.x,
        .valueCount = 3}
     );
-
-    if (blueprint != nullptr && !IsBlueprintEnabledForCurrentFidelity(blueprint)) {
-      DestroyEffect(effect);
-    }
 
     return effect;
   }
@@ -350,7 +333,7 @@ namespace moho
 
     effect->SetBone(entity, boneIndex);
 
-    // Plan WP9.1: recorded once the effect exists and is attached, before the fidelity check may destroy it.
+    // Plan WP9.1: recorded once the effect exists and is attached.
     EFFECT_Op(
       EEffectOp::CreateAttachedEmitter,
       {.effect = effect,
@@ -359,10 +342,6 @@ namespace moho
        .army = armyIndex,
        .blueprint = EffectOpBlueprint(blueprint)}
     );
-
-    if (blueprint != nullptr && !IsBlueprintEnabledForCurrentFidelity(blueprint)) {
-      DestroyEffect(effect);
-    }
 
     return effect;
   }
@@ -392,7 +371,7 @@ namespace moho
 
     ApplyBoneTransformToEffect(*effect, entity, boneIndex);
 
-    // Plan WP9.1: recorded once the effect exists and is attached, before the fidelity check may destroy it.
+    // Plan WP9.1: recorded once the effect exists and is attached.
     EFFECT_Op(
       EEffectOp::CreateEmitterAtBone,
       {.effect = effect,
@@ -401,10 +380,6 @@ namespace moho
        .army = armyIndex,
        .blueprint = EffectOpBlueprint(blueprint)}
     );
-
-    if (blueprint != nullptr && !IsBlueprintEnabledForCurrentFidelity(blueprint)) {
-      DestroyEffect(effect);
-    }
 
     return effect;
   }
@@ -433,15 +408,11 @@ namespace moho
 
     ApplyEntityWorldPositionToEffect(*effect, *entity);
 
-    // Plan WP9.1: recorded once the effect exists and is attached, before the fidelity check may destroy it.
+    // Plan WP9.1: recorded once the effect exists and is attached.
     EFFECT_Op(
       EEffectOp::CreateEmitterAtEntity,
       {.effect = effect, .entity = EffectOpEntity(entity), .army = armyIndex, .blueprint = EffectOpBlueprint(blueprint)}
     );
-
-    if (blueprint != nullptr && !IsBlueprintEnabledForCurrentFidelity(blueprint)) {
-      DestroyEffect(effect);
-    }
 
     return effect;
   }
@@ -470,15 +441,11 @@ namespace moho
 
     effect->SetEntity(entity);
 
-    // Plan WP9.1: recorded once the effect exists and is attached, before the fidelity check may destroy it.
+    // Plan WP9.1: recorded once the effect exists and is attached.
     EFFECT_Op(
       EEffectOp::CreateEmitterOnEntity,
       {.effect = effect, .entity = EffectOpEntity(entity), .army = armyIndex, .blueprint = EffectOpBlueprint(blueprint)}
     );
-
-    if (blueprint != nullptr && !IsBlueprintEnabledForCurrentFidelity(blueprint)) {
-      DestroyEffect(effect);
-    }
 
     return effect;
   }
@@ -506,7 +473,7 @@ namespace moho
 
     effect->SetBone(entity, boneIndex);
 
-    // Plan WP9.1: recorded once the effect exists and is attached, before the fidelity check may destroy it.
+    // Plan WP9.1: recorded once the effect exists and is attached.
     EFFECT_Op(
       EEffectOp::CreateTrail,
       {.effect = effect,
@@ -515,10 +482,6 @@ namespace moho
        .army = armyIndex,
        .blueprint = EffectOpBlueprint(blueprint)}
     );
-
-    if (blueprint != nullptr && !IsBlueprintEnabledForCurrentFidelity(blueprint)) {
-      DestroyEffect(effect);
-    }
 
     return effect;
   }
@@ -602,11 +565,24 @@ namespace moho
     return gEffectsLifetimeOnly;
   }
 
-  bool EFFECT_EnabledAtFidelity(
+  std::uint8_t EFFECT_Fidelities(
     const REffectBlueprint* const blueprint
   ) noexcept
   {
-    return IsBlueprintEnabledForCurrentFidelity(blueprint);
+    if (blueprint == nullptr) {
+      return 0x7u;
+    }
+    return static_cast<std::uint8_t>(
+      static_cast<int>(blueprint->LowFidelity) | (static_cast<int>(blueprint->MedFidelity) << 1) |
+      (static_cast<int>(blueprint->HighFidelity) << 2)
+    );
+  }
+
+  bool EFFECT_DrawnAt(
+    const std::uint8_t fidelities
+  ) noexcept
+  {
+    return (fidelities & (1 << graphics_Fidelity)) != 0;
   }
 
   /**
@@ -944,14 +920,10 @@ namespace moho
     // Blend mode and every beam parameter are seeded by the blueprint ctor above.
     (void)LinkActiveEffect(this, mActiveEffects, effect);
 
-    // Plan WP9.1: recorded once the effect exists and is attached, before the fidelity check may destroy it.
+    // Plan WP9.1: recorded once the effect exists and is attached.
     EFFECT_Op(
       EEffectOp::CreateBeam, {.effect = effect, .army = armyIndex, .blueprint = EffectOpBlueprint(beamBlueprint)}
     );
-
-    if (!IsBlueprintEnabledForCurrentFidelity(beamBlueprint)) {
-      DestroyEffect(effect);
-    }
 
     return effect;
   }
@@ -1008,7 +980,7 @@ namespace moho
     effect->SetNParam(0, sourceLane, 3);
     effect->SetNParam(3, targetLane, 3);
 
-    // Plan WP9.1: recorded once the effect exists and is attached, before the fidelity check may destroy it.
+    // Plan WP9.1: recorded once the effect exists and is attached.
     EFFECT_Op(
       EEffectOp::CreateBeamEntityToEntity,
       {.effect = effect,
@@ -1019,10 +991,6 @@ namespace moho
        .army = armyIndex,
        .blueprint = EffectOpBlueprint(beamBlueprint)}
     );
-
-    if (!IsBlueprintEnabledForCurrentFidelity(beamBlueprint)) {
-      DestroyEffect(effect);
-    }
 
     return effect;
   }
@@ -1046,7 +1014,7 @@ namespace moho
 
     effect->AttachEntityToEntity(sourceEntity, sourceBoneIndex, targetEntity, targetBoneIndex);
 
-    // Plan WP9.1: recorded once the effect exists and is attached, before the fidelity check may destroy it.
+    // Plan WP9.1: recorded once the effect exists and is attached.
     EFFECT_Op(
       EEffectOp::AttachBeamEntityToEntity,
       {.effect = effect,
@@ -1057,10 +1025,6 @@ namespace moho
        .army = armyIndex,
        .blueprint = EffectOpBlueprint(beamBlueprint)}
     );
-
-    if (!IsBlueprintEnabledForCurrentFidelity(beamBlueprint)) {
-      DestroyEffect(effect);
-    }
 
     return effect;
   }

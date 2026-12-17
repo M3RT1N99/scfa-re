@@ -331,7 +331,6 @@ namespace
   constexpr const char* kConsoleStartupDumpActiveLoopsDescription = "List all active entity loops";
   constexpr const char* kConsoleStartupDumpCameraDescription = "Dump out camera position data for the editor";
   constexpr const char* kConsoleStartupDumpOutputFrameNumberDescription = "Starting frame to dump on";
-  constexpr const char* kConsoleStartupGraphicsFidelityDescription = "current graphics fidelity setting";
   constexpr const char* kConsoleStartupGraphicsFidelitySupportedDescription = "maximum graphics fidelity supported";
   constexpr const char* kConsoleStartupPopupCreateUnitMenuDescription = "Popup the create unit menu.";
   constexpr const char* kConsoleStartupQuitDescription = "Quit the session.";
@@ -3045,12 +3044,6 @@ namespace
   );
 
   CConFunc gCConFunc_InputBox("InputBox", kConsoleStartupConInputBoxDescription, (&CON_InputBox));
-
-  TConVar<int> gTConVar_graphics_Fidelity(
-    "graphics_Fidelity",
-    kConsoleStartupGraphicsFidelityDescription,
-    &moho::graphics_Fidelity
-  );
 
   TConVar<int> gTConVar_graphics_FidelitySupported(
     "graphics_FidelitySupported",
