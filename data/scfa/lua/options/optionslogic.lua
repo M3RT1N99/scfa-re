@@ -449,3 +449,35 @@ function ScfaToggleFullscreen(fullscreen, save)
         SavePreferences()
     end
 end
+
+-- /resetgraphics: the Video options go back to what this device starts on, as if the player had pressed Defaults and
+-- Apply there. It is for settings that leave no picture to reach them in; the Android app starts the game with it from
+-- its icon's menu (Reset graphics). The displays stay as they are. Every game gets a new Lua state, whose options are
+-- applied as at the start, so the front end's data remembers that the reset is done.
+do
+    local resetField = 'scfa_graphics_reset'
+    local kept = { primary_adapter = true, secondary_adapter = true }
+    local baseApply = Apply
+
+    function Apply(startup)
+        if startup and HasCommandLineArg and HasCommandLineArg('/resetgraphics') and not GetFrontEndData(resetField) then
+            local data = GetOptionsData()
+            if scfaDevice then
+                SetFrontEndData(resetField, true)
+                local wanted = {}
+                for key, value in GetCurrent() do
+                    wanted[key] = value
+                end
+                for _, item in data.video.items do
+                    if item.default ~= nil and not kept[item.key] then
+                        wanted[item.key] = item.default
+                    end
+                end
+                LOG('options: /resetgraphics, the Video options are back on what a device of the ' .. scfaDevice.class
+                    .. ' class starts with')
+                SetCurrent(wanted)
+            end
+        end
+        return baseApply(startup)
+    end
+end
