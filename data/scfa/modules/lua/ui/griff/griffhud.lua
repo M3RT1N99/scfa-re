@@ -1,16 +1,15 @@
 -- What the touch scheme Griff shows of its own buttons and words (docs/TOUCH_CONTROLS.md "Griff"), in FAF's own UI and
 -- look, at the HUD's factor: the rail's Box, Plus and Groups, in a replay Time, and the undo's button in a row at the
--- top left, under it Keys and the key actions the player put beside it (griffkeys.lua), and the draft's tick and the
--- cross, Griff's Esc, above the construction panel, each made as FAF's orders
--- panel makes its buttons (the empty slot's frame, an icon of FAF's own in it, FAF's glow pulsing under a finger and a
--- selected order's edge while lit); the hints where FAF prints its own messages (textdisplay.lua, as its PrintText);
--- and the waypoint a resting finger marked for deletion, under FAF's own Cancel icon (mousetooltips.lua). The touch
--- layer keeps the fingers: one on Box, Plus, the undo's button, the tick or the cross is its own, as a thumb may hold
--- Plus while another finger taps (it lays a view of its own where this reports each, Griff_HudPlaces), and it says how
--- they look (Griff_Hud). Groups, Time, Keys and the actions are FAF's clicks'. Each piece steps aside while something
--- the player opened of FAF's lies over it (opened.lua), and all of them while the player hides FAF's UI (gamemain.lua
--- HideGameUI). What Griff shows on the map is griffmap.lua's. griff.lua makes the pieces with the game's UI and runs
--- Frame each frame.
+-- top left; under it Keys and the key actions the player put beside it (griffkeys.lua); and the draft's tick and the
+-- cross, Griff's Esc, above the construction panel. Each is made as FAF's orders panel makes its buttons (the empty
+-- slot's frame, an icon of FAF's own in it, FAF's glow pulsing under a finger and a selected order's edge while lit).
+-- The hints stand where FAF prints its own messages (textdisplay.lua, as its PrintText), and the waypoint a resting
+-- finger marked for deletion under FAF's own Cancel icon (mousetooltips.lua). The touch layer keeps the fingers: one on
+-- Box, Plus, the undo's button, the tick or the cross is its own, as a thumb may hold Plus while another finger taps (it
+-- lays a view of its own where this reports each, Griff_HudPlaces), and it says how they look (Griff_Hud). Groups, Time,
+-- Keys and the actions are FAF's clicks'. Each piece steps aside while something the player opened of FAF's lies over it
+-- (opened.lua), and all of them while the player hides FAF's UI (gamemain.lua HideGameUI). What Griff shows on the map
+-- is griffmap.lua's. griff.lua makes the pieces with the game's UI and runs Frame each frame.
 
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Group = import('/lua/maui/group.lua').Group

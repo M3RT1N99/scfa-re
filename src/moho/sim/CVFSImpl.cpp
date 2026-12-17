@@ -11,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <io.h>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <shared_mutex>

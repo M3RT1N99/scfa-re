@@ -1200,7 +1200,8 @@ namespace
     lobbyClass.AssignNewTable(&TestLuaState(), 0, 0);
     FakeConnector connector;
     alignas(CMatchLobby) std::byte memory[sizeof(CMatchLobby)];
-    auto* const lobby = ::new (static_cast<void*>(memory)) CMatchLobby(lobbyClass, &connector, 16, false, "local", kLocalUid);
+    auto* const lobby =
+      ::new (static_cast<void*>(memory)) CMatchLobby(lobbyClass, &connector, 16, false, "local", kLocalUid);
     bool ended = false;
     connector.onPull = [&] {
       lobby->~CMatchLobby();
