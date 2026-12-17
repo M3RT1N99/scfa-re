@@ -174,12 +174,12 @@ void moho::WIN_OkBox(
   const scfa::StrArg text
 )
 {
-  if (sOkBoxPresenter != nullptr) { // the client's window system has a box, as on Windows
-    sOkBoxPresenter(caption, text);
-    return;
-  }
+  // On stderr also when the client shows a box: a window system that can't show one leaves the text there.
   std::println(stderr, "[{}] {}", caption != nullptr ? caption : "", text != nullptr ? text : "");
   std::fflush(stderr);
+  if (sOkBoxPresenter != nullptr) { // the client's window system has a box, as on Windows
+    sOkBoxPresenter(caption, text);
+  }
 }
 
 #endif // !defined(_WIN32)

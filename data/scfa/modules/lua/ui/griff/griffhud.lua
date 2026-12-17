@@ -270,6 +270,8 @@ local function TimelineButton(row)
     return button
 end
 
+local MadeKeysRows
+
 --- Keys and the key actions the player put beside it, in rows under the rail's `above`, made anew when those change.
 local function KeysRows(parent, above)
     local rows = Group(parent)
@@ -299,7 +301,7 @@ local function KeysRows(parent, above)
     Add('keys', 'Keys', false, function()
         Keys.Open(function()
             pieces.keys:Destroy()
-            pieces.keys = KeysRows(parent, above)
+            pieces.keys = MadeKeysRows(parent, above)
         end)
     end)
     for _, action in Keys.Pinned() do
@@ -311,6 +313,17 @@ local function KeysRows(parent, above)
     local last = table.getn(buttons) - 1
     LayoutHelpers.SetDimensions(rows, (math.min(last, KEYS_ACROSS - 1) + 1) * (SIDE + GAP),
         (math.floor(last / KEYS_ACROSS) + 1) * (SIDE + GAP))
+    return rows
+end
+
+--- KeysRows, or false when they fail: a failure costs the key actions alone, not the rail, also when they are made
+--- anew after the player put an action in or took one out (Frame would show the destroyed rows each frame).
+MadeKeysRows = function(parent, above)
+    local made, rows = pcall(KeysRows, parent, above)
+    if not made then
+        WARN('Griff: hud: the key actions: ' .. tostring(rows))
+        return false
+    end
     return rows
 end
 
@@ -373,12 +386,7 @@ function Create(parent)
     row.Width:Set(function() return undo.Right() - row.Left() end)
     row.Height:Set(box.Height)
 
-    -- A failure costs the key actions alone, not the rail.
-    local keysMade, keys = pcall(KeysRows, parent, row)
-    if not keysMade then
-        WARN('Griff: hud: the key actions: ' .. tostring(keys))
-        keys = false
-    end
+    local keys = MadeKeysRows(parent, row)
 
     -- The draft's tick and the cross, placed by the panels each frame either shows (PlaceTickAndCross).
     local tick = OrderButton(parent, 'tick')

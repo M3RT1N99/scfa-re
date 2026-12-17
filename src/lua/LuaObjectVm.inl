@@ -1806,7 +1806,10 @@ TObject* luaV_execute(
 )
 {
   if (moho::lua_LeanInterpreter) {
-    return moho::lua_LeanInterpreterCheck ? LuaExecuteLean<true>(L) : LuaExecuteLean<false>(L);
+    if (moho::lua_LeanHookTable) {
+      return moho::lua_LeanInterpreterCheck ? LuaExecuteLean<true, true>(L) : LuaExecuteLean<false, true>(L);
+    }
+    return moho::lua_LeanInterpreterCheck ? LuaExecuteLean<true, false>(L) : LuaExecuteLean<false, false>(L);
   }
   return moho::lua_ThreadedDispatch ? LuaExecute<true>(L) : LuaExecute<false>(L);
 }

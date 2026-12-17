@@ -39,10 +39,13 @@ download from FAF does. It takes a package from the computer only when the compu
 downloads every other package from FAF. The init file always comes from FAF. So the phone needs internet access for
 FAF's file list, but most bytes come over the local network.
 
-A transfer that stops goes on where it stopped, also inside a file. While the app is open it tries again by itself until
-nothing has come in for two minutes, so a phone that loses its Wi-Fi for a moment only pauses. After a failure, or when
-the app was closed during a transfer, the dialog has the computer's address and PIN filled in: **Take files** goes on.
-One of FAF's packages that the computer can't give any more comes from FAF.
+A transfer that stops goes on where it stopped, also inside a file. While the app is open it tries Forged Alliance's
+files again by itself until nothing has come in for two minutes, so a phone that loses its Wi-Fi for a moment only
+pauses. A FAF package is tried twice more; once the computer can't give one, that package and the ones after it come
+from FAF. After a failure, or when the app was closed during a transfer, the dialog has the computer's address and PIN
+filled in: **Take files** goes on while the computer still shares. A share started again has a new PIN: the old one is
+refused as wrong, the app forgets the computer, and it is chosen again with the new PIN. Otherwise the address and PIN
+are kept until both kinds of files are in, or **Cancel** is tapped.
 
 ## Protocol
 

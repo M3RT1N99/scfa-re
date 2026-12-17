@@ -899,8 +899,8 @@ local function HasTroops(units)
     return table.getn(EntityCategoryFilterDown(categories.FACTORY, units)) == table.getn(units)
 end
 
---- Whether the orders panel offers its attack-move for these units: factories, for their rally point (the orders.lua
---- hook), and as FAF does (CreateCommonOrders) engineers, or mobile units with a fire state.
+--- Whether the orders panel offers its attack-move for these units: factories alone, for their rally point (the
+--- orders.lua hook), and as FAF does (CreateCommonOrders) engineers, or mobile units with a fire state.
 local function OffersAttackMove(units)
     if import('/lua/ui/game/orders.lua').AttackMoveRallies(units) or
         not table.empty(EntityCategoryFilterDown(categories.ENGINEER - categories.POD, units)) then

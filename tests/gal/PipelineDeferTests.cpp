@@ -138,6 +138,21 @@ TEST(
   EXPECT_EQ(scfa::gal::gPipelineSettleFramesLeft.load(), 0);
 }
 
+// wld_GraphicsWait reads the draws that waited for their pipeline in the frame before.
+TEST(
+  GalPipelineDefer,
+  AFrameEndKeepsItsDeferredDrawsForTheNext
+)
+{
+  const SettleState state;
+  scfa::gal::gDeferredDraws = 3U;
+  scfa::gal::EndPipelineSettleFrame();
+  EXPECT_EQ(scfa::gal::gLastFrameDeferredDraws, 3U);
+  EXPECT_EQ(scfa::gal::gDeferredDraws, 0U);
+  scfa::gal::EndPipelineSettleFrame(); // a frame without any
+  EXPECT_EQ(scfa::gal::gLastFrameDeferredDraws, 0U);
+}
+
 TEST(
   GalPipelineDefer,
   SettlingDefersAgainPastTheBudget

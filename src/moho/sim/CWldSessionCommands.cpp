@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/sim/CWldSessionPrivate.h"
 #include "moho/sim/PlannedFactoryProxy.h"
+#include "moho/sim/ScriptOrderRoute.h"
 
-#include <string_view>
 #include <utility>
 
 namespace moho
@@ -1424,6 +1424,23 @@ namespace moho
       }
     }
 
+    /**
+     * A move or an attack-move of factories is their rally point: the ground at the cursor, whatever stands there. The
+     * right button's order and the orders panel's attack-move both end here.
+     */
+    template <typename TFactories>
+    void IssueRallyPoint(
+      const TFactories& factories,
+      const EUnitCommandType moveCommand,
+      const moho::math::Vector3f& dragWorldPos,
+      const bool clearQueue
+    )
+    {
+      SSTICommandIssueData commandData(moveCommand);
+      SetGroundTarget(commandData, dragWorldPos);
+      ISSUE_FactoryCommand(factories, commandData, clearQueue);
+    }
+
     /** Splits the selection into rally-point holders and everything else. */
     void IssueMoveOrderForDrag(
       CommandModeData& commandMode,
@@ -1477,9 +1494,7 @@ namespace moho
       }
 
       if (!rallyPointUnits.Empty()) {
-        SSTICommandIssueData rallyCommandData(moveCommand);
-        SetGroundTarget(rallyCommandData, dragWorldPos);
-        ISSUE_FactoryCommand(rallyPointUnits, rallyCommandData, clearQueue);
+        IssueRallyPoint(rallyPointUnits, moveCommand, dragWorldPos, clearQueue);
       }
     }
 
@@ -1798,7 +1813,8 @@ namespace moho
 
     /**
      * Hands the pending script command to `/lua/user/UserScriptCommand.lua:VerifyScriptCommand` and, when the script
-     * sets `UserValidated`, re-issues it to exactly the units the script listed in `AuthorizedUnits`.
+     * sets `UserValidated`, re-issues it to exactly the units the script listed in `AuthorizedUnits`. Factories alone
+     * get their rally point from an attack-move (`RouteScriptOrder`).
      */
     void IssueScriptCommandForDrag(
       WeakSet<UserEntity>& selection,
@@ -1822,42 +1838,31 @@ namespace moho
       commandData.mObject = verifyResult;
       LuaPlus::LuaState* const state = verifyResult.m_state;
 
-      // Added in our engine implementation: the attack-move of FAF's orders panel on a factory. FAF gives that order in
-      // the sim, whose Lua has none for a rally point (SimCallbacks.lua AttackMove leaves structures out), so a factory
-      // gets its rally point here, as from Alt and the right button.
-      const LuaPlus::LuaObject taskName = verifyResult["TaskName"];
-      const bool attackMove = taskName.IsString() && std::string_view(taskName.GetString()) == "AttackMove";
-      const fa::string structureCategory("STRUCTURE");
-      const fa::string rallyPointCategory("RALLYPOINT");
-      WeakSet<UserEntity> factories;
-
       scfa::fastvector_n<UserUnit*, 1> authorizedUnits{};
       {
         LuaPlus::LuaObject authorizedTable = verifyResult["AuthorizedUnits"];
         for (LuaPlus::LuaTableIterator entry(authorizedTable, 1); !entry.m_isDone; entry.Next()) {
-          UserUnit* const unit = SCR_FromLua_UserUnit(entry.GetValue(), state);
-          if (
-            attackMove && unit != nullptr && unit->IsInCategory(structureCategory) &&
-            unit->IsInCategory(rallyPointCategory)
-          ) {
-            (void)factories.Add(unit);
-          } else {
-            authorizedUnits.push_back(unit);
-          }
+          authorizedUnits.push_back(SCR_FromLua_UserUnit(entry.GetValue(), state));
         }
       }
 
-      if (!factories.Empty()) {
-        SSTICommandIssueData rallyCommandData(EUnitCommandType::UNITCOMMAND_AggressiveMove);
-        SetGroundTarget(rallyCommandData, dragWorldPos);
-        ISSUE_FactoryCommand(factories, rallyCommandData, clearQueue);
-        if (authorizedUnits.empty()) {
-          return;
-        }
-      }
+      const fa::string structureCategory("STRUCTURE");
+      const fa::string rallyPointCategory("RALLYPOINT");
+      const auto isRallyFactory = [&](const UserUnit* const unit) {
+        return unit != nullptr && unit->IsInCategory(structureCategory) && unit->IsInCategory(rallyPointCategory);
+      };
+      const auto issueRallyPoint = [&](const scfa::fastvector<UserUnit*>& factories) {
+        IssueRallyPoint(factories, EUnitCommandType::UNITCOMMAND_AggressiveMove, dragWorldPos, clearQueue);
+      };
+      const auto issueScript = [&](const scfa::fastvector<UserUnit*>& units) {
+        verifyResult.SetNil("AuthorizedUnits");
+        ISSUE_Command(units, commandData, clearQueue);
+      };
 
-      verifyResult.SetNil("AuthorizedUnits");
-      ISSUE_Command(authorizedUnits, commandData, clearQueue);
+      const LuaPlus::LuaObject taskName = verifyResult["TaskName"];
+      RouteScriptOrder(
+        taskName.IsString() ? taskName.GetString() : "", authorizedUnits, isRallyFactory, issueRallyPoint, issueScript
+      );
     }
 
     /**

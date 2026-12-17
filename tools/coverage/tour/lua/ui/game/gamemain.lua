@@ -831,6 +831,7 @@ do
         { 'wld_FrameClock', 1 },
         { 'wld_FrameClockNetwork', 1 },
         { 'wld_FrameClockOpening', 1 },
+        { 'wld_GraphicsWait', 60 },
         { 'wld_LoadMapEarly', 1 },
         { 'wld_ParallelSync', 1 },
         { 'wld_PreciseSharedStart', 1 },

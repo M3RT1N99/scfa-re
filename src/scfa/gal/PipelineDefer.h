@@ -21,8 +21,6 @@
 
 #include "platform/PlatformDefines.h"
 
-#include "platform/PlatformDefines.h"
-
 namespace scfa::gal
 {
   /** `ren_AsyncPipelines`: 1 (the default) builds missing mesh pipelines on worker threads, 0 in place. */

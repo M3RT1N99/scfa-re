@@ -206,13 +206,65 @@ namespace
     EXPECT_EQ(Num("return layout"), 2.5);
     EXPECT_TRUE(Bool("return options.ui_scale == nil"));
     Run("profile = 1 Seed()");
-    EXPECT_EQ(Num("return options.ui_scale"), 3);
+    EXPECT_EQ(Num("return options.ui_scale"), 1.75)
+      << "two thirds of the display's 2.8125, the lower of two steps as near";
     EXPECT_EQ(Num("return options.menu_scale"), 3);
     EXPECT_TRUE(Bool("return options.ui_scale_auto"));
     // What the player chose since stays.
     Run("options.menu_scale = 2 options.ui_scale_auto = false options.ui_scale = 1.5 Seed()");
     EXPECT_EQ(Num("return options.menu_scale"), 2);
     EXPECT_EQ(Num("return options.ui_scale"), 1.5);
+  }
+
+  // FAF's panels covered most of a phone's map at the scale its menus have.
+  TEST_F(
+    LuaUiScale,
+    ATouchScreensMatchIsAtTwoThirdsOfTheMenusScale
+  )
+  {
+    Run(kPhone);
+    Run("Window(1544, 720, 1.875)");
+    Start();
+    EXPECT_EQ(Num("return layout"), 1.75);
+    Run("BeginScreen(false)");
+    EXPECT_EQ(Num("return layout"), 1.25);
+    EXPECT_EQ(Num("return options.ui_scale"), 1.25);
+    // The same glass, drawn twice as fine.
+    Run("options = {} Window(3088, 1440, 3.75)");
+    Start();
+    Run("BeginScreen(false)");
+    EXPECT_EQ(Num("return layout"), 2.5);
+    // A screen of another sharpness, and the player's own choice, which stays.
+    Run("OnDisplayScaleChanged(1.875)");
+    EXPECT_EQ(Num("return layout"), 1.25);
+    Run("options.ui_scale = 2 OnChosen(2) threads[table.getn(threads)]()");
+    EXPECT_EQ(Num("return layout"), 2);
+    EXPECT_FALSE(Bool("return options.ui_scale_auto"));
+    // With a mouse the match has the display's scale, as the menus.
+    Run("options = {} function Touch_Screen() return false end Window(3840, 2160, 1.5)");
+    Start();
+    Run("BeginScreen(false)");
+    EXPECT_EQ(Num("return layout"), 1.5);
+    EXPECT_EQ(Num("return options.menu_scale"), 1.5);
+  }
+
+  // A phone's profile from before the match had a scale of its own followed the display at the menus' scale: the next
+  // start gives the match two thirds of it and leaves the menus as they were.
+  TEST_F(
+    LuaUiScale,
+    APhonesProfileThatFollowsTheDisplayTakesTheMatchsScaleAtTheNextStart
+  )
+  {
+    Run(kPhone);
+    Run("options = { ui_scale = 3, menu_scale = 3, ui_scale_auto = true }");
+    Start();
+    Run("Seed()");
+    EXPECT_EQ(Num("return options.ui_scale"), 1.75);
+    EXPECT_EQ(Num("return options.menu_scale"), 3);
+    EXPECT_TRUE(Bool("return options.ui_scale_auto"));
+    // 1080 lines at 1.75 are 617 of FAF's pixels: not a low window (the campaign speaker's hook asks for touch too).
+    Run("BeginScreen(false)");
+    EXPECT_EQ(Num("return layout"), 1.75);
   }
 
   TEST_F(

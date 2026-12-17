@@ -1397,6 +1397,20 @@ namespace moho
   );
 
   /**
+   * Added in our engine implementation: `lua_LeanHookTable`, with `lua_LeanInterpreter`. The dispatch reads a table
+   * that sends every opcode to the line and count hooks while one is set, instead of testing the hook mask per
+   * instruction.
+   */
+  bool lua_LeanHookTable = true;
+
+  TConVar<bool> gTConVar_lua_LeanHookTable(
+    "lua_LeanHookTable",
+    "With lua_LeanInterpreter, find out whether a line or count hook is set when the interpreter enters a "
+    "function or returns from a call, not before every instruction (the same hooks at the same instructions).",
+    &lua_LeanHookTable
+  );
+
+  /**
    * Test mode for `lua_LeanInterpreter`: the lean interpreter also notes each instruction's index in
    * its frame, and every call, hook and debug read of a running Lua frame's `savedpc` checks it
    * against the note, logging `LEANPC mismatch` when they differ (set it before the first Lua call).

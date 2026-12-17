@@ -369,8 +369,8 @@ public class SetupActivity extends Activity {
         if (result.status == GameFiles.Result.Status.OK) {
             if (then != null) {
                 then.run();
-            } else {
-                PcShare.Unfinished.forget(this);
+            } else if (ready()) {
+                PcShare.Unfinished.forget(this); // a folder or an archive alone leaves the computer's part to go on with
             }
         }
     }

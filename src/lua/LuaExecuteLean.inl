@@ -90,8 +90,9 @@ template <typename SavePc>
 /**
  * Added in our engine implementation (lua_LeanInterpreter): luaV_execute's body with the handlers of LuaExecute<true>
  * (lua_ThreadedDispatch), arranged so the work around each instruction is smaller: - `pc`, `base`.
+ * kHookTable (lua_LeanHookTable): the dispatch reads a table that sends every opcode to the hooks while one is set.
  */
-template <bool kCheck>
+template <bool kCheck, bool kHookTable>
 TObject* LuaExecuteLean(
   lua_State* const L
 )
@@ -125,8 +126,25 @@ TObject* LuaExecuteLean(
     &&op_Default,   &&op_Default,  &&op_Default,  &&op_Default,  &&op_Default,  &&op_Default,   &&op_Default,
     &&op_Default,
   };
+  // Every opcode to lean_hook: the table the dispatch reads while a line or count hook is set, so the
+  // dispatch itself never tests the hook mask. Hooks change only inside calls out of the interpreter,
+  // and every call out ends in SCFA_LEAN_RELOAD.
+  static void* const kHookTargets[64] = {
+#define SCFA_LEAN_HOOK8                                                                                                \
+  &&lean_hook, &&lean_hook, &&lean_hook, &&lean_hook, &&lean_hook, &&lean_hook, &&lean_hook, &&lean_hook
+    SCFA_LEAN_HOOK8,
+    SCFA_LEAN_HOOK8,
+    SCFA_LEAN_HOOK8,
+    SCFA_LEAN_HOOK8,
+    SCFA_LEAN_HOOK8,
+    SCFA_LEAN_HOOK8,
+    SCFA_LEAN_HOOK8,
+    SCFA_LEAN_HOOK8,
+#undef SCFA_LEAN_HOOK8
+  };
 
   LClosure* cl = nullptr;
+  void* const* dispatch = kTargets;
   const Instruction* pc = nullptr;
   TObject* k = nullptr;
   StkId base = nullptr;
@@ -145,11 +163,19 @@ TObject* LuaExecuteLean(
     if constexpr (kCheck) {                                                                                            \
       L->ci->reserved3 = static_cast<std::int32_t>(pc - cl->p->code);                                                  \
     }                                                                                                                  \
-    if ((G->hookmask & (kHookMaskLine | kHookMaskCount)) != 0) {                                                       \
-      goto lean_hook;                                                                                                  \
+    if constexpr (!kHookTable) {                                                                                       \
+      if ((G->hookmask & (kHookMaskLine | kHookMaskCount)) != 0) {                                                     \
+        goto lean_hook;                                                                                                \
+      }                                                                                                                \
     }                                                                                                                  \
     ra = base + LuaGetArgA(i);                                                                                         \
-    goto* kTargets[LuaGetOpcode(i)];                                                                                   \
+    goto*(kHookTable ? dispatch : kTargets)[LuaGetOpcode(i)];                                                          \
+  } while (false)
+// After any call out of the interpreter: the stack may have moved and a hook may have been set or cleared.
+#define SCFA_LEAN_RELOAD()                                                                                             \
+  do {                                                                                                                 \
+    base = L->base;                                                                                                    \
+    dispatch = ((G->hookmask & (kHookMaskLine | kHookMaskCount)) != 0) ? kHookTargets : kTargets;                      \
   } while (false)
 
 callentry: // a fresh call: the call hook sees it before the first instruction
@@ -162,14 +188,14 @@ retentry: // resuming: the frame is already set up
   pc = L->ci->savedpc;
   k = cl->p->k;
   oldline = -1;
-  base = L->base;
+  SCFA_LEAN_RELOAD();
   L->ci->pc = nullptr; // the crash handler reads savedpc (see above)
   if constexpr (kCheck) {
     L->ci->reserved3 = 0; // no instruction run yet in this activation
   }
   SCFA_LEAN_NEXT();
 
-lean_hook: // LuaExecute's line and count hooks, for the instruction just fetched
+lean_hook: // LuaExecute's line and count hooks, for the instruction just fetched (only while one is set)
   --G->hookcount;
   if (G->hookcount == 0 || (G->hookmask & kHookMaskLine) != 0) {
     L->ci->savedpc = pc - 1;
@@ -192,7 +218,7 @@ lean_hook: // LuaExecute's line and count hooks, for the instruction just fetche
       return nullptr;
     }
   }
-  base = L->base;
+  SCFA_LEAN_RELOAD();
   ra = base + LuaGetArgA(i);
   goto* kTargets[LuaGetOpcode(i)];
 
@@ -262,7 +288,7 @@ op_GetGlobal:
       value = LuaLeanIndex(L, &cl->g, key, [&] {
         SCFA_LEAN_SAVEPC();
       });
-      base = L->base;
+      SCFA_LEAN_RELOAD();
     }
     base[LuaGetArgA(i)] = *value;
   }
@@ -285,7 +311,7 @@ op_GetTable:
         value = LuaLeanIndex(L, table, key, [&] {
           SCFA_LEAN_SAVEPC();
         });
-        base = L->base;
+        SCFA_LEAN_RELOAD();
         base[LuaGetArgA(i)] = *value;
         SCFA_LEAN_NEXT();
       } else {
@@ -299,12 +325,12 @@ op_GetTable:
       if (value->tt == LUA_TNIL) {
         SCFA_LEAN_SAVEPC();
         value = luaV_index(L, table, key, 0);
-        base = L->base;
+        SCFA_LEAN_RELOAD();
       }
     } else {
       SCFA_LEAN_SAVEPC();
       value = luaV_getnotable(L, table, key, 0);
-      base = L->base;
+      SCFA_LEAN_RELOAD();
     }
     base[LuaGetArgA(i)] = *value;
   }
@@ -313,7 +339,7 @@ op_GetTable:
 op_SetGlobal:
   SCFA_LEAN_SAVEPC();
   luaV_settable(L, &cl->g, &k[LuaGetArgBx(i)], ra);
-  base = L->base;
+  SCFA_LEAN_RELOAD();
   SCFA_LEAN_NEXT();
 
 op_SetUpval:
@@ -375,7 +401,7 @@ op_SetTable:
     }
     SCFA_LEAN_SAVEPC();
     luaV_settable(L, ra, key, SCFA_LEAN_RKC());
-    base = L->base;
+    SCFA_LEAN_RELOAD();
   }
   SCFA_LEAN_NEXT();
 
@@ -388,7 +414,7 @@ op_NewTable:
     ra->tt = static_cast<int>(table->tt);
     ra->value.p = table;
     luaC_checkGC(L);
-    base = L->base;
+    SCFA_LEAN_RELOAD();
   }
   SCFA_LEAN_NEXT();
 
@@ -418,7 +444,7 @@ op_Self:
       SCFA_LEAN_SAVEPC();
       value = luaV_getnotable(L, object, key, 0);
     }
-    base = L->base;
+    SCFA_LEAN_RELOAD();
     base[LuaGetArgA(i)] = *value;
   }
   SCFA_LEAN_NEXT();
@@ -433,7 +459,7 @@ op_Add:
     } else {
       SCFA_LEAN_SAVEPC();
       (void)CallBinTmOrRaiseArithmeticTypeError(kTmAdd, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
-      base = L->base;
+      SCFA_LEAN_RELOAD();
     }
   }
   SCFA_LEAN_NEXT();
@@ -448,7 +474,7 @@ op_Sub:
     } else {
       SCFA_LEAN_SAVEPC();
       (void)CallBinTmOrRaiseArithmeticTypeError(kTmSub, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
-      base = L->base;
+      SCFA_LEAN_RELOAD();
     }
   }
   SCFA_LEAN_NEXT();
@@ -463,7 +489,7 @@ op_Mul:
     } else {
       SCFA_LEAN_SAVEPC();
       (void)CallBinTmOrRaiseArithmeticTypeError(kTmMul, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
-      base = L->base;
+      SCFA_LEAN_RELOAD();
     }
   }
   SCFA_LEAN_NEXT();
@@ -478,7 +504,7 @@ op_Div:
     } else {
       SCFA_LEAN_SAVEPC();
       (void)CallBinTmOrRaiseArithmeticTypeError(kTmDiv, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
-      base = L->base;
+      SCFA_LEAN_RELOAD();
     }
   }
   SCFA_LEAN_NEXT();
@@ -518,7 +544,7 @@ op_BXor:
       const int event = kTmBAnd + (LuaGetOpcode(i) - kOpBAnd);
       SCFA_LEAN_SAVEPC();
       (void)CallBinTmOrRaiseArithmeticTypeError(event, const_cast<TObject*>(b), L, const_cast<TObject*>(c), ra);
-      base = L->base;
+      SCFA_LEAN_RELOAD();
     }
   }
   SCFA_LEAN_NEXT();
@@ -539,7 +565,7 @@ op_Unm:
         secondOperand.tt = LUA_TNIL;
         SCFA_LEAN_SAVEPC();
         (void)CallBinTmOrRaiseArithmeticTypeError(kTmUnm, const_cast<TObject*>(operand), L, &secondOperand, ra);
-        base = L->base;
+        SCFA_LEAN_RELOAD();
         SCFA_LEAN_NEXT();
       }
     }
@@ -559,10 +585,10 @@ op_Concat:
     const int c = LuaGetArgC(i);
     SCFA_LEAN_SAVEPC();
     luaV_concat(L, c - b + 1, c); // may change the stack
-    base = L->base;
+    SCFA_LEAN_RELOAD();
     base[LuaGetArgA(i)] = base[b];
     luaC_checkGC(L);
-    base = L->base;
+    SCFA_LEAN_RELOAD();
   }
   SCFA_LEAN_NEXT();
 
@@ -581,7 +607,7 @@ op_Eq:
       if (b->tt == LUA_TTABLE || b->tt == LUA_TUSERDATA) {
         SCFA_LEAN_SAVEPC();
         equal = luaV_equalval(L, b, c) ? 1 : 0;
-        base = L->base;
+        SCFA_LEAN_RELOAD();
       } else {
         equal = luaV_equalval(L, b, c) ? 1 : 0;
       }
@@ -605,7 +631,7 @@ op_Lt:
     } else {
       SCFA_LEAN_SAVEPC();
       less = luaV_lessthan(L, b, c);
-      base = L->base;
+      SCFA_LEAN_RELOAD();
     }
     if (less == LuaGetArgA(i)) {
       pc += LuaGetArgSBx(*pc) + 1;
@@ -625,7 +651,7 @@ op_Le:
     } else {
       SCFA_LEAN_SAVEPC();
       lessEqual = luaV_lessequal(L, b, c);
-      base = L->base;
+      SCFA_LEAN_RELOAD();
     }
     if (lessEqual == LuaGetArgA(i)) {
       pc += LuaGetArgSBx(*pc) + 1;
@@ -767,7 +793,7 @@ op_TailCall:
     if (nresults >= 0) {
       L->top = L->ci->top;
     }
-    base = L->base;
+    SCFA_LEAN_RELOAD();
   }
   SCFA_LEAN_NEXT();
 
@@ -851,7 +877,7 @@ op_TForLoop:
 
     L->top = L->ci->top;
     // the call may have moved the stack, so find the slots again
-    base = L->base;
+    SCFA_LEAN_RELOAD();
     callBase = base + LuaGetArgA(i) + 2;
     for (int slot = nvar - 1; slot >= 0; --slot) {
       callBase[slot] = callBase[slot + nvar];
@@ -940,13 +966,14 @@ op_Closure:
     ra->tt = static_cast<int>(closure->l.tt);
     ra->value.p = closure;
     luaC_checkGC(L);
-    base = L->base;
+    SCFA_LEAN_RELOAD();
   }
   SCFA_LEAN_NEXT();
 
 op_Default:
   SCFA_LEAN_NEXT();
 
+#undef SCFA_LEAN_RELOAD
 #undef SCFA_LEAN_NEXT
 #undef SCFA_LEAN_RKC
 #undef SCFA_LEAN_RKB

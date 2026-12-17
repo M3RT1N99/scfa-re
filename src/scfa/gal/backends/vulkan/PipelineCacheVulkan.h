@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "platform/PlatformDefines.h"
+#include "scfa/gal/backends/vulkan/PipelineCacheSchedule.h"
 #include "scfa/gal/backends/vulkan/VulkanLoader.h"
 
 namespace scfa::gal::vulkan
@@ -18,9 +19,9 @@ namespace scfa::gal::vulkan
   /**
    * The Vulkan side of `gPipelineDiskCache`: the device's VkPipelineCache starts from one file in the shader cache
    * directory, so the next session's pipelines come from it instead of the driver building each one again. The file
-   * is written once the cache stops growing for `kQuietSeconds` (from `OnFrame`, on a background thread), while it
-   * grows every `kLongestUnsaved`, and when the device closes. A file from another device or driver, or a damaged one,
-   * is left out before the driver sees it.
+   * is written as `PipelineCacheSchedule` says (from `OnFrame`, on a background thread): once the cache stops growing,
+   * while it grows every `kLongestUnsaved`, and when the device closes. A file from another device or driver, or a
+   * damaged one, is left out before the driver sees it.
    */
   class PipelineCacheFile
   {
@@ -29,7 +30,7 @@ namespace scfa::gal::vulkan
     [[nodiscard]] std::vector<std::uint8_t>
     Open(const VkPhysicalDeviceProperties& properties, const std::string& directory);
 
-    /** Once a frame: writes the cache when it grew and then stayed the same for `kQuietSeconds`, or grows on. */
+    /** Once a frame: writes the cache when `mSchedule` says it is due. */
     void OnFrame(VkDevice device, VkPipelineCache cache);
 
     /** Writes the cache if it changed, before the device destroys it. */
@@ -37,7 +38,6 @@ namespace scfa::gal::vulkan
 
   private:
     static constexpr std::chrono::seconds kCheckEvery{2};
-    static constexpr std::chrono::seconds kQuietSeconds{5};
     /**
      * A phone's driver builds the pipeline list (ren_PipelineList) for a minute or more without a pause, and the app
      * may end at any time meanwhile: by Android, or in the driver. What it has built by then would be built anew.
@@ -47,10 +47,7 @@ namespace scfa::gal::vulkan
     void Save(VkDevice device, VkPipelineCache cache, bool inBackground) noexcept;
 
     std::string mPath; // empty: the cache isn't kept on disk
-    std::size_t mSavedSize = 0U;
-    std::size_t mLastSize = 0U;
     std::chrono::steady_clock::time_point mLastCheck{};
-    std::chrono::steady_clock::time_point mLastGrowth{};
-    std::chrono::steady_clock::time_point mLastSaved{}; // when the file last had all of the cache
+    PipelineCacheSchedule mSchedule{kLongestUnsaved};
   };
 } // namespace scfa::gal::vulkan

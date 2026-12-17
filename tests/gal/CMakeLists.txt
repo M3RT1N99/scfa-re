@@ -20,6 +20,7 @@ add_executable(scfa_gal_tests EXCLUDE_FROM_ALL
   EffectSourceD3D11Tests.cpp
   SpirvReflectTests.cpp
   ShaderCompilerTests.cpp
+  ShaderJobQueueTests.cpp
   D3DErrorTests.cpp
   GalMathTests.cpp
   BackendHelperTests.cpp

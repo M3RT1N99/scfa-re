@@ -16,8 +16,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
-#include <deque>
-#include <functional>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -31,6 +29,7 @@
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/Error.hpp"
 #include "scfa/gal/Matrix.h"
+#include "scfa/gal/PipelineDefer.h"
 #include "scfa/gal/RenderTarget.hpp"
 #include "scfa/gal/Texture.hpp"
 
@@ -143,7 +142,8 @@ namespace scfa::gal::effects
     /**
      * Added in our engine implementation (`ren_BackgroundShaders`): the threads that prepare
      * shaders ahead of use. Below-normal priority, so they take only time the game leaves
-     * idle; a quarter of the cores, 1 to 4. Started on the first job and never stopped (the
+     * idle; a quarter of the cores, 1 to 4, or half of them where pipelines build one at a time
+     * (kOnePipelineAtATime) and leave the others free. Started on the first job and never stopped (the
      * object is leaked so no static destructor runs under a waiting worker at exit).
      */
     class ShaderWorkers
@@ -155,22 +155,18 @@ namespace scfa::gal::effects
         return *workers;
       }
 
-      /** `first`: ahead of the queued jobs (cache reads go before compiles). */
       void Submit(
-        std::function<void()> job,
-        const bool first
+        const ShaderTurn turn,
+        ShaderJobQueue::Job job
       )
       {
         {
           const std::lock_guard<std::mutex> lock(mMutex);
-          if (first) {
-            mJobs.push_front(std::move(job));
-          } else {
-            mJobs.push_back(std::move(job));
-          }
+          mJobs.Push(turn, std::move(job));
         }
         std::call_once(mStarted, [this] {
-          const unsigned count = std::clamp(std::thread::hardware_concurrency() / 4U, 1U, 4U);
+          const unsigned count =
+            std::clamp(std::thread::hardware_concurrency() / (kOnePipelineAtATime ? 2U : 4U), 1U, 4U);
           for (unsigned index = 0U; index < count; ++index) {
             std::thread([this] {
               Run();
@@ -185,14 +181,13 @@ namespace scfa::gal::effects
       {
         ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
         for (;;) {
-          std::function<void()> job;
+          ShaderJobQueue::Job job;
           {
             std::unique_lock<std::mutex> lock(mMutex);
             mWake.wait(lock, [this] {
-              return !mJobs.empty();
+              return !mJobs.Empty();
             });
-            job = std::move(mJobs.front());
-            mJobs.pop_front();
+            job = mJobs.Pop();
           }
           job();
         }
@@ -200,7 +195,7 @@ namespace scfa::gal::effects
 
       std::mutex mMutex;
       std::condition_variable mWake;
-      std::deque<std::function<void()>> mJobs;
+      ShaderJobQueue mJobs;
       std::once_flag mStarted;
     };
   } // namespace
@@ -538,6 +533,7 @@ namespace scfa::gal::effects
       {
         const std::lock_guard<std::mutex> lock(mCompileMutex);
         mCompiled[entry].preparing = false;
+        mCompiled[entry].awaited = false; // an Awaited job that came just now found it claimed: to be asked for again
       }
       mEntryPrepared.notify_all();
       return false;
@@ -607,7 +603,7 @@ namespace scfa::gal::effects
   )
   {
     const std::weak_ptr<EffectProgram> weak = program;
-    ShaderWorkers::Instance().Submit([weak] {
+    ShaderWorkers::Instance().Submit(ShaderTurn::CacheRead, [weak] {
       const std::shared_ptr<EffectProgram> self = weak.lock();
       if (self == nullptr) {
         return;
@@ -623,11 +619,7 @@ namespace scfa::gal::effects
           continue;
         }
         ++missing;
-        ShaderWorkers::Instance().Submit([weak, entry] {
-          if (const std::shared_ptr<EffectProgram> owner = weak.lock(); owner != nullptr && owner->Claim(entry)) {
-            owner->Prepare(entry, PrepareMode::Background);
-          }
-        }, false);
+        CompileInBackground(weak, entry, ShaderTurn::Rest);
       }
       scfa::Logf(
         "effects: %s: %u of %zu shaders read from the cache ahead of use, %u queued to compile",
@@ -636,7 +628,34 @@ namespace scfa::gal::effects
         self->mCompiled.size(),
         missing
       );
-    }, true);
+    });
+  }
+
+  void EffectProgram::PrepareSoon(
+    const std::shared_ptr<EffectProgram>& program,
+    const std::uint32_t entry
+  )
+  {
+    {
+      const std::lock_guard<std::mutex> lock(program->mCompileMutex);
+      if (std::exchange(program->mCompiled[entry].awaited, true)) {
+        return;
+      }
+    }
+    CompileInBackground(program, entry, ShaderTurn::Awaited);
+  }
+
+  void EffectProgram::CompileInBackground(
+    const std::weak_ptr<EffectProgram>& program,
+    const std::uint32_t entry,
+    const ShaderTurn turn
+  )
+  {
+    ShaderWorkers::Instance().Submit(turn, [program, entry] {
+      if (const std::shared_ptr<EffectProgram> owner = program.lock(); owner != nullptr && owner->Claim(entry)) {
+        owner->Prepare(entry, PrepareMode::Background);
+      }
+    });
   }
 
   std::int32_t EffectProgram::FindParameter(

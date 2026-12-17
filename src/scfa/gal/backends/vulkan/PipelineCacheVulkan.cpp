@@ -120,9 +120,7 @@ namespace scfa::gal::vulkan
   )
   {
     mPath.clear();
-    mSavedSize = 0U;
-    mLastSize = 0U;
-    mLastSaved = std::chrono::steady_clock::now();
+    mSchedule.Start(0U, std::chrono::steady_clock::now());
     if (!gPipelineDiskCache || StartupFlagDisables()) {
       gPipelineDiskCache = false;
       scfa::Logf("Vulkan: pipeline cache off");
@@ -154,8 +152,7 @@ namespace scfa::gal::vulkan
       bytes.clear();
       return bytes;
     }
-    mSavedSize = bytes.size();
-    mLastSize = bytes.size();
+    mSchedule.Saved(bytes.size());
     scfa::Logf("Vulkan: pipeline cache %s (%zu KB)", mPath.c_str(), bytes.size() / 1024U);
     return bytes;
   }
@@ -177,15 +174,8 @@ namespace scfa::gal::vulkan
     if (Vk().vkGetPipelineCacheData(device, cache, &size, nullptr) != VK_SUCCESS) {
       return;
     }
-    if (size != mLastSize) {
-      mLastSize = size;
-      mLastGrowth = now;
-    }
-    if (size == mSavedSize) {
-      mLastSaved = now;
-    } else if (now - mLastGrowth >= kQuietSeconds || now - mLastSaved >= kLongestUnsaved) {
+    if (mSchedule.Due(size, now)) {
       Save(device, cache, true);
-      mLastSaved = now;
     }
   }
 
@@ -198,7 +188,7 @@ namespace scfa::gal::vulkan
       return;
     }
     std::size_t size = 0U;
-    if (Vk().vkGetPipelineCacheData(device, cache, &size, nullptr) == VK_SUCCESS && size != mSavedSize) {
+    if (Vk().vkGetPipelineCacheData(device, cache, &size, nullptr) == VK_SUCCESS && size != mSchedule.SavedSize()) {
       Save(device, cache, false); // the process may exit right after; write before returning
     }
   }
@@ -225,8 +215,7 @@ namespace scfa::gal::vulkan
           return;
         }
         bytes->resize(size);
-        mSavedSize = size;
-        mLastSize = size;
+        mSchedule.Saved(size);
         const std::uint64_t snapshot = ++gNextSnapshot;
         if (inBackground) {
           std::thread([path = mPath, bytes, snapshot] {

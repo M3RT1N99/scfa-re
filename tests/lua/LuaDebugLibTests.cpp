@@ -8,6 +8,13 @@
 
 #include "LuaTestSupport.h"
 
+namespace moho
+{
+  extern bool lua_LeanInterpreter; // LuaObjectBaseLib.inl
+  extern bool lua_LeanHookTable;   // LuaObjectBaseLib.inl
+  extern bool lua_LeanInterpreterCheck; // LuaObjectBaseLib.inl
+}
+
 namespace
 {
   using scfa_lua_tests::Contains;
@@ -115,6 +122,84 @@ namespace
       debug.sethook()
       return calls >= 3)"));
     EXPECT_EQ(Num("return 1 + 1"), 2.0); // nothing left hooked
+  }
+
+  // The lean interpreter takes hooks set or cleared by any call (a C function, a metamethod, the hook itself, a
+  // coroutine that yields, an error caught by pcall) at the same instructions as the full interpreter.
+  TEST_F(
+    LuaDebugLib,
+    LeanInterpreterHooksMatchFullInterpreter
+  )
+  {
+    const char* const script = R"(
+      local trace = {}
+      local function rec(event, line) trace[table.getn(trace) + 1] = event .. ':' .. tostring(line) end
+      local function work(n)
+        local s = 0
+        for i = 1, n do s = s + i end
+        return s
+      end
+      debug.sethook(rec, '', 1)
+      work(3)
+      debug.sethook()
+      local function mid()
+        local a = 1
+        debug.sethook(rec, 'l')
+        a = a + 1
+        a = a * 2
+        debug.sethook()
+        a = a - 1
+        return a
+      end
+      mid()
+      debug.sethook(function(event, line) rec(event, line) debug.sethook() end, 'l')
+      local z = 1
+      z = z + 1
+      local mt = { __add = function(a, b) debug.sethook(rec, 'l', 3) return 5 end,
+                   __index = function(t, k) debug.sethook() return k end }
+      local obj = setmetatable({}, mt)
+      local q = obj + obj
+      q = q + 1
+      local r = obj.x
+      r = r .. 'y'
+      debug.sethook(rec, 'l', 7)
+      work(4)
+      debug.sethook()
+      local co = coroutine.wrap(function()
+        debug.sethook(rec, 'l')
+        local x = 1
+        coroutine.yield()
+        x = x + 1
+        debug.sethook()
+      end)
+      co()
+      local y = 1
+      y = y + 1
+      co()
+      y = y + 2
+      pcall(function() debug.sethook(rec, 'l') error('x') end)
+      local w = 1
+      w = w + 1
+      debug.sethook()
+      return table.concat(trace, ',')
+    )";
+    const bool previous = moho::lua_LeanInterpreter;
+    const bool previousTable = moho::lua_LeanHookTable;
+    const bool previousCheck = moho::lua_LeanInterpreterCheck;
+    moho::lua_LeanInterpreter = false;
+    const std::string full = Str(script);
+    EXPECT_FALSE(full.empty());
+    for (const bool table : {true, false}) {
+      for (const bool check : {false, true}) {
+        moho::lua_LeanInterpreter = true;
+        moho::lua_LeanHookTable = table;
+        moho::lua_LeanInterpreterCheck = check;
+        EXPECT_EQ(Str(script), full) << "lua_LeanHookTable=" << table << " lua_LeanInterpreterCheck=" << check;
+      }
+    }
+    moho::lua_LeanInterpreter = previous;
+    moho::lua_LeanHookTable = previousTable;
+    moho::lua_LeanInterpreterCheck = previousCheck;
   }
 
   // Fork: debug.listcode / listk / listlocals.

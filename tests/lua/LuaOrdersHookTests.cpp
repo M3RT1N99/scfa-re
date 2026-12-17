@@ -57,11 +57,16 @@ namespace
 
   TEST_F(
     LuaOrdersHook,
-    AFactoryGetsTheAttackMoveButton
+    FactoriesAloneGetTheAttackMoveButton
   )
   {
-    EXPECT_TRUE(Bool("return Offered({}, {'a tank', 'structure rallypoint'})"));
+    EXPECT_TRUE(Bool("return Offered({}, {'structure rallypoint'})"));
+    EXPECT_TRUE(Bool("return Offered({}, {'structure rallypoint', 'structure rallypoint'})"));
+    // With any other unit the button stays as FAF has it.
+    EXPECT_FALSE(Bool("return Offered({}, {'a tank', 'structure rallypoint'})"));
+    EXPECT_FALSE(Bool("return Offered({}, {'structure rallypoint', 'a power generator'})"));
     EXPECT_FALSE(Bool("return Offered({}, {'a power generator'})"));
+    EXPECT_FALSE(Bool("return Offered({}, {})"));
     // FAF's panel also gets no selection at all, and a selection without orders.
     EXPECT_FALSE(Bool("return Offered({}, nil)"));
     EXPECT_FALSE(Bool("return Offered(nil, {'structure rallypoint'})"));
