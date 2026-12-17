@@ -15,6 +15,7 @@ import java.io.InputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
@@ -25,8 +26,8 @@ import java.util.zip.ZipOutputStream;
 /**
  * The game's logs for a bug report. The engine writes this run's into logs/game.log in the game's home folder (the /log
  * GameActivity passes), the run before it stays beside it as game.previous.log, and a crash leaves its report beside
- * the program (scfa/core/diagnostics/posix/DiagnosticsPosix.cpp). Share log zips what of them there is, with how the
- * last runs ended (Exits), and hands the zip to the app the player picks in the system's share sheet (LogProvider):
+ * the program (scfa/core/diagnostics/posix/DiagnosticsPosix.cpp). Share log zips what of them there is, with the last
+ * desync's dump (src/moho/sim/DesyncRecorder.cpp) and how the last runs ended (Exits), and hands the zip to the app the player picks in the system's share sheet (LogProvider):
  * from the game (the engine's ShareLogs, platform/Process.h) and from the app icon's menu (ShareLogsActivity), for a
  * game that doesn't start.
  */
@@ -113,6 +114,7 @@ final class Logs {
         List<File> files = new ArrayList<>(List.of(current(context), previous(context)));
         files.addAll(crashReports(engine));
         files.add(new File(engine, "scfa_diag.log"));
+        files.addAll(lastDesync(current(context).getParentFile()));
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
         File zip = new File(folder, "scfa-re-logs-" + stamp + ".zip");
         int added = 0;
@@ -141,6 +143,18 @@ final class Logs {
             return null;
         }
         return zip;
+    }
+
+    /**
+     * The newest dump of a game that ran apart from the other players': what tells where it began. Each is a megabyte
+     * or a few, so the older ones stay on the phone.
+     */
+    private static List<File> lastDesync(File logs) {
+        File[] dumps = logs.listFiles((folder, name) -> name.startsWith("desync_") && name.endsWith(".zip"));
+        if (dumps == null || dumps.length == 0) {
+            return List.of();
+        }
+        return List.of(Collections.max(Arrays.asList(dumps), Comparator.comparingLong(File::lastModified)));
     }
 
     /**
