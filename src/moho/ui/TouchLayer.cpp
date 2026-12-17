@@ -1160,8 +1160,8 @@ namespace
 
     // --- Griff's frame -----------------------------------------------------------------------------------------------
 
-    /// The fingers are the game's while a game is on that wants them, the menus' otherwise: before a game, after its
-    /// end, and in a game shown behind the menus; the game's pieces follow.
+    /// The fingers are the game's while a game is on that wants them, the menus' otherwise: before a game, on its score
+    /// screen, and in a game shown behind the menus; the game's pieces follow.
     void FollowGame()
     {
       const bool inGame = moho::UI_GamePlaying() && !moho::touch::menus::MenuFingers();

@@ -10,8 +10,8 @@ namespace moho
 {
   // Whether a building's ghost waits to be placed, as the last frame saw it.
   [[nodiscard]] bool UI_PlacingBuilding() noexcept;
-  // Whether a game goes on behind the game's UI, as the last frame saw it: not in the menus, and not on the score
-  // screen.
+  // Whether a game's world is there behind the game's UI, as the last frame saw it: not in the menus. After its end
+  // too, as the player still looks around; the score screen says itself whose its fingers are (Touch_SetFingers).
   [[nodiscard]] bool UI_GamePlaying() noexcept;
   // Whether a press here would come to a world view, not stay with the UI over it.
   [[nodiscard]] bool UI_WorldViewAt(float x, float y);

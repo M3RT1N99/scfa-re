@@ -158,7 +158,7 @@ On a phone's small screen FAF's panels along the view's edges hid the map's edge
 |---|---|
 | `Touch_Screen()` | Whether the game takes a touch screen's fingers itself, so that the schemes apply |
 | `Touch_SetScheme(scheme)` | `'griff'`, `'mouse'` or `'off'`, from now on: the options' Touch controls |
-| `Touch_SetFingers(menu)` | Whether this game's fingers act as in the menus; `gamemain.lua` says it for each game's UI |
+| `Touch_SetFingers(menu)` | Whether this game's fingers act as in the menus; `gamemain.lua` says it for each game's UI, `score.lua` for the score screen; after a game's end the fingers stay the game's until then |
 | `Touch_SetHud(factor)` | The session's UI factor, by which Griff sizes its handle |
 
 The `Griff_*` functions are the calls between FAF's UI and the engine (`src/moho/ui/Griff.cpp`, `GriffShown.cpp`): what the UI reports (the selection on the screen, what the player opened, where it drew Griff's buttons, the orders FAF gave), what it asks (what Griff shows, the draft's plans, the groups' icons), and its answers to the engine's questions. Each one's help text is in the engine.

@@ -3357,7 +3357,7 @@ void moho::CUIWorldView::Frame(
   if (!IsMiniMap() && platform::window::touch::TakesFingers()) {
     sMainWorldView = this;
     sPlacingBuilding.store(IsPlacingBuilding());
-    sGamePlaying.store(mWldSession->IsGameOver == 0u);
+    sGamePlaying.store(true);
   }
 
   if (mCursorInside != 0u && sMouseIsScrubbing == 0u) {
