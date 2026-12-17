@@ -112,6 +112,12 @@ namespace scfa::gal::effects
     [[nodiscard]] std::int32_t FindEntry(ShaderStage stage, std::string_view call) const;
 
     /**
+     * Added in our engine implementation (ren_PipelineList): whether a technique the engine takes at `fidelity` (0 low
+     * to 2 high) draws with these two entries. A technique without a fidelity serves all of them.
+     */
+    [[nodiscard]] bool DrawsAtFidelity(std::int32_t vertex, std::int32_t pixel, std::int32_t fidelity) const;
+
+    /**
      * Added in our engine implementation (ren_PipelineList): the entry when it is compiled or read already (its
      * compile may have failed), null otherwise. Never waits and starts nothing.
      */
