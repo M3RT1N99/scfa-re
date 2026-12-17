@@ -5,13 +5,18 @@
 // scfa_crash_latest.txt), with one registered section before the thread stacks and one after, then the minidump;
 // POSIX (scfa/core/diagnostics/posix/DiagnosticsPosix.cpp) writes its text report. On both, that fatal report comes
 // from another thread while a failed assertion's report is being written: it waits for it, and the assertion's
-// report keeps a name of its own (scfa_crash_<time>_assert.txt), as the game goes on after one. Once a fatal report
-// is written the writer refuses every later one for the rest of the process, so everything is one test.
+// report keeps a name of its own (scfa_crash_<time>_assert.txt), as the game goes on after one. A second crash, while
+// the fatal report is being written, waits for its end too. Once a fatal report is written the writer refuses every
+// later one for the rest of the process, so everything is one test.
+//
+// POSIX also crashes for real, in a process of its own for each case: what is on the disk afterwards, and who gets the
+// signal after the engine.
 
 #include "platform/PlatformDefines.h"
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -26,6 +31,13 @@
 
 #if SCFA_PLATFORM_WINDOWS
 #include <Windows.h>
+#else
+#include <csignal>
+#include <cstdlib>
+#include <sys/mman.h>
+#include <unistd.h>
+
+#include "scfa/core/diagnostics/CrashHooks.h"
 #endif
 
 namespace
@@ -55,6 +67,11 @@ namespace
   std::string gFatalReportPath;
   std::string gAssertReportPath; // seen inside the assertion's report, while it holds the writer
 
+  /// The crash that section starts on a third thread while the fatal report is being written, and how long that report
+  /// was when the crash had its answer: the process ends then.
+  std::thread gSecondCrash;
+  std::uintmax_t gReportAtSecondCrash = 0;
+
   /// The game's die handler, minus the dialog: the report for the message.
   void WriteReportForDie(
     const char* const message
@@ -71,8 +88,15 @@ namespace
     }
   }
 
+  std::uintmax_t ReportSize()
+  {
+    std::error_code ignored;
+    return std::filesystem::file_size(scfa::diag::CrashLatestReportPath(), ignored);
+  }
+
   /// A section whose writer fails an assertion, as engine code reached from a section can: that report is refused.
-  /// In the first report (the assertion's) it also starts the fatal report on another thread, which must wait.
+  /// In the first report (the assertion's) it also starts the fatal report on another thread, which must wait, and in
+  /// the fatal one a second crash.
   void AssertingSection(
     std::FILE* sink,
     const scfa::diag::CrashSectionInfo&
@@ -90,6 +114,12 @@ namespace
         gFatalReportPath = scfa::diag::CrashReportPath();
       });
       std::this_thread::sleep_for(std::chrono::milliseconds(200)); // the fatal report waits meanwhile
+    } else if (gFatalCrash != nullptr && !gSecondCrash.joinable()) {
+      gSecondCrash = std::thread([] {
+        EXPECT_FALSE(scfa::diag::WriteCrashReport(*gFatalCrash));
+        gReportAtSecondCrash = ReportSize();
+      });
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
   }
 
@@ -115,6 +145,9 @@ namespace
     if (gFatalThread.joinable()) {
       gFatalThread.join();
     }
+    if (gSecondCrash.joinable()) {
+      gSecondCrash.join();
+    }
     (void)scfa::SetDieHandler(previous);
     gFatalCrash = nullptr;
     const std::string assertPath = gAssertReportPath;
@@ -130,6 +163,7 @@ namespace
     EXPECT_NE(assertPath.find("_assert.txt"), std::string::npos) << assertPath;
     EXPECT_EQ(gFatalReportPath.find("_assert"), std::string::npos) << gFatalReportPath;
     EXPECT_NE(gFatalReportPath, assertPath);
+    EXPECT_EQ(gReportAtSecondCrash, ReportSize()) << "a second crash did not wait for the report's end";
     return assertPath;
   }
 
@@ -253,5 +287,164 @@ TEST(
   for (const char* path : {assertPath.c_str(), scfa::diag::CrashReportPath(), scfa::diag::CrashLatestReportPath()}) {
     std::filesystem::remove(path, ignored);
   }
+}
+
+namespace
+{
+  /// A crash in a process of its own, and the files it leaves beside this program.
+  class CrashReportDeathTest : public ::testing::Test
+  {
+  protected:
+    void SetUp() override
+    {
+      GTEST_FLAG_SET(death_test_style, "threadsafe"); // a program started anew, not a copy of this one
+      RemoveReports();
+      diagLogBefore_ = ReadAll(scfa::diag::DiagLogPath()).size();
+    }
+
+    void TearDown() override
+    {
+      RemoveReports();
+    }
+
+    /** What the crash added to scfa_diag.log. */
+    [[nodiscard]] std::string DiagLog() const
+    {
+      return ReadAll(scfa::diag::DiagLogPath()).substr(diagLogBefore_);
+    }
+
+    static std::string Report()
+    {
+      return ReadAll(scfa::diag::CrashLatestReportPath());
+    }
+
+  private:
+    static void RemoveReports()
+    {
+      const std::filesystem::path latest = scfa::diag::CrashLatestReportPath();
+      for (const auto& file : std::filesystem::directory_iterator(latest.parent_path())) {
+        if (file.path().filename().string().starts_with("scfa_crash_")) {
+          std::error_code ignored;
+          std::filesystem::remove(file.path(), ignored);
+        }
+      }
+    }
+
+    std::size_t diagLogBefore_ = 0;
+  };
+
+  /// Memory no one may touch, for a fault at a known address.
+  void* NoAccess()
+  {
+    return ::mmap(nullptr, 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  }
+
+  void* gFaultsAt = nullptr;
+
+  /// The system's own handler on a phone, which the engine's takes the place of: ends the process with 3 for a fault
+  /// with its address, 4 for an abort.
+  void SystemHandler(
+    const int signalNumber,
+    siginfo_t* const info,
+    void*
+  )
+  {
+    ::_exit(signalNumber == SIGSEGV && info->si_addr == gFaultsAt ? 3 : signalNumber == SIGABRT ? 4 : 5);
+  }
+
+  void InstallOverASystemHandler()
+  {
+    struct sigaction action{};
+    action.sa_sigaction = &SystemHandler;
+    action.sa_flags = SA_SIGINFO;
+    (void)::sigaction(SIGSEGV, &action, nullptr);
+    (void)::sigaction(SIGABRT, &action, nullptr);
+    scfa::diag::InstallCrtDiagnosticHooks();
+  }
+
+  void FailingSection(
+    std::FILE*,
+    const scfa::diag::CrashSectionInfo&
+  )
+  {
+    std::abort();
+  }
+
+  /// Another thread crashes while the report is being written, which then goes on for a while.
+  void CrashingThreadSection(
+    std::FILE* const sink,
+    const scfa::diag::CrashSectionInfo&
+  )
+  {
+    std::thread([] {
+      *static_cast<volatile int*>(NoAccess()) = 1;
+    }).detach();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    std::println(sink, "written after the other thread's crash");
+  }
+} // namespace
+
+TEST_F(
+  CrashReportDeathTest,
+  TheSignalGoesOnToWhoHadItBeforeTheEngine
+)
+{
+  EXPECT_EXIT(
+    {
+      InstallOverASystemHandler();
+      gFaultsAt = NoAccess();
+      *static_cast<volatile int*>(gFaultsAt) = 1;
+    },
+    ::testing::ExitedWithCode(3),
+    "FAF crashed; report: "
+  );
+  EXPECT_NE(Report().find("reason: SIGSEGV"), std::string::npos) << Report();
+  EXPECT_EXIT(
+    {
+      InstallOverASystemHandler();
+      std::abort();
+    },
+    ::testing::ExitedWithCode(4),
+    "FAF crashed; report: "
+  );
+  EXPECT_NE(Report().find("reason: SIGABRT"), std::string::npos) << Report();
+}
+
+// A crash that broke the heap ends in the report's writer too.
+TEST_F(
+  CrashReportDeathTest,
+  ACrashInTheReportLeavesTheReasonAndTheStack
+)
+{
+  EXPECT_EXIT(
+    {
+      InstallOverASystemHandler();
+      scfa::diag::AddCrashSection("Test failing", &FailingSection, 20);
+      *static_cast<volatile int*>(NoAccess()) = 1;
+    },
+    ::testing::ExitedWithCode(4),
+    ""
+  );
+  EXPECT_NE(DiagLog().find("crash: SIGSEGV"), std::string::npos) << DiagLog();
+  EXPECT_NE(DiagLog().find("  #00 "), std::string::npos) << DiagLog();
+  EXPECT_NE(Report().find("reason: SIGSEGV"), std::string::npos) << Report();
+}
+
+TEST_F(
+  CrashReportDeathTest,
+  AnotherThreadsCrashDoesNotCutTheReport
+)
+{
+  EXPECT_EXIT(
+    {
+      scfa::diag::InstallCrtDiagnosticHooks();
+      scfa::diag::AddCrashSection("Test crashing thread", &CrashingThreadSection, 20);
+      std::abort();
+    },
+    ::testing::KilledBySignal(SIGABRT),
+    ""
+  );
+  EXPECT_NE(Report().find("written after the other thread's crash"), std::string::npos) << Report();
+  EXPECT_NE(Report().find("== Stack =="), std::string::npos) << Report();
 }
 #endif

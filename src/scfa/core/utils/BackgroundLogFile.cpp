@@ -50,19 +50,15 @@ namespace scfa
       BackgroundFileBuf(const BackgroundFileBuf&) = delete;
       BackgroundFileBuf& operator=(const BackgroundFileBuf&) = delete;
 
-      /** The crash path's write: skipped when the text is held elsewhere. */
+      /** The crash path's write: skipped when the text or the file is held elsewhere. Neither takes nor frees memory.
+       */
       void TryWritePendingNow() noexcept
       {
-        std::unique_lock<std::mutex> text(mTextLock, std::try_to_lock);
-        if (!text.owns_lock()) {
-          return;
-        }
-        std::string writing;
-        writing.swap(mPending);
-        text.unlock();
-        std::unique_lock<std::mutex> file(mFileLock, std::try_to_lock);
-        if (file.owns_lock()) {
-          WriteText(writing);
+        const std::unique_lock<std::mutex> text(mTextLock, std::try_to_lock);
+        const std::unique_lock<std::mutex> file(mFileLock, std::try_to_lock);
+        if (text.owns_lock() && file.owns_lock()) {
+          WriteText(mPending);
+          mPending.clear();
         }
       }
 

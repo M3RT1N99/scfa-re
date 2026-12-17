@@ -7,9 +7,9 @@
 //
 // What is kept: scfa_diag.log beside the executable, fatal signals and std::terminate written
 // as a text report (reason, the faulting thread's stack, the registered sections) to
-// scfa_crash_<time>.txt and scfa_crash_latest.txt beside the executable, and the report's path
-// on stderr. Minidumps are the system's core dumps; memory watches and code probes are not
-// available.
+// scfa_crash_latest.txt and scfa_crash_<time>.txt beside the executable, and the report's path
+// on stderr. The signal then goes to what took it before the engine: the system's core dump, or
+// Android's record of the crash. Memory watches and code probes are not available.
 
 #if !SCFA_PLATFORM_WINDOWS
 
@@ -17,6 +17,7 @@
 #include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/diagnostics/ProbeWatch.h"
+#include "scfa/core/utils/BackgroundLogFile.h"
 #include "scfa/core/utils/Global.h"
 #include "platform/posix/Backtrace.h"
 #include "platform/posix/SystemPosix.h"
@@ -55,7 +56,8 @@ namespace
   int gSectionCount = 0;
   /// The report writer's state, as in CrashReport.cpp: idle, writing, or done for a fatal error (then a nested
   /// fault and the faults after it write nothing). A failed assertion's report (scfa::TakeAssertFailureReport) goes
-  /// back to idle, as the game goes on; a fatal fault on another thread meanwhile waits for it.
+  /// back to idle, as the game goes on. A fatal fault on another thread meanwhile waits for either, as it ends the
+  /// process.
   enum class ReportState : int
   {
     Idle,
@@ -63,8 +65,8 @@ namespace
     FatalWritten,
   };
   std::atomic<ReportState> gReportState{ReportState::Idle};
-  std::atomic<bool> gWritingAssertReport{false}; // the report being written is an assertion's
-  thread_local bool tWritingReport = false;      // this thread writes the report now (a nested fault)
+  thread_local bool tWritingReport = false; // this thread writes the report now (a nested fault)
+  thread_local bool tInFatalSignal = false; // this thread's fatal signal was taken (OnFatalSignal)
 
   char gExeDir[kPathBytes]{};
   char gDiagLogPath[kPathBytes]{};
@@ -138,6 +140,57 @@ namespace
     }
   }
 
+  constexpr std::array kFatalSignals{SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT};
+  using SignalHandler = void (*)(int, siginfo_t*, void*);
+
+  /// What took each of them before the engine: on Android the system's own handler, which writes its record of the
+  /// crash and lets Android know of one, elsewhere the default action or a memory checker.
+  std::array<struct sigaction, kFatalSignals.size()> gEarlierActions{};
+
+  void OnFatalSignal(int signalNumber, siginfo_t* info, void* context);
+  void OnEarlyFatalSignal(int signalNumber, siginfo_t* info, void* context);
+
+  /// SA_NODEFER: a fault in the handler itself comes to the handler too. The kernel would end the process at once for
+  /// one that is blocked.
+  void TakeFatalSignals(
+    const SignalHandler handler,
+    const int flags
+  )
+  {
+    struct sigaction action{};
+    action.sa_sigaction = handler;
+    action.sa_flags = SA_SIGINFO | SA_NODEFER | flags;
+    sigemptyset(&action.sa_mask);
+    for (std::size_t index = 0; index < kFatalSignals.size(); ++index) {
+      struct sigaction earlier{};
+      if (
+        ::sigaction(kFatalSignals[index], &action, &earlier) == 0 && earlier.sa_sigaction != &OnFatalSignal &&
+        earlier.sa_sigaction != &OnEarlyFatalSignal
+      ) {
+        gEarlierActions[index] = earlier;
+      }
+    }
+  }
+
+  /// Gives the signal to what took it before the engine, once the handler that calls this has returned: to the code it
+  /// interrupted, so that the stack is the crash's own. A fault happens again by itself there, with its address; what
+  /// was sent (abort's) is sent again.
+  void PassOn(
+    const int signalNumber,
+    const siginfo_t* const info
+  )
+  {
+    const auto found = std::find(kFatalSignals.begin(), kFatalSignals.end(), signalNumber);
+    (void)::sigaction(signalNumber, &gEarlierActions[static_cast<std::size_t>(found - kFatalSignals.begin())], nullptr);
+    if (info->si_code <= 0) {
+      sigset_t only{};
+      sigemptyset(&only);
+      sigaddset(&only, signalNumber);
+      (void)::pthread_sigmask(SIG_BLOCK, &only, nullptr); // until the handler returns
+      (void)::raise(signalNumber);
+    }
+  }
+
   const char* SignalName(
     const int signalNumber
   )
@@ -164,21 +217,19 @@ namespace
     void*
   )
   {
-    char reason[256]{};
-    std::snprintf(
-      reason, sizeof(reason), "%s at address %p", SignalName(signalNumber), info != nullptr ? info->si_addr : nullptr
-    );
-    scfa::diag::CrashReportContext context{};
-    context.reason = reason;
-    scfa::diag::HandleFatalPath(context);
-
-    // The default action (terminate, core dump where enabled) follows.
-    std::signal(signalNumber, SIG_DFL);
-    (void)::raise(signalNumber);
+    if (!tInFatalSignal) { // else what follows failed itself, and what it has written is all there will be
+      tInFatalSignal = true;
+      char reason[256]{};
+      std::snprintf(reason, sizeof(reason), "%s at address %p", SignalName(signalNumber), info->si_addr);
+      scfa::diag::CrashReportContext context{};
+      context.reason = reason;
+      scfa::diag::HandleFatalPath(context);
+    }
+    PassOn(signalNumber, info);
   }
 
   /// Until InstallCrtDiagnosticHooks runs (static initialisation, early startup): the signal
-  /// and the raw stack on stderr, async-signal-safe, then the default action.
+  /// and the raw stack on stderr, async-signal-safe.
   void OnEarlyFatalSignal(
     const int signalNumber,
     siginfo_t* const info,
@@ -191,14 +242,13 @@ namespace
       sizeof(line),
       "fatal signal %d at address %p before the diagnostic hooks; stack:\n",
       signalNumber,
-      info != nullptr ? info->si_addr : nullptr
+      info->si_addr
     );
     (void)::write(2, line, static_cast<std::size_t>(length));
     void* frames[kMaxFrames];
     const int count = platform::posix::Backtrace(frames, kMaxFrames);
     platform::posix::BacktraceSymbolsFd(frames, count, 2);
-    std::signal(signalNumber, SIG_DFL);
-    (void)::raise(signalNumber);
+    PassOn(signalNumber, info);
   }
 
   // Priority 100: before the reflection pre-registration phase (101, StaticInitPhase.h).
@@ -206,13 +256,7 @@ namespace
 #pragma clang diagnostic ignored "-Wprio-ctor-dtor"
   __attribute__((constructor(100))) void InstallEarlyFatalSignalTrace()
   {
-    struct sigaction action{};
-    action.sa_sigaction = &OnEarlyFatalSignal;
-    action.sa_flags = SA_SIGINFO | SA_RESETHAND;
-    sigemptyset(&action.sa_mask);
-    for (const int signalNumber : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT}) {
-      (void)::sigaction(signalNumber, &action, nullptr);
-    }
+    TakeFatalSignals(&OnEarlyFatalSignal, SA_RESETHAND);
   }
 #pragma clang diagnostic pop
 
@@ -240,13 +284,11 @@ namespace scfa::diag
     alternate.ss_size = sAlternateStack.size();
     (void)::sigaltstack(&alternate, nullptr);
 
-    struct sigaction action{};
-    action.sa_sigaction = &OnFatalSignal;
-    action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND;
-    sigemptyset(&action.sa_mask);
-    for (const int signalNumber : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT}) {
-      (void)::sigaction(signalNumber, &action, nullptr);
-    }
+    // glibc loads its unwinder at the first call, which takes memory: here, not in a crash that broke the heap.
+    void* frame = nullptr;
+    (void)platform::posix::Backtrace(&frame, 1);
+
+    TakeFatalSignals(&OnFatalSignal, SA_ONSTACK);
     std::set_terminate(&OnTerminate);
     DiagLine("diagnostic hooks installed (POSIX: fatal signals, std::terminate)");
   }
@@ -408,11 +450,10 @@ namespace scfa::diag
       if (tWritingReport) {
         return false; // a nested fault inside the writer
       }
-      // Another thread writes an assertion's report: wait for it (up to 5 s), then this report follows. After a
-      // fatal report, none follows.
+      // Another thread writes a report: wait for it (up to 5 s), as the caller may end the process. After an
+      // assertion's this one follows, after a fatal one none.
       const timespec tenMilliseconds{0, 10'000'000};
-      for (int waited = 0; waited < 500 && gReportState.load() == ReportState::Writing && gWritingAssertReport.load();
-           ++waited) {
+      for (int waited = 0; waited < 500 && gReportState.load() == ReportState::Writing; ++waited) {
         (void)::nanosleep(&tenMilliseconds, nullptr);
       }
       if (!takeWriter()) {
@@ -421,7 +462,6 @@ namespace scfa::diag
     }
     // Taken only once this call owns the writer, so a refused report takes nothing.
     const bool assertion = scfa::TakeAssertFailureReport();
-    gWritingAssertReport.store(assertion);
     tWritingReport = true;
     struct StateOnExit
     {
@@ -429,14 +469,15 @@ namespace scfa::diag
       ~StateOnExit()
       {
         tWritingReport = false;
-        gWritingAssertReport.store(false);
         gReportState.store(next);
       }
     } const stateOnExit{assertion ? ReportState::Idle : ReportState::FatalWritten};
     NameReport(assertion);
 
+    // Straight into the newest report's file, the one players send: should the writer fail on the way, its lines are
+    // there. The report's own file is copied from it.
     const char* const reportPath = CrashReportPath();
-    std::FILE* const sink = std::fopen(reportPath, "w");
+    std::FILE* const sink = std::fopen(CrashLatestReportPath(), "w");
     if (sink == nullptr) {
       return false;
     }
@@ -462,15 +503,14 @@ namespace scfa::diag
     }
     std::fclose(sink);
 
-    // The stable copy of the newest report.
-    if (std::FILE* const source = std::fopen(reportPath, "r")) {
-      if (std::FILE* const latest = std::fopen(CrashLatestReportPath(), "w")) {
+    if (std::FILE* const source = std::fopen(CrashLatestReportPath(), "r")) {
+      if (std::FILE* const copy = std::fopen(reportPath, "w")) {
         char buffer[4096];
         std::size_t got = 0;
         while ((got = std::fread(buffer, 1, sizeof(buffer), source)) > 0) {
-          (void)std::fwrite(buffer, 1, got, latest);
+          (void)std::fwrite(buffer, 1, got, copy);
         }
-        std::fclose(latest);
+        std::fclose(copy);
       }
       std::fclose(source);
     }
@@ -548,6 +588,11 @@ namespace scfa::diag
     const CrashReportContext& context
   )
   {
+    // First what takes no memory, as the crash may have broken the heap, which the report needs: the reason and this
+    // thread's stack, then the log's last lines into its file.
+    DiagLine("crash: %s", context.reason != nullptr ? context.reason : "(unknown)");
+    DiagLogStack("crash");
+    scfa::FlushBackgroundLog();
     if (WriteCrashReport(context)) {
       ShowCrashReportDialog(CrashReportPath());
     }

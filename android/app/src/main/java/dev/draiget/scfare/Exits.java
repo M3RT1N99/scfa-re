@@ -63,8 +63,8 @@ final class Exits {
     }
 
     /**
-     * Adds exits.txt to `zip`, and beside it the traces Android took of runs that stopped responding. Returns how many
-     * ends Android remembers.
+     * Adds exits.txt to `zip`, and beside it the stacks Android took of runs that crashed or stopped responding. Returns
+     * how many ends Android remembers.
      */
     static int addTo(ZipOutputStream zip, Context context) throws IOException {
         List<ApplicationExitInfo> exits = context.getSystemService(ActivityManager.class)
@@ -97,7 +97,8 @@ final class Exits {
                 line(text, "trace: can't be read, " + e);
             }
             if (trace != null) {
-                String name = "trace_" + format("yyyyMMdd-HHmmss", exit.getTimestamp()) + ".txt";
+                String name = (exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE ? "crash_" : "trace_")
+                    + format("yyyyMMdd-HHmmss", exit.getTimestamp()) + ".txt";
                 line(text, "trace: " + name);
                 put(zip, name, trace);
             }
@@ -111,8 +112,8 @@ final class Exits {
         return switch (exit.getReason()) {
             case ApplicationExitInfo.REASON_EXIT_SELF -> "ended itself with exit code " + status
                 + (status == 0 ? ", as when it's left through its menu" : "");
-            // The engine writes its own crash report, then lets the signal end the process (DiagnosticsPosix.cpp): for
-            // Android that is a signal, not a crash.
+            // The engine writes its own crash report and passes the signal on to Android (DiagnosticsPosix.cpp), which
+            // then has its record of the crash. Where the signal alone ended the process there is none.
             case ApplicationExitInfo.REASON_SIGNALED, ApplicationExitInfo.REASON_CRASH_NATIVE -> signal(status);
             case ApplicationExitInfo.REASON_CRASH -> "crashed: an exception in the app's Java code";
             case ApplicationExitInfo.REASON_ANR -> "stopped responding (ANR)";
@@ -157,16 +158,17 @@ final class Exits {
     }
 
     /**
-     * The stacks of all threads, which Android writes down when an app stops responding: the only word on where the
-     * game hung, also when it ended later for another reason. Null when there are none, and for a native crash:
-     * Android's record of one is a tombstone, with pieces of the game's memory in it, where a FAF sign-in may be.
+     * The stacks of all threads, which Android writes down when an app crashes or stops responding: the only word on
+     * where the game hung, also when it ended later for another reason. Null when there are none.
      */
     private static byte[] trace(ApplicationExitInfo exit) throws IOException {
-        if (exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE) {
-            return null;
-        }
         try (InputStream in = exit.getTraceInputStream()) {
-            return in != null ? in.readAllBytes() : null;
+            if (in == null) {
+                return null;
+            }
+            byte[] trace = in.readAllBytes();
+            return exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE
+                ? Tombstone.read(trace).getBytes(StandardCharsets.UTF_8) : trace;
         }
     }
 
