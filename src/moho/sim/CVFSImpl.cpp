@@ -406,8 +406,11 @@ namespace
     &res_ZipNameCache
   );
 
-  /** The archive's lowered names with forward slashes, one per entry, or null when the cache is off. */
-  [[nodiscard]] const std::vector<std::string>* LoweredZipNames(
+  /**
+   * The archive's lowered names with forward slashes, one per entry, or null when the cache is off. The caller keeps
+   * them: two threads' first searches of an archive both store their names, the second in place of the first's.
+   */
+  [[nodiscard]] std::shared_ptr<const std::vector<std::string>> LoweredZipNames(
     const moho::CZipFile& zipFile
   )
   {
@@ -416,13 +419,13 @@ namespace
       return nullptr;
     }
     static std::shared_mutex sMutex;
-    static std::unordered_map<std::string, std::vector<std::string>> sNames;
+    static std::unordered_map<std::string, std::shared_ptr<const std::vector<std::string>>> sNames;
     const std::string key(zipFile.mPath.c_str());
     {
       const std::shared_lock lock(sMutex);
       const auto found = sNames.find(key);
-      if (found != sNames.end() && found->second.size() == zipFile.mEntries.size()) {
-        return &found->second;
+      if (found != sNames.end() && found->second->size() == zipFile.mEntries.size()) {
+        return found->second;
       }
     }
     std::vector<std::string> names;
@@ -432,10 +435,10 @@ namespace
       scfa::STR_Replace(name, "\\", "/", -1);
       names.emplace_back(name.c_str());
     }
+    auto stored = std::make_shared<const std::vector<std::string>>(std::move(names));
     const std::unique_lock lock(sMutex);
-    auto& stored = sNames[key];
-    stored = std::move(names);
-    return &stored;
+    sNames[key] = stored;
+    return stored;
   }
 
   /**
@@ -457,7 +460,7 @@ namespace
 
     const std::size_t prefixLength = std::strlen(relativePrefix);
     const std::size_t entryCount = zipFile->mEntries.size();
-    const std::vector<std::string>* const loweredNames = LoweredZipNames(*zipFile);
+    const std::shared_ptr<const std::vector<std::string>> loweredNames = LoweredZipNames(*zipFile);
     for (std::size_t entryIndex = 0; entryIndex < entryCount; ++entryIndex) {
       fa::string entryPath;
       if (loweredNames != nullptr) {
@@ -507,7 +510,7 @@ namespace
 
     const std::size_t prefixLength = std::strlen(relativePrefix);
     const std::size_t entryCount = zipFile->mEntries.size();
-    const std::vector<std::string>* const loweredNames = LoweredZipNames(*zipFile);
+    const std::shared_ptr<const std::vector<std::string>> loweredNames = LoweredZipNames(*zipFile);
     for (std::size_t entryIndex = 0; entryIndex < entryCount; ++entryIndex) {
       fa::string entryPath;
       if (loweredNames != nullptr) {
