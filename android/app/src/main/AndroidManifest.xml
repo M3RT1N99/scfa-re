@@ -54,7 +54,8 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="scfare" android:host="share" />
             </intent-filter>
-            <!-- The app icon's menu: Share log, for a game that doesn't start (ShareLogsActivity), and Game files. -->
+            <!-- The app icon's menu: Share log, for a game that doesn't start (ShareLogsActivity), Game files and Reset
+                 graphics. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
@@ -63,6 +64,15 @@
             android:name=".ShareLogsActivity"
             android:exported="false"
             android:taskAffinity="${applicationId}.logs"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|density|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+        <!-- Reset graphics: a question over nothing, in a task of its own for the same reason. -->
+        <activity
+            android:name=".ResetGraphicsActivity"
+            android:exported="false"
+            android:taskAffinity="${applicationId}.graphics"
+            android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|density|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
 
