@@ -1821,11 +1821,37 @@ namespace moho
       commandData.mObject = verifyResult;
       LuaPlus::LuaState* const state = verifyResult.m_state;
 
+      // Added in our engine implementation: the attack-move of FAF's orders panel on a factory. FAF gives that order in
+      // the sim, whose Lua has none for a rally point (SimCallbacks.lua AttackMove leaves structures out), so a factory
+      // gets its rally point here, as from Alt and the right button.
+      const LuaPlus::LuaObject taskName = verifyResult["TaskName"];
+      const bool attackMove = taskName.IsString() && std::string_view(taskName.GetString()) == "AttackMove";
+      const fa::string structureCategory("STRUCTURE");
+      const fa::string rallyPointCategory("RALLYPOINT");
+      WeakSet<UserEntity> factories;
+
       scfa::fastvector_n<UserUnit*, 1> authorizedUnits{};
       {
         LuaPlus::LuaObject authorizedTable = verifyResult["AuthorizedUnits"];
         for (LuaPlus::LuaTableIterator entry(authorizedTable, 1); !entry.m_isDone; entry.Next()) {
-          authorizedUnits.push_back(SCR_FromLua_UserUnit(entry.GetValue(), state));
+          UserUnit* const unit = SCR_FromLua_UserUnit(entry.GetValue(), state);
+          if (
+            attackMove && unit != nullptr && unit->IsInCategory(structureCategory) &&
+            unit->IsInCategory(rallyPointCategory)
+          ) {
+            (void)factories.Add(unit);
+          } else {
+            authorizedUnits.push_back(unit);
+          }
+        }
+      }
+
+      if (!factories.Empty()) {
+        SSTICommandIssueData rallyCommandData(EUnitCommandType::UNITCOMMAND_AggressiveMove);
+        SetGroundTarget(rallyCommandData, dragWorldPos);
+        ISSUE_FactoryCommand(factories, rallyCommandData, clearQueue);
+        if (authorizedUnits.empty()) {
+          return;
         }
       }
 
