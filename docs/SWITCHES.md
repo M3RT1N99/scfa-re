@@ -407,6 +407,7 @@ Every performance change has a switch that brings back the original path, and bo
 | `ren_SoftParticleScale` | 1 | `/con` | live | Multiplies the soft-edge distance of the level |
 | `/noparticlelowres` | off | command line | startup | Does not patch `particle.fx`: neither the low-resolution nor the soft particles run. `SCFA_NO_RENDER_ADDITIONS=1` does the same |
 | `/movies` | off | command line | startup | Plays the logo and intro movies at startup. Without it, or the preference `movie.nologo` set to `false`, the game opens on the main menu (retail plays them unless `movie.nologo` or `/nomovie` says not to) |
+| `/resetgraphics` | off | command line | startup | Puts the options of Options > Video, but for the displays, back to what the device starts on (`ren_DeviceClass`), once. The Android app passes it after Reset graphics in its icon's menu |
 | `/borderless` | off | command line | startup | Full screen at the display's own resolution, without a mode change (Primary Adapter: Borderless window). New profiles start that way; see [DISPLAY.md](DISPLAY.md) |
 | `/monitor <n>`, `/display <n>` | — | command line | startup | Display `n`, counted from 1 as Options > Video > Display lists them: full screen goes there, and a window without `/position` opens centred on it |
 | `/position <x> <y>` | saved window position | command line | startup | A window's frame position on the desktop; in full screen without `/monitor`, the display that holds the point |
