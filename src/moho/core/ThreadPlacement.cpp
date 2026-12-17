@@ -365,6 +365,7 @@ namespace moho
     // A thread starts with the cores of the one that starts it, so the others are given all of them back.
     {
       const std::lock_guard<std::mutex> lock(sGameThreadsMutex);
+      sGameThreads.insert(platform::posix::CurrentThreadId()); // this one draws, and may not have its role yet
       platform::posix::SetThreadsCpuMasks([&](const std::uint32_t thread) {
         return sGameThreads.contains(thread) ? wanted : kEvery;
       });
