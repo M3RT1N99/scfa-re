@@ -114,6 +114,22 @@ TEST_F(
 
 TEST_F(
   PipelineListTest,
+  KeepsWhatItSetAsideUntilItIsTakenBack
+)
+{
+  PipelineList list;
+  list.Open("a.fx V P - - 1\nb.fx V P - - 1\nc.fx V P - - 1\n", {});
+  list.SetAside();
+  list.Drop();
+  ASSERT_NE(list.Next(), nullptr);
+  EXPECT_EQ(list.Next()->effect, "c.fx");
+  list.TakeBack();
+  list.TakeBack(); // not twice
+  EXPECT_EQ(Effects(list), (std::vector<std::string>{"c.fx", "a.fx"}));
+}
+
+TEST_F(
+  PipelineListTest,
   WritesWhatADrawNeededOnce
 )
 {

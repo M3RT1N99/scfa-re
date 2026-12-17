@@ -96,6 +96,7 @@ namespace scfa::gal
   )
   {
     mWaiting.clear();
+    mAside.clear();
     mKnown.clear();
     mOwnPath = std::move(ownPath);
     Read(game);

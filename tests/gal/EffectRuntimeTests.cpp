@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -199,6 +200,43 @@ TEST(
   }
   EXPECT_EQ(program->EntryCall("scfa_entry_vs_99"), "");
   EXPECT_EQ(program->FindEntry(effects::ShaderStage::Vertex, "MissingVS()"), -1);
+}
+
+TEST(
+  GalEffectProgram,
+  KnowsWhatItDrawsWithAtAFidelity
+)
+{
+  // "Unit" has no technique for the medium fidelity, "Water" only one for the high.
+  const std::shared_ptr<effects::EffectProgram> program = MakeProgram(R"fx(
+float4 MainVS( float3 position : POSITION ) : POSITION { return float4( position, 1 ); }
+float4 ColorPS( uniform float shade ) : COLOR0 { return shade; }
+technique Unit_Low < string abstractTechnique = "Unit"; int fidelity = 0; >
+{ pass P0 { VertexShader = compile vs_1_1 MainVS(); PixelShader = compile ps_2_0 ColorPS( 1 ); } }
+technique Unit_High < string abstractTechnique = "Unit"; int fidelity = 2; >
+{ pass P0 { VertexShader = compile vs_1_1 MainVS(); PixelShader = compile ps_2_0 ColorPS( 2 ); } }
+technique Water_High < string abstractTechnique = "Water"; int fidelity = 2; >
+{ pass P0 { VertexShader = compile vs_1_1 MainVS(); PixelShader = compile ps_2_0 ColorPS( 3 ); } }
+technique Overlay
+{ pass P0 { VertexShader = compile vs_1_1 MainVS(); PixelShader = compile ps_2_0 ColorPS( 4 ); } }
+)fx");
+  const std::int32_t vertex = program->FindEntry(effects::ShaderStage::Vertex, "MainVS()");
+  ASSERT_GE(vertex, 0);
+  // Whether the pixel shader is drawn with at low, medium and high fidelity.
+  const auto drawnAt = [&](const char* const pixel) {
+    const std::int32_t entry = program->FindEntry(effects::ShaderStage::Pixel, pixel);
+    EXPECT_GE(entry, 0) << pixel;
+    return std::array<bool, 3>{
+      program->DrawsAtFidelity(vertex, entry, 0),
+      program->DrawsAtFidelity(vertex, entry, 1),
+      program->DrawsAtFidelity(vertex, entry, 2)
+    };
+  };
+  EXPECT_EQ(drawnAt("ColorPS(1)"), (std::array{true, true, false}));
+  EXPECT_EQ(drawnAt("ColorPS(2)"), (std::array{false, false, true}));
+  EXPECT_EQ(drawnAt("ColorPS(3)"), (std::array{true, true, true}));
+  EXPECT_EQ(drawnAt("ColorPS(4)"), (std::array{true, true, true}));
+  EXPECT_FALSE(program->DrawsAtFidelity(vertex, -1, 2));
 }
 
 TEST(

@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,6 +32,10 @@ namespace scfa::gal
 
   /** The game's list, as its file has it. The engine reads it before it creates the effects. */
   inline std::string gGamePipelineList;
+
+  /** The engine's graphics_Fidelity, 0 to 2: what the techniques of another fidelity draw with waits. Null: none does.
+   */
+  inline const std::int32_t* gPipelineListFidelity = nullptr;
 
   /** A pipeline by names and numbers. */
   struct ListedPipeline
@@ -74,6 +79,17 @@ namespace scfa::gal
       mWaiting.push_back(std::move(mWaiting.front()));
       mWaiting.pop_front();
     }
+    /** The next one isn't drawn with now: not before TakeBack. */
+    void SetAside()
+    {
+      mAside.push_back(std::move(mWaiting.front()));
+      mWaiting.pop_front();
+    }
+    void TakeBack()
+    {
+      mWaiting.insert(mWaiting.end(), std::make_move_iterator(mAside.begin()), std::make_move_iterator(mAside.end()));
+      mAside.clear();
+    }
 
     /** A pipeline a draw needed: goes into the player's file when no list has it. */
     void Add(const ListedPipeline& pipeline);
@@ -82,6 +98,7 @@ namespace scfa::gal
     void Read(std::string_view text);
 
     std::deque<ListedPipeline> mWaiting;
+    std::vector<ListedPipeline> mAside;
     std::unordered_set<std::string> mKnown; // their lines
     std::string mOwnPath;
   };

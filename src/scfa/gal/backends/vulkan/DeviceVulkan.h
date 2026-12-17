@@ -44,6 +44,7 @@
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/PipelineBuildWatch.h"
 #include "scfa/gal/PipelineList.h"
 #include "scfa/gal/backends/common/PipelineMemo.h"
 #include "scfa/gal/backends/common/UsedTextureTable.h"
@@ -434,8 +435,10 @@ namespace scfa::gal
     /** The pipeline `inputs` describe, ready to build; `pass` has their shaders and program. */
     [[nodiscard]] std::shared_ptr<PipelineJob> MakePipelineJob(const PipelineInputs& inputs, const BoundPass& pass);
     [[nodiscard]] std::future<VkPipeline> BuildInBackground(std::shared_ptr<PipelineJob> job);
-    /** Added in our engine implementation (ren_PipelineList): tells the player's list of a pipeline a draw needed. */
-    void ListPipeline(const PipelineInputs& inputs, const BoundPass& pass);
+    /** Added in our engine implementation (ren_PipelineList): `inputs` with the shaders of `pass`, for any device. */
+    [[nodiscard]] ListedPipeline DescribePipeline(const PipelineInputs& inputs, const BoundPass& pass) const;
+    /** Added in our engine implementation: blames a build that takes the process's memory (PipelineBuildWatch.h). */
+    void WatchPipelineBuilds();
     /** Added in our engine implementation (ren_PipelineList): starts the next listed builds, once a frame. */
     void BuildListedPipelines();
     /** Whether the device can draw to `format`, or there is none. */
@@ -527,6 +530,10 @@ namespace scfa::gal
     // Added in our engine implementation (ren_PipelineList, scfa/gal/PipelineList.h): the listed pipelines' builds
     // have their own places, so that they never keep a draw's from starting.
     PipelineList mPipelineList;
+    PipelineBuildWatch mBuildWatch;
+    std::mutex mOneBuild; // kOnePipelineAtATime
+    std::chrono::steady_clock::time_point mBuildsWatched{};
+    std::int32_t mListFidelity = -1; // what mPipelineList was sorted for
     std::unordered_map<std::string, std::future<VkPipeline>> mListedPipelines;
     std::unordered_map<std::string, std::weak_ptr<effects::EffectProgram>> mListPrograms; // by the effect's file name
     std::chrono::steady_clock::time_point mListStarted{};

@@ -18,10 +18,18 @@
 #include <string>
 #include <unordered_map>
 
+#include "platform/PlatformDefines.h"
+
 namespace scfa::gal
 {
   /** `ren_AsyncPipelines`: 1 (the default) builds missing mesh pipelines on worker threads, 0 in place. */
   inline bool gAsyncPipelines = true;
+
+  /**
+   * The background builds run one after the other: on a phone, whose driver may need the memory of several for one, and
+   * where PipelineBuildWatch.h can then tell which one it was.
+   */
+  inline constexpr bool kOnePipelineAtATime = SCFA_PLATFORM_ANDROID != 0;
 
   /** Pipelines building at once at most; a draw that finds them all busy is skipped and asks again next frame. */
   inline constexpr unsigned kMaxPendingPipelines = 4U;

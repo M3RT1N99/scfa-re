@@ -722,6 +722,7 @@ namespace moho
       const scfa::MemBuffer<const char> text = DISK_MemoryMapFile(pipelineList.c_str());
       if (text.GetPtr(0U, 0U) != nullptr) {
         scfa::gal::gGamePipelineList.assign(text.GetPtr(0U, 0U), text.Size());
+        scfa::gal::gPipelineListFidelity = &graphics_Fidelity;
       }
     }
 
