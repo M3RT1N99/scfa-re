@@ -1,101 +1,113 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 622" width="880" height="622" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Our x64 against retail on 5 vault replays, 17/12/2026"><style>.bg{fill:#1a1a19}.t1{fill:#f0efec}.t2{fill:#c3c2b7}.grid{stroke:#2c2c2a;stroke-width:1}.f1{fill:#3987e5}.f2{fill:#d95926}.ref{stroke:#c3c2b7;stroke-width:1.5;stroke-dasharray:4 3} text{font-size:12px}.sm{font-size:11px}.h{font-size:15px;font-weight:600}.h2{font-size:13px;font-weight:600}</style>
-<rect class="bg" width="880" height="622" rx="8"/>
-<text class="t1 h" x="20" y="30">Our x64 against retail, 5 vault replays, game client on one Windows PC, 17/12/2026</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 698" width="880" height="698" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-label="Our x64 against retail on 6 vault replays, 17/12/2026"><style>.bg{fill:#1a1a19}.t1{fill:#f0efec}.t2{fill:#c3c2b7}.grid{stroke:#2c2c2a;stroke-width:1}.f1{fill:#3987e5}.f2{fill:#d95926}.ref{stroke:#c3c2b7;stroke-width:1.5;stroke-dasharray:4 3} text{font-size:12px}.sm{font-size:11px}.h{font-size:15px;font-weight:600}.h2{font-size:13px;font-weight:600}</style>
+<rect class="bg" width="880" height="698" rx="8"/>
+<text class="t1 h" x="20" y="30">Our x64 against retail, 6 vault replays, game client on one Windows PC, 17/12/2026</text>
 <text class="t2" x="20" y="50">Longer bars are better. Same games: every run matched every recorded checksum.</text>
 <rect class="f1" x="20" y="62" width="12" height="12" rx="2"/><text class="t1" x="38" y="72">ours, one sim thread</text>
 <rect class="f2" x="200" y="62" width="12" height="12" rx="2"/><text class="t1" x="218" y="72">ours, 4 sim worker threads</text>
-<text class="t1 h2" x="20" y="106">Simulation speed, as a multiple of retail's (median 1.73× on one thread, 2.00× with 4 workers)</text>
-<line class="grid" x1="200.0" x2="200.0" y1="128" y2="322"/>
-<text class="t2" x="200.0" y="338" text-anchor="middle">0×</text>
-<line class="grid" x1="306.7" x2="306.7" y1="128" y2="322"/>
-<text class="t2" x="306.7" y="338" text-anchor="middle">0.5×</text>
-<line class="grid" x1="413.3" x2="413.3" y1="128" y2="322"/>
-<text class="t2" x="413.3" y="338" text-anchor="middle">1×</text>
-<line class="grid" x1="520.0" x2="520.0" y1="128" y2="322"/>
-<text class="t2" x="520.0" y="338" text-anchor="middle">1.5×</text>
-<line class="grid" x1="626.7" x2="626.7" y1="128" y2="322"/>
-<text class="t2" x="626.7" y="338" text-anchor="middle">2×</text>
-<line class="grid" x1="733.3" x2="733.3" y1="128" y2="322"/>
-<text class="t2" x="733.3" y="338" text-anchor="middle">2.5×</text>
-<line class="grid" x1="840.0" x2="840.0" y1="128" y2="322"/>
-<text class="t2" x="840.0" y="338" text-anchor="middle">3×</text>
-<text class="t1" x="188" y="145" text-anchor="end">12 players, 41 min</text>
-<text class="t2 sm" x="188" y="159" text-anchor="end">replay 26935800</text>
-<rect class="f1" x="200" y="134" width="431.0" height="13" rx="3"/>
-<text class="t1 sm" x="636.0" y="145">2.02×</text>
-<rect class="f2" x="200" y="149" width="497.3" height="13" rx="3"/>
-<text class="t1 sm" x="702.3" y="160">2.33×</text>
-<text class="t1" x="188" y="183" text-anchor="end">10 players, 23 min</text>
-<text class="t2 sm" x="188" y="197" text-anchor="end">replay 26997072</text>
-<rect class="f1" x="200" y="172" width="369.1" height="13" rx="3"/>
-<text class="t1 sm" x="574.1" y="183">1.73×</text>
-<rect class="f2" x="200" y="187" width="432.6" height="13" rx="3"/>
-<text class="t1 sm" x="637.6" y="198">2.03×</text>
-<text class="t1" x="188" y="221" text-anchor="end">8 players, 39 min</text>
-<text class="t2 sm" x="188" y="235" text-anchor="end">replay 26928802</text>
-<rect class="f1" x="200" y="210" width="358.8" height="13" rx="3"/>
-<text class="t1 sm" x="563.8" y="221">1.68×</text>
-<rect class="f2" x="200" y="225" width="426.5" height="13" rx="3"/>
-<text class="t1 sm" x="631.5" y="236">2.00×</text>
-<text class="t1" x="188" y="259" text-anchor="end">6 players, 15 min, M28AI</text>
-<text class="t2 sm" x="188" y="273" text-anchor="end">replay 26943656</text>
-<rect class="f1" x="200" y="248" width="318.2" height="13" rx="3"/>
-<text class="t1 sm" x="523.2" y="259">1.49×</text>
-<rect class="f2" x="200" y="263" width="384.2" height="13" rx="3"/>
-<text class="t1 sm" x="589.2" y="274">1.80×</text>
-<text class="t1" x="188" y="297" text-anchor="end">2 players, 45 min</text>
-<text class="t2 sm" x="188" y="311" text-anchor="end">replay 26923388</text>
-<rect class="f1" x="200" y="286" width="415.0" height="13" rx="3"/>
-<text class="t1 sm" x="620.0" y="297">1.95×</text>
-<rect class="f2" x="200" y="301" width="313.4" height="13" rx="3"/>
-<text class="t1 sm" x="518.4" y="312">1.47×</text>
-<line class="ref" x1="413.3" x2="413.3" y1="124" y2="324"/>
+<text class="t1 h2" x="20" y="106">Simulation speed, as a multiple of retail's (median 1.77× on one thread, 2.01× with 4 workers)</text>
+<line class="grid" x1="200.0" x2="200.0" y1="128" y2="360"/>
+<text class="t2" x="200.0" y="376" text-anchor="middle">0×</text>
+<line class="grid" x1="306.7" x2="306.7" y1="128" y2="360"/>
+<text class="t2" x="306.7" y="376" text-anchor="middle">0.5×</text>
+<line class="grid" x1="413.3" x2="413.3" y1="128" y2="360"/>
+<text class="t2" x="413.3" y="376" text-anchor="middle">1×</text>
+<line class="grid" x1="520.0" x2="520.0" y1="128" y2="360"/>
+<text class="t2" x="520.0" y="376" text-anchor="middle">1.5×</text>
+<line class="grid" x1="626.7" x2="626.7" y1="128" y2="360"/>
+<text class="t2" x="626.7" y="376" text-anchor="middle">2×</text>
+<line class="grid" x1="733.3" x2="733.3" y1="128" y2="360"/>
+<text class="t2" x="733.3" y="376" text-anchor="middle">2.5×</text>
+<line class="grid" x1="840.0" x2="840.0" y1="128" y2="360"/>
+<text class="t2" x="840.0" y="376" text-anchor="middle">3×</text>
+<text class="t1" x="188" y="145" text-anchor="end">12 players, 46 min</text>
+<text class="t2 sm" x="188" y="159" text-anchor="end">replay 26919967</text>
+<rect class="f1" x="200" y="134" width="385.5" height="13" rx="3"/>
+<text class="t1 sm" x="590.5" y="145">1.81×</text>
+<rect class="f2" x="200" y="149" width="488.9" height="13" rx="3"/>
+<text class="t1 sm" x="693.9" y="160">2.29×</text>
+<text class="t1" x="188" y="183" text-anchor="end">12 players, 41 min</text>
+<text class="t2 sm" x="188" y="197" text-anchor="end">replay 26935800</text>
+<rect class="f1" x="200" y="172" width="431.0" height="13" rx="3"/>
+<text class="t1 sm" x="636.0" y="183">2.02×</text>
+<rect class="f2" x="200" y="187" width="497.3" height="13" rx="3"/>
+<text class="t1 sm" x="702.3" y="198">2.33×</text>
+<text class="t1" x="188" y="221" text-anchor="end">10 players, 23 min</text>
+<text class="t2 sm" x="188" y="235" text-anchor="end">replay 26997072</text>
+<rect class="f1" x="200" y="210" width="369.1" height="13" rx="3"/>
+<text class="t1 sm" x="574.1" y="221">1.73×</text>
+<rect class="f2" x="200" y="225" width="432.6" height="13" rx="3"/>
+<text class="t1 sm" x="637.6" y="236">2.03×</text>
+<text class="t1" x="188" y="259" text-anchor="end">8 players, 39 min</text>
+<text class="t2 sm" x="188" y="273" text-anchor="end">replay 26928802</text>
+<rect class="f1" x="200" y="248" width="358.8" height="13" rx="3"/>
+<text class="t1 sm" x="563.8" y="259">1.68×</text>
+<rect class="f2" x="200" y="263" width="426.5" height="13" rx="3"/>
+<text class="t1 sm" x="631.5" y="274">2.00×</text>
+<text class="t1" x="188" y="297" text-anchor="end">6 players, 15 min, M28AI</text>
+<text class="t2 sm" x="188" y="311" text-anchor="end">replay 26943656</text>
+<rect class="f1" x="200" y="286" width="318.2" height="13" rx="3"/>
+<text class="t1 sm" x="523.2" y="297">1.49×</text>
+<rect class="f2" x="200" y="301" width="384.2" height="13" rx="3"/>
+<text class="t1 sm" x="589.2" y="312">1.80×</text>
+<text class="t1" x="188" y="335" text-anchor="end">2 players, 45 min</text>
+<text class="t2 sm" x="188" y="349" text-anchor="end">replay 26923388</text>
+<rect class="f1" x="200" y="324" width="415.0" height="13" rx="3"/>
+<text class="t1 sm" x="620.0" y="335">1.95×</text>
+<rect class="f2" x="200" y="339" width="313.4" height="13" rx="3"/>
+<text class="t1 sm" x="518.4" y="350">1.47×</text>
+<line class="ref" x1="413.3" x2="413.3" y1="124" y2="362"/>
 <text class="t2 sm" x="413.3" y="121" text-anchor="middle">retail</text>
-<text class="t1 h2" x="20" y="372">Slowest 1 % of beats: how many times shorter than retail's (median 1.82× and 2.32×)</text>
-<line class="grid" x1="200.0" x2="200.0" y1="394" y2="588"/>
-<text class="t2" x="200.0" y="604" text-anchor="middle">0×</text>
-<line class="grid" x1="306.7" x2="306.7" y1="394" y2="588"/>
-<text class="t2" x="306.7" y="604" text-anchor="middle">0.5×</text>
-<line class="grid" x1="413.3" x2="413.3" y1="394" y2="588"/>
-<text class="t2" x="413.3" y="604" text-anchor="middle">1×</text>
-<line class="grid" x1="520.0" x2="520.0" y1="394" y2="588"/>
-<text class="t2" x="520.0" y="604" text-anchor="middle">1.5×</text>
-<line class="grid" x1="626.7" x2="626.7" y1="394" y2="588"/>
-<text class="t2" x="626.7" y="604" text-anchor="middle">2×</text>
-<line class="grid" x1="733.3" x2="733.3" y1="394" y2="588"/>
-<text class="t2" x="733.3" y="604" text-anchor="middle">2.5×</text>
-<line class="grid" x1="840.0" x2="840.0" y1="394" y2="588"/>
-<text class="t2" x="840.0" y="604" text-anchor="middle">3×</text>
-<text class="t1" x="188" y="411" text-anchor="end">12 players, 41 min</text>
-<text class="t2 sm" x="188" y="425" text-anchor="end">replay 26935800</text>
-<rect class="f1" x="200" y="400" width="393.6" height="13" rx="3"/>
-<text class="t1 sm" x="598.6" y="411">1.84×</text>
-<rect class="f2" x="200" y="415" width="495.2" height="13" rx="3"/>
-<text class="t1 sm" x="700.2" y="426">2.32×</text>
-<text class="t1" x="188" y="449" text-anchor="end">10 players, 23 min</text>
-<text class="t2 sm" x="188" y="463" text-anchor="end">replay 26997072</text>
-<rect class="f1" x="200" y="438" width="421.9" height="13" rx="3"/>
-<text class="t1 sm" x="626.9" y="449">1.98×</text>
-<rect class="f2" x="200" y="453" width="612.2" height="13" rx="3"/>
-<text class="t1 sm" x="817.2" y="464">2.87×</text>
-<text class="t1" x="188" y="487" text-anchor="end">8 players, 39 min</text>
-<text class="t2 sm" x="188" y="501" text-anchor="end">replay 26928802</text>
-<rect class="f1" x="200" y="476" width="361.9" height="13" rx="3"/>
-<text class="t1 sm" x="566.9" y="487">1.70×</text>
-<rect class="f2" x="200" y="491" width="438.9" height="13" rx="3"/>
-<text class="t1 sm" x="643.9" y="502">2.06×</text>
-<text class="t1" x="188" y="525" text-anchor="end">6 players, 15 min, M28AI</text>
-<text class="t2 sm" x="188" y="539" text-anchor="end">replay 26943656</text>
-<rect class="f1" x="200" y="514" width="388.7" height="13" rx="3"/>
-<text class="t1 sm" x="593.7" y="525">1.82×</text>
-<rect class="f2" x="200" y="529" width="579.0" height="13" rx="3"/>
-<text class="t1 sm" x="784.0" y="540">2.71×</text>
-<text class="t1" x="188" y="563" text-anchor="end">2 players, 45 min</text>
-<text class="t2 sm" x="188" y="577" text-anchor="end">replay 26923388</text>
-<rect class="f1" x="200" y="552" width="351.5" height="13" rx="3"/>
-<text class="t1 sm" x="556.5" y="563">1.65×</text>
-<rect class="f2" x="200" y="567" width="370.1" height="13" rx="3"/>
-<text class="t1 sm" x="575.1" y="578">1.73×</text>
-<line class="ref" x1="413.3" x2="413.3" y1="390" y2="590"/>
-<text class="t2 sm" x="413.3" y="387" text-anchor="middle">retail</text>
+<text class="t1 h2" x="20" y="410">Slowest 1 % of beats: how many times shorter than retail's (median 1.76× and 2.23×)</text>
+<line class="grid" x1="200.0" x2="200.0" y1="432" y2="664"/>
+<text class="t2" x="200.0" y="680" text-anchor="middle">0×</text>
+<line class="grid" x1="306.7" x2="306.7" y1="432" y2="664"/>
+<text class="t2" x="306.7" y="680" text-anchor="middle">0.5×</text>
+<line class="grid" x1="413.3" x2="413.3" y1="432" y2="664"/>
+<text class="t2" x="413.3" y="680" text-anchor="middle">1×</text>
+<line class="grid" x1="520.0" x2="520.0" y1="432" y2="664"/>
+<text class="t2" x="520.0" y="680" text-anchor="middle">1.5×</text>
+<line class="grid" x1="626.7" x2="626.7" y1="432" y2="664"/>
+<text class="t2" x="626.7" y="680" text-anchor="middle">2×</text>
+<line class="grid" x1="733.3" x2="733.3" y1="432" y2="664"/>
+<text class="t2" x="733.3" y="680" text-anchor="middle">2.5×</text>
+<line class="grid" x1="840.0" x2="840.0" y1="432" y2="664"/>
+<text class="t2" x="840.0" y="680" text-anchor="middle">3×</text>
+<text class="t1" x="188" y="449" text-anchor="end">12 players, 46 min</text>
+<text class="t2 sm" x="188" y="463" text-anchor="end">replay 26919967</text>
+<rect class="f1" x="200" y="438" width="342.8" height="13" rx="3"/>
+<text class="t1 sm" x="547.8" y="449">1.61×</text>
+<rect class="f2" x="200" y="453" width="454.9" height="13" rx="3"/>
+<text class="t1 sm" x="659.9" y="464">2.13×</text>
+<text class="t1" x="188" y="487" text-anchor="end">12 players, 41 min</text>
+<text class="t2 sm" x="188" y="501" text-anchor="end">replay 26935800</text>
+<rect class="f1" x="200" y="476" width="393.6" height="13" rx="3"/>
+<text class="t1 sm" x="598.6" y="487">1.84×</text>
+<rect class="f2" x="200" y="491" width="495.2" height="13" rx="3"/>
+<text class="t1 sm" x="700.2" y="502">2.32×</text>
+<text class="t1" x="188" y="525" text-anchor="end">10 players, 23 min</text>
+<text class="t2 sm" x="188" y="539" text-anchor="end">replay 26997072</text>
+<rect class="f1" x="200" y="514" width="421.9" height="13" rx="3"/>
+<text class="t1 sm" x="626.9" y="525">1.98×</text>
+<rect class="f2" x="200" y="529" width="612.2" height="13" rx="3"/>
+<text class="t1 sm" x="817.2" y="540">2.87×</text>
+<text class="t1" x="188" y="563" text-anchor="end">8 players, 39 min</text>
+<text class="t2 sm" x="188" y="577" text-anchor="end">replay 26928802</text>
+<rect class="f1" x="200" y="552" width="361.9" height="13" rx="3"/>
+<text class="t1 sm" x="566.9" y="563">1.70×</text>
+<rect class="f2" x="200" y="567" width="438.9" height="13" rx="3"/>
+<text class="t1 sm" x="643.9" y="578">2.06×</text>
+<text class="t1" x="188" y="601" text-anchor="end">6 players, 15 min, M28AI</text>
+<text class="t2 sm" x="188" y="615" text-anchor="end">replay 26943656</text>
+<rect class="f1" x="200" y="590" width="388.7" height="13" rx="3"/>
+<text class="t1 sm" x="593.7" y="601">1.82×</text>
+<rect class="f2" x="200" y="605" width="579.0" height="13" rx="3"/>
+<text class="t1 sm" x="784.0" y="616">2.71×</text>
+<text class="t1" x="188" y="639" text-anchor="end">2 players, 45 min</text>
+<text class="t2 sm" x="188" y="653" text-anchor="end">replay 26923388</text>
+<rect class="f1" x="200" y="628" width="351.5" height="13" rx="3"/>
+<text class="t1 sm" x="556.5" y="639">1.65×</text>
+<rect class="f2" x="200" y="643" width="370.1" height="13" rx="3"/>
+<text class="t1 sm" x="575.1" y="654">1.73×</text>
+<line class="ref" x1="413.3" x2="413.3" y1="428" y2="666"/>
+<text class="t2 sm" x="413.3" y="425" text-anchor="middle">retail</text>
 </svg>

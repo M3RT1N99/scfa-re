@@ -68,6 +68,8 @@ namespace scfa::gal
     // The GPU shares the system's memory (an integrated or APU graphics chip): D3D12's UMA architecture, D3D11.3's
     // unified memory option, Vulkan's integrated device type. False where the API can't say (Direct3D 9).
     bool integratedGpu = false;
+    // The GPU has the hardware to trace rays, whether the device set it up or not. Vulkan alone says it.
+    bool rayTracingHardware = false;
   };
 
   /**

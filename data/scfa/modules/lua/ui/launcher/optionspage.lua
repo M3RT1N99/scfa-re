@@ -206,6 +206,12 @@ function Build(launcher, page)
         view:Refresh()
     end)
     local top, title = Widgets.Heading(page, 'Options', view.tabs)
+    -- A host with its own title over the page (the in-game dialog with Updated UI visuals) drops the page's heading.
+    if launcher.ownTitle and title then
+        title:Destroy()
+        title = nil
+        view.tabs.Left:Set(page.Left)
+    end
     -- Keep every tab reachable with a large text scale or a narrow window. Give the
     -- tabs the title's space first, then reduce only their font if still necessary.
     local function FitTabs()
@@ -313,10 +319,14 @@ function Build(launcher, page)
 
     -- -------------------------------------------------------------------------------------------------------------
 
-    --- The entries in lines of `height` units: a header has one to itself, and in a low window that is wide enough the
-    --- options stand two to a line.
+    -- In a game with Updated UI visuals on (Options > Interface), a wide options window shows two columns, as the
+    -- remastered design's does.
+    local wide = not low and SessionIsActive() and import('/scfa/modules/lua/ui/remaster/remaster.lua').Enabled()
+
+    --- The entries in lines of `height` units: a header has one to itself, and in a low window that is wide enough (or a
+    --- wide one in a game with the updated visuals) the options stand two to a line.
     local function Lines(entries)
-        local columns = (low and area.Width() >= Scale(680)) and 2 or 1
+        local columns = ((low and area.Width() >= Scale(680)) or (wide and area.Width() >= Scale(1400))) and 2 or 1
         local lines = {}
         local open = nil -- the line that has room for another option
         for _, entry in entries do

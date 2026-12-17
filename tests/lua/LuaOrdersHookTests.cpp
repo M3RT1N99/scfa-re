@@ -32,11 +32,13 @@ namespace
         function EntityCategoryFilterDown(category, units)
           local found = {}
           for _, unit in units do
+            if unit == 'destroyed' then error('a destroyed unit was filtered') end
             if unit == category.name then table.insert(found, unit) end
           end
           return found
         end
         function table.empty(list) return table.getn(list) == 0 end
+        function IsDestroyed(unit) return unit == 'destroyed' end
         local orderCheckboxMap = false
         function SetAvailableOrders(orders, toggles, selection)
           orderCheckboxMap = {}
@@ -70,5 +72,8 @@ namespace
     // FAF's panel also gets no selection at all, and a selection without orders.
     EXPECT_FALSE(Bool("return Offered({}, nil)"));
     EXPECT_FALSE(Bool("return Offered(nil, {'structure rallypoint'})"));
+    // A unit destroyed while the panel is made anew is left out, as FAF's own orders leave it out.
+    EXPECT_TRUE(Bool("return Offered({}, {'structure rallypoint', 'destroyed'})"));
+    EXPECT_FALSE(Bool("return Offered({}, {'destroyed'})"));
   }
 } // namespace

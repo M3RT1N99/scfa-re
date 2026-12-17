@@ -2035,8 +2035,8 @@ bool moho::CFG_GetArgOption(
   }
 
   // Changed in our engine implementation: `/gpgnet` (the legacy launch) and a launcher's handoff on the real command
-  // line are answered only when the startup check allowed them (moho/app/OutsideLaunch.h): an official signed
-  // release, or a test build (build.ps1 -Name) for the test rigs; `/gpgnet` only for FAF Develop games.
+  // line are answered only when the startup check allowed them (moho/app/OutsideLaunch.h): the handoff from an
+  // official signed release or a test build (build.ps1 -Name), `/gpgnet` from any build.
   if (IsGpgNetOption(option) && !gLegacyGpgNetAllowed.load(std::memory_order_relaxed)) {
     return false;
   }

@@ -26,3 +26,38 @@ do
         end
     end
 end
+
+-- Updated UI visuals (Options > Interface): the FPS meter at the right end of the panel's map line
+-- (/scfa/modules/lua/ui/remaster/fpsmeter.lua), built with the lines; it shows only while the option is on. Its graph
+-- opens inside the panel below the map line, so the panel's height adds the graph's while it is open.
+do
+    local graphUnits = 0
+    local fafArmyGroupHeight = armyGroupHeight
+    function armyGroupHeight()
+        return fafArmyGroupHeight() + LayoutHelpers.ScaleNumber(graphUnits)
+    end
+
+    local function Grow(units)
+        graphUnits = units
+        if controls.armyGroup then
+            controls.armyGroup.Height:Set(armyGroupHeight())
+        end
+    end
+
+    local fafSetupPlayerLines = SetupPlayerLines
+    function SetupPlayerLines()
+        fafSetupPlayerLines()
+        local ok, why = pcall(function()
+            local mapLine = nil
+            for _, line in controls.armyLines or {} do
+                if line.MapName then
+                    mapLine = line
+                end
+            end
+            import('/scfa/modules/lua/ui/remaster/fpsmeter.lua').Attach(mapLine, controls.bg, Grow)
+        end)
+        if not ok then
+            WARN('scfa-re score hook: the FPS meter was not built: ' .. tostring(why))
+        end
+    end
+end

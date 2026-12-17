@@ -141,13 +141,15 @@ Telemetry: dump desync_424242_beat300_army0.tar.gz (766498 bytes) posted, HTTP s
 Telemetry: 2 record(s) sent, 0 dropped, 0 kept for a retry (last HTTP status 201)
 ```
 
-What isn't sent yet waits in `scfa_telemetry_outbox_<pid>.txt` next to the game log and goes out with the next record or at the next start, with or without `/telemetry` then (it was agreed to when it was queued), but not with `/notelemetry`.
+What isn't sent yet waits in `scfa_telemetry_outbox_<pid>.txt` next to the game log and goes out with the next record or at the next start, with or without `/telemetry` then (it was agreed to when it was queued), but not with `/notelemetry`, nor in a start with `/nobugreport` and without `/telemetry`.
 
 ## Crash reports
 
 A game that crashes writes `scfa_crash_<YYYYMMDD_HHMMSS>.txt` beside the exe (`_assert` before `.txt` for a failed assertion's report, after which the game went on), and on Windows shows the crash window. Its "Send report" button leaves `<report>.send` beside the report: the player's consent for this one report. Nothing is sent from the crashing process.
 
-On the next start the game sends, newest first and at most five at a time, each report from the last 14 days that has `<report>.send`, or every unsent one when it runs with `/telemetry`; with `/notelemetry` none. Linux and Android show no crash window (the report's path goes to stderr), so only `/telemetry` sends theirs. Headless and the game server send none. Each report goes through the same scrub as a dump (tokens `[redact]`, the user's folder `<user>`), then:
+A FAF client passes `/nobugreport` on every start and `/telemetry` only for a player who opted in. Started with `/nobugreport` and without `/telemetry`, or with `/notelemetry`, the game sends nothing at all and the crash window has no "Send report"; with `/telemetry` the window asks nothing and marks the report itself ("Sent on next start").
+
+On the next start the game sends, newest first and at most five at a time, each report from the last 14 days that has `<report>.send`, or every unsent one when it runs with `/telemetry`; with `/notelemetry`, or `/nobugreport` without `/telemetry`, none. Linux and Android show no crash window (the report's path goes to stderr), so only `/telemetry` sends theirs. Headless and the game server send none. Each report goes through the same scrub as a dump (tokens `[redact]`, the user's folder `<user>`), then:
 
 - to the dump receiver as `crash_<game id>_<YYYYMMDD_HHMMSS>[_assert]_<8 hex>.txt.gz`, the report's text gzip'd; `<game id>` is the FAF game the crash happened in, from the report's Game section, or `local` outside an online game;
 - to the collector as one `faf.crash` record (severity 17, `ERROR`) with `faf.game.id`, `faf.crash.kind` (`crash` or `assert`), `faf.crash.reason` (the exception, or the engine's reason), `faf.crash.signature` (up to five function names from the top of the crashing thread's stack, joined by ` < `, for grouping the same crash), `faf.crash.map`, `faf.crash.stamp`, `faf.crash.file`, `faf.crash.url` and `faf.crash.bytes`.

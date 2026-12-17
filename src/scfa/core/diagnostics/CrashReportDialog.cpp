@@ -152,11 +152,24 @@ namespace scfa::diag
       }
 
       for (std::size_t i = 0; i < std::size(kButtonIds); ++i) {
+        const wchar_t* label = kButtonLabels[i];
+        DWORD style = WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON;
+        if (kButtonIds[i] == kSendButtonId) {
+          // Added in our engine implementation: no question when the player opted in, and no button at all when this
+          // run sends nothing (a FAF client without the player's consent, or /notelemetry).
+          if (sCrashReportSending == ECrashReportSending::Never) {
+            continue;
+          }
+          if (sCrashReportSending == ECrashReportSending::Automatic) {
+            label = MarkReportForSending() ? L"Sent on next start" : L"Could not mark it";
+            style |= WS_DISABLED;
+          }
+        }
         HWND button = ::CreateWindowExW(
           0,
           L"BUTTON",
-          kButtonLabels[i],
-          WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
+          label,
+          style,
           0,
           0,
           100,
@@ -190,14 +203,12 @@ namespace scfa::diag
 
       int x = margin;
       for (const int id : kButtonIds) {
+        HWND button = ::GetDlgItem(dialog, id);
+        if (button == nullptr) {
+          continue; // "Send report" when this run sends nothing
+        }
         (void)::SetWindowPos(
-          ::GetDlgItem(dialog, id),
-          nullptr,
-          x,
-          clientHeight - buttonHeight - margin,
-          buttonWidth,
-          buttonHeight,
-          SWP_NOZORDER
+          button, nullptr, x, clientHeight - buttonHeight - margin, buttonWidth, buttonHeight, SWP_NOZORDER
         );
         x += buttonWidth + buttonGap;
       }

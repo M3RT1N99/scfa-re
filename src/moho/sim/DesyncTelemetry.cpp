@@ -871,12 +871,22 @@ namespace moho
       telemetry_DumpEndpoint = args[0];
     }
     CDesyncRecorder::NoteSwitchDefaults();
+    // Runs on the first frame, before the in-game launcher sets a match's switches: this is the real command line.
+    const bool noBugReport = CFG_GetArgOption("/nobugreport", 0u, nullptr);
+    scfa::diag::sCrashReportSending = TELEMETRY_CrashReportSending(telemetry_Enabled, refused, noBugReport);
+    const bool sendsNothing = scfa::diag::sCrashReportSending == scfa::diag::ECrashReportSending::Never;
     // Crash reports from earlier runs: the ones the player chose to send, or all of them under /telemetry.
-    CRASH_SendPendingReports(TELEMETRY_IsOn(), refused);
+    CRASH_SendPendingReports(TELEMETRY_IsOn(), sendsNothing);
     // What an earlier run queued was agreed to then (/telemetry, or a crash report's "Send report"), so it goes out
-    // now too, unless this run refuses (/notelemetry): a report sent while offline isn't lost.
-    if (!refused && !OutboxFiles(OutboxFolder()).empty()) {
+    // now too, unless this run sends nothing: a report sent while offline isn't lost.
+    if (!sendsNothing && !OutboxFiles(OutboxFolder()).empty()) {
       CSender::Get().RetryOutbox();
+    }
+    if (sendsNothing && !refused) {
+      scfa::Logf(
+        "Telemetry: started with /nobugreport and without /telemetry, so nothing is sent and no crash report "
+        "is offered for sending"
+      );
     }
     if (TELEMETRY_IsOn()) {
       scfa::Logf("Telemetry: on, endpoint %s", telemetry_Endpoint.c_str());
@@ -896,6 +906,22 @@ namespace moho
   )
   {
     CSender::Get().WaitIdle(std::chrono::milliseconds(timeoutMs));
+  }
+
+  scfa::diag::ECrashReportSending TELEMETRY_CrashReportSending(
+    const bool telemetryOn,
+    const bool refused,
+    const bool noBugReport
+  ) noexcept
+  {
+    using scfa::diag::ECrashReportSending;
+    if (refused) {
+      return ECrashReportSending::Never;
+    }
+    if (telemetryOn) {
+      return ECrashReportSending::Automatic;
+    }
+    return noBugReport ? ECrashReportSending::Never : ECrashReportSending::Offer;
   }
 
   bool TELEMETRY_IsOn()

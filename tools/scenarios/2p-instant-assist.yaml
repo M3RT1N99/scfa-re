@@ -1,0 +1,42 @@
+name: 2p-instant-assist
+description: >
+  Instant assist in a two-player game: both players run a build with it and the host turns the lobby option on
+  (FafInstantAssist: On). Every build announces the feature (docs/PEER_FEATURES.md), so the game starts, both sims
+  play with it (sim fixes with bit 0x200) and nothing desyncs. 2p-instant-assist-old.yaml is the same with an
+  older build of ours as the second player, which the host must refuse. Map and setup as 1p-instant-assist.yaml;
+  the exe built from the branch in G:\faf-testbin\iassist (with the branch's data/scfa beside it as scfa).
+  Do not click into the game windows.
+timeout: 9m
+
+mode: direct
+lobby: auto
+map: faf_re_iassist
+gameOptions:
+  Victory: sandbox
+  FafInstantAssist: 'On'
+
+game:
+  exe: 'G:\faf-testbin\iassist\iassist_test.exe'
+  init: init_mpemu_localvault.lua
+  nosound: true
+  tile: true
+  saveReplays: true
+
+players:
+  - { uid: 1, name: AssistA, faction: uef }
+  - { uid: 2, name: AssistB, faction: cybran }
+
+steps:
+  - start: all
+  - host: 1
+  - join: others
+  - waitState: { uids: all, state: Launching, timeout: 4m }
+  - wait: 270s
+
+expect:
+  allLaunched: true
+  noDesync: true
+  noCrash: true
+  logsContain:
+    - { uids: [1, 2], pattern: 'sim fixes 0x23F' }
+    - { uids: [1, 2], pattern: 'IASSIST DONE' }

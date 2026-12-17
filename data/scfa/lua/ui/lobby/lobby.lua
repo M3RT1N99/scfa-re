@@ -208,6 +208,50 @@ do
     end
 end
 
+--- Engine addition (instant assist, lobbyoptions.lua): with the game option Instant Assist on, the launch waits until
+--- every connected player's engine announced the feature (CLobby.GetPeers `features.InstantAssist`). FAF's TryLaunch
+--- sends the launch to everyone before the engine sees it, so the check is here: a player without it would start a
+--- game whose sim differs. The engine refuses such a launch too (CMatchLobby::InstantAssistLaunchAllowed).
+do
+    --- The names of the connected players whose engine didn't announce instant assist, when `options` turn it on.
+    function ScfaInstantAssistMissing(options, peers)
+        local missing = {}
+        if type(options) ~= 'table' or options.FafInstantAssist ~= 'On' then
+            return missing
+        end
+        for _, peer in peers or {} do
+            if peer.status == 'Established' and not (type(peer.features) == 'table' and peer.features.InstantAssist) then
+                table.insert(missing, tostring(peer.name))
+            end
+        end
+        return missing
+    end
+
+    local wrapped, problem = pcall(function()
+        local launch = TryLaunch
+        if type(launch) ~= 'function' then
+            error('TryLaunch is not a function here')
+        end
+        TryLaunch = function(skipNoObserversCheck)
+            local options = gameInfo and gameInfo.GameOptions
+            local missing = {}
+            if type(options) == 'table' and options.FafInstantAssist == 'On' then
+                local peers = lobbyComm and lobbyComm.GetPeers and lobbyComm:GetPeers() or {}
+                missing = ScfaInstantAssistMissing(options, peers)
+            end
+            if table.getn(missing) > 0 then
+                AddChatText("Instant Assist is on, and these players' games don't have it " ..
+                    "(turn it off to play with them): " .. table.concat(missing, ', '))
+                return
+            end
+            launch(skipNoObserversCheck)
+        end
+    end)
+    if not wrapped then
+        WARN('scfa-re lobby (instant assist): ' .. tostring(problem))
+    end
+end
+
 -- Menu Settings' "Auto-open ICE debug panel": the network panel opens with each multiplayer lobby.
 do
     local originalCreateUI = CreateUI

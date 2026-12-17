@@ -130,3 +130,20 @@ TEST_F(
   EXPECT_FALSE(moho::TELEMETRY_IsOn());
   EXPECT_FALSE(moho::TELEMETRY_DumpUploadOn());
 }
+
+// A FAF client passes /nobugreport on every start and /telemetry only with the player's consent: without it nothing is
+// offered or sent; with it the crash report goes without asking. /notelemetry wins over both.
+TEST(
+  TelemetryConsent,
+  FafClientWithoutConsentSendsNothingAndWithConsentSendsWithoutAsking
+)
+{
+  using scfa::diag::ECrashReportSending;
+  // telemetryOn, refused, noBugReport
+  EXPECT_EQ(moho::TELEMETRY_CrashReportSending(false, false, false), ECrashReportSending::Offer);
+  EXPECT_EQ(moho::TELEMETRY_CrashReportSending(false, false, true), ECrashReportSending::Never);
+  EXPECT_EQ(moho::TELEMETRY_CrashReportSending(true, false, true), ECrashReportSending::Automatic);
+  EXPECT_EQ(moho::TELEMETRY_CrashReportSending(true, false, false), ECrashReportSending::Automatic);
+  EXPECT_EQ(moho::TELEMETRY_CrashReportSending(false, true, false), ECrashReportSending::Never);
+  EXPECT_EQ(moho::TELEMETRY_CrashReportSending(true, true, true), ECrashReportSending::Never);
+}

@@ -48,7 +48,11 @@ namespace moho
     /// movement, docs/projects/RIVERS.md). Needs `WaterBodies`. In no release yet: on only by `sim_FixRivers`.
     /// Off, a river body with an `Elevation` is a flat lake and one without is skipped.
     WaterRivers = 8,
-    Count = 9,
+    /// Engine feature: an engineer told to assist a unit that doesn't move, already in build range of it, works from
+    /// where it stands: no walk to a spot by a factory first, and none while there is nothing to assist. On for a
+    /// session whose launch says so (`kScfaInstantAssistOption`); `sim_FixInstantAssist` forces it for tests.
+    InstantAssist = 9,
+    Count = 10,
   };
 
   /// `SScfaSimFixInfo::mFirstGameVersion` of a fix no FAF release carries yet: on only by its switch.
@@ -114,6 +118,19 @@ namespace moho
    * `Options.FafFlowFieldPathing` is true. Reads the text without a Lua state.
    */
   [[nodiscard]] bool SCFA_LaunchHasFlowField(std::string_view scenarioInfoText) noexcept;
+
+  /**
+   * Added in our engine implementation (instant assist): the lobby option in a launch's `ScenarioInfo.Options` that
+   * turns `EScfaSimFix::InstantAssist` on ('On'). The lobby starts such a game only when every player announces the
+   * feature (`EPeerFeature::InstantAssist`).
+   */
+  inline constexpr const char* kScfaInstantAssistOption = "FafInstantAssist";
+
+  /**
+   * Whether the serialized `ScenarioInfo` of a launch has `Options[key]` on: true, or the text "On" / "true" (any
+   * case), as a lobby option's value key is. Reads the text without a Lua state when the key isn't in it.
+   */
+  [[nodiscard]] bool SCFA_LaunchOptionOn(std::string_view scenarioInfoText, const char* key) noexcept;
 
   /// The serialized `ScenarioInfo` of a session's launch, for `SCFA_BeginSession`; empty when it has none.
   [[nodiscard]] std::string_view SCFA_SessionScenarioText(const SWldSessionInfo& sessionInfo) noexcept;

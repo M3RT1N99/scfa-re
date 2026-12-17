@@ -1732,6 +1732,58 @@ namespace
     EXPECT_FALSE(SCFA_LaunchHasFlowField(std::string("garbage ") + kScfaFlowFieldOption + " garbage"));
   }
 
+  // Added in our engine implementation (instant assist): the lobby option's value key ('On') or true in
+  // Options.FafInstantAssist turns it on; 'Off', false, a missing key or the key outside Options leave it off.
+  void TestInstantAssistLaunchOption()
+  {
+    LuaPlus::LuaState& state = TestLuaState();
+    const auto scenarioText = [&state](const auto& set) {
+      LuaPlus::LuaObject scenario;
+      scenario.AssignNewTable(&state, 0, 0);
+      LuaPlus::LuaObject options;
+      options.AssignNewTable(&state, 0, 0);
+      options.SetString("Victory", "demoralization");
+      set(options);
+      scenario.SetObject("Options", options);
+      const fa::string text = SCR_ToString(scenario);
+      return std::string(text.c_str(), text.size());
+    };
+    const char* const key = kScfaInstantAssistOption;
+    EXPECT_TRUE(SCFA_LaunchOptionOn(
+      scenarioText([key](auto& o) {
+      o.SetString(key, "On");
+    }),
+      key
+    ));
+    EXPECT_TRUE(SCFA_LaunchOptionOn(
+      scenarioText([key](auto& o) {
+      o.SetString(key, "true");
+    }),
+      key
+    ));
+    EXPECT_TRUE(SCFA_LaunchOptionOn(
+      scenarioText([key](auto& o) {
+      o.SetBoolean(key, true);
+    }),
+      key
+    ));
+    EXPECT_FALSE(SCFA_LaunchOptionOn(
+      scenarioText([key](auto& o) {
+      o.SetString(key, "Off");
+    }),
+      key
+    ));
+    EXPECT_FALSE(SCFA_LaunchOptionOn(
+      scenarioText([key](auto& o) {
+      o.SetBoolean(key, false);
+    }),
+      key
+    ));
+    EXPECT_FALSE(SCFA_LaunchOptionOn(scenarioText([](auto&) {}), key));
+    EXPECT_FALSE(SCFA_LaunchOptionOn("", key));
+    EXPECT_FALSE(SCFA_LaunchOptionOn(std::string("garbage ") + key + " On garbage", key));
+  }
+
   void TestLuaCompiledChunksRefused()
   {
     LuaPlus::LuaState& state = TestLuaState();
@@ -1887,6 +1939,24 @@ namespace
     CON_Execute("rep_PlayAnyVersion true");
     EXPECT_TRUE(refusedForData(refusal(newer, "gpgnet://127.0.0.1:27051/watch-token")));
     CON_Execute("rep_PlayAnyVersion false");
+
+    // A FAF release newer than this engine's patches, as the FAF client runs it after a release that changes only Lua:
+    // its replay files, and its live games watched on that release's data, are not refused for the version.
+    const std::string versionRefusal = "this game plays replays of FAF game versions";
+    const int beyondLatest = kFafGameVersionLatest + 1;
+    const std::string beyond = header("Supreme Commander v1.50." + std::to_string(beyondLatest));
+    EXPECT_EQ(refusal(beyond, "game.scfareplay").find(versionRefusal), std::string::npos);
+    EXPECT_NE(
+      refusal(header("Supreme Commander v1.50.3834"), "game.scfareplay").find(versionRefusal), std::string::npos
+    );
+    MountedFolder::WriteText(
+      folder.root / "game" / "lua" / "version.lua", "local Version = \"" + std::to_string(beyondLatest) + "\"\n"
+    );
+    DISK_InvalidateFileLookups();
+    ASSERT_EQ(SCFA_GetGameDataVersion(), beyondLatest);
+    const std::string liveBeyond = refusal(beyond, "gpgnet://127.0.0.1:27051/watch-token");
+    EXPECT_FALSE(refusedForData(liveBeyond));
+    EXPECT_EQ(liveBeyond.find(versionRefusal), std::string::npos);
     SCFA_SetReplayGameVersion(0);
   }
 
@@ -1933,6 +2003,13 @@ TEST(
 )
 {
   TestFlowFieldLaunchStamp();
+}
+TEST(
+  Existing_NetRobustness,
+  InstantAssistLaunchOption
+)
+{
+  TestInstantAssistLaunchOption();
 }
 TEST(
   Existing_NetRobustness,

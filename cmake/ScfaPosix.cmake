@@ -820,6 +820,8 @@ _scfa_linux_portable_test(scfa_shadow_fit_tests shadow_stable_fit tests/render/S
 _scfa_linux_portable_test(scfa_adapter_pick_tests adapter_pick tests/gal/AdapterPickTests.cpp)
 # The /NUMA node search with the CPU counts large Linux hosts report (issue #639).
 _scfa_linux_portable_test(scfa_numa_node_search_tests numa_node_search tests/sim/NumaNodeSearchTests.cpp)
+# Which units an order of FAF's orders panel goes to: factories alone get an attack-move as their rally point.
+_scfa_linux_portable_test(scfa_script_order_route_tests script_order_route tests/sim/ScriptOrderRouteTests.cpp)
 _scfa_linux_portable_test(scfa_visual_preset_tests visual_preset
   tests/render/VisualPresetTests.cpp src/moho/render/VisualPreset.cpp)
 _scfa_linux_portable_test(scfa_device_class_tests device_class
@@ -846,6 +848,8 @@ _scfa_linux_portable_test(scfa_pipeline_list_tests pipeline_list
 # What a driver did with the pipelines it was given (scfa/gal/PipelineBuildWatch.h).
 _scfa_linux_portable_test(scfa_pipeline_build_watch_tests pipeline_build_watch
   tests/gal/PipelineBuildWatchTests.cpp src/scfa/gal/PipelineBuildWatch.cpp)
+# The order the shader workers take their jobs in (scfa/gal/effects/ShaderJobQueue.h).
+_scfa_linux_portable_test(scfa_shader_job_queue_tests shader_job_queue tests/gal/ShaderJobQueueTests.cpp)
 _scfa_linux_portable_test(scfa_sfd_parser_tests sfd_header_parser
   tests/movie/SfdHeaderParserTests.cpp src/moho/movie/sfd/SfdHeaderParser.cpp)
 _scfa_linux_portable_test(scfa_vulkan_surface_lifecycle_tests vulkan_surface_lifecycle

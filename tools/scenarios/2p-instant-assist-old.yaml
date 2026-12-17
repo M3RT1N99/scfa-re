@@ -1,0 +1,35 @@
+name: 2p-instant-assist-old
+description: >
+  The refusal of 2p-instant-assist.yaml: the host runs a build with instant assist and turns the lobby option on,
+  the second player runs a build of ours from just before it (gpgnet_test.exe: the GPGNet launch commit, which
+  announces its features but not InstantAssist). The host must refuse to start the game and name that player.
+  Do not click into the game windows.
+timeout: 5m
+
+mode: direct
+lobby: auto
+map: faf_re_iassist
+gameOptions:
+  Victory: sandbox
+  FafInstantAssist: 'On'
+
+game:
+  exe: 'G:\faf-testbin\iassist\iassist_test.exe'
+  init: init_mpemu_localvault.lua
+  nosound: true
+  tile: true
+
+players:
+  - { uid: 1, name: AssistA, faction: uef }
+  - { uid: 2, name: OldBuild, faction: cybran, exe: 'G:\faf-testbin\bin_x64\gpgnet_test.exe' }
+
+steps:
+  - start: all
+  - host: 1
+  - join: others
+  - wait: 100s
+
+expect:
+  noCrash: true
+  logsContain:
+    - { uids: [1], pattern: 'launch refused: Instant assist is on, and these players.* games don.t have it .*OldBuild' }

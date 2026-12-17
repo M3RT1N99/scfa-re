@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app icon's menu: Share log also when the game doesn't start (ShareLogsActivity), and Game files, the first
-     page once more, to import files again (GameFilesActivity). -->
+<!-- The app icon's menu: Share log also when the game doesn't start (ShareLogsActivity), Game files, the first page once
+     more, to import files again (GameFilesActivity), and Reset graphics, for settings that leave no picture
+     (ResetGraphicsActivity). -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="share_logs"
@@ -19,5 +20,14 @@
             android:action="android.intent.action.VIEW"
             android:targetPackage="dev.draiget.scfare"
             android:targetClass="dev.draiget.scfare.GameFilesActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="reset_graphics"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/reset_graphics">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="dev.draiget.scfare"
+            android:targetClass="dev.draiget.scfare.ResetGraphicsActivity" />
     </shortcut>
 </shortcuts>

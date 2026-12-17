@@ -1,0 +1,43 @@
+name: 1p-instant-assist
+description: >
+  Assist start test: engineers that already stand within build range of a target are told to assist it (guard or
+  repair a structure being built, packed together, guard its builder, guard a factory), and the map script
+  (tools/scenarios/instant-assist/map) logs how far each walked before it started working:
+  "IASSIST <case> RESULT helpers=N working=W firstTick=<median>/<max> moved=<mean>/<max> farthest=<max> ...".
+  The script orders everything, so the saved replay holds no commands and plays headless under any switch.
+  This run turns instant assist on with the lobby option (FafInstantAssist: On), as a player would, so its replay
+  plays with it too; 1p-instant-assist-off.yaml is the control run.
+  Setup: tools/scenarios/instant-assist/map copied into the vault as maps/faf_re_iassist, with the faf_re_lockstep
+  scmap and save hard-linked in as faf_re_iassist.scmap / faf_re_iassist_save.lua; init_mpemu_localvault.lua in
+  C:\ProgramData\FAForever\bin, and the exe built from the branch copied to G:\faf-testbin\bin_x64\iassist_test.exe.
+  Do not click into the game window.
+timeout: 8m
+
+mode: direct
+lobby: auto
+map: faf_re_iassist
+gameOptions:
+  Victory: sandbox
+  FafInstantAssist: 'On'
+
+game:
+  exe: 'G:\faf-testbin\bin_x64\iassist_test.exe'
+  init: init_mpemu_localvault.lua
+  nosound: true
+  saveReplays: true
+  window: { width: 1920, height: 1080 }
+
+players:
+  - { uid: 1, name: Assist, faction: uef, args: ['/title', 'instant-assist'] }
+
+steps:
+  - start: all
+  - host: 1
+  - waitState: { uids: all, state: Launching, timeout: 3m }
+  - wait: 260s
+
+expect:
+  allLaunched: true
+  noCrash: true
+  logsContain:
+    - { uids: all, pattern: 'IASSIST DONE' }

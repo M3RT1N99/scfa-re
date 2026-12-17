@@ -48,27 +48,11 @@ namespace moho
   [[nodiscard]] std::expected<std::string, std::string>
   ReleaseListsFile(const std::string& manifestText, std::string_view sha256);
 
-  /** The featured mod the legacy GPGNet launch is taken for (docs/LEGACY_GPGNET.md). */
-  inline constexpr std::string_view kLegacyGpgNetFeaturedMod = "fafdevelop";
-
-  /**
-   * Whether the init file a launcher passed (`/init`) is the featured mod `mod`'s: it is named `init_<mod>.lua`, or its
-   * bytes are those of `init_<mod>.lua` beside it. FAF's Java client copies the featured mod's init file to `init.lua`
-   * and starts the game with that, so the name alone doesn't tell. Empty bytes never match.
-   */
-  [[nodiscard]] bool IsFeaturedModInit(
-    std::string_view initFileName,
-    std::string_view initBytes,
-    std::string_view modInitBytes,
-    std::string_view mod
-  );
-
   /** What startup knows about how the game was started (moho/app/OutsideLaunch.cpp). */
   struct OutsideLaunchFacts
   {
     bool handoff = false;        ///< `/scfahandoff`: a launcher hands the game its sign-in and the game to play
     bool gpgnet = false;         ///< `/gpgnet`: the FAF client's ICE adapter runs the lobby over GPGNet (legacy)
-    bool legacyMod = false;      ///< `/init` is the featured mod the legacy launch is taken for (IsFeaturedModInit)
     bool nativeNet = false;      ///< `/nativenet`: the game's own network, which a legacy launch can't use
     bool serverSession = false;  ///< `/connectserver`: a game on our server, which takes over startup
     bool rejoin = false;         ///< `/rejoin`: back to a match after a crash (issue #275)
@@ -79,9 +63,8 @@ namespace moho
 
   /**
    * Why the game won't start as it was started, or nothing. A refused launcher is refused whatever it asks for. A start
-   * with `/gpgnet` (the legacy launch through the FAF client's ICE adapter) is taken only for FAF Develop games, from
-   * an official release or a test build, and never together with a handoff, `/nativenet`, `/rejoin` or
-   * `/connectserver`.
+   * with `/gpgnet` (the legacy launch through the FAF client's ICE adapter) is taken for any featured mod and any
+   * build, but never together with a handoff, `/nativenet`, `/rejoin` or `/connectserver`.
    */
   [[nodiscard]] std::optional<std::string> OutsideLaunchRefusal(const OutsideLaunchFacts& facts);
 } // namespace moho

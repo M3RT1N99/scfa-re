@@ -102,9 +102,8 @@ namespace moho::render
   // or the default the feature registers (Enhanced, and any feature the table doesn't list).
   [[nodiscard]] int FeaturePresetLevel(const Feature& feature, Api api, VisualPreset preset);
 
-  // Keeps ray tracing out of a device whose class goes without it (DeviceClass.h, SetsUpRayTracing), unless
-  // ren_RayTracedShadows was set already. Called before the device is created: its graphics card isn't known yet, so
-  // this is a phone or tablet, or what /deviceclass says.
+  // Before the device is created: ren_RayTracedShadows -1 where SetsUpRayTracing says no (a phone, a tablet or
+  // /deviceclass), unless it is 1 or -1 already; 0, the default, counts as unset.
   void DecideRayTracing();
 
   // Calls every supported feature's `apply` with its level. Called once after the device has been created.

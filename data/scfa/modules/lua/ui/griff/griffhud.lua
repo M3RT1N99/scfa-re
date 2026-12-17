@@ -48,8 +48,9 @@ local GROUP_ICON = '/textures/ui/common/game/strategicicons/icon_experimental_ge
 local GROUP_ICON_SIDE = 16
 --- Where each of the three stands from the button's middle, in FAF's pixels.
 local GROUP_ICONS = {{-8, 6}, {8, 6}, {0, -7}}
---- Time pins the timeline bar of a replay or lets it go, as its Ctrl-T does (replay_timeline.lua Toggle), and nothing
---- else opens the bar: at the screen's bottom, where the mouse does, a finger only moves the map. Its icon FAF's clock
+--- Time keeps the replay bar's events view open or lets it go, as its Events button does (replay_timeline.lua
+--- TogglePinned; Toggle on a bar without it), and nothing else opens the view: at the screen's bottom, where the mouse
+--- rests to open it, a finger only moves the map. Its icon FAF's clock
 --- of a unit's build time (unitview's), as large as FAF's order icons. The bar is FAF's own (3841 and later), else the
 --- engine's, which the gamemain hook makes where FAF has none.
 local TIMELINES = {'/lua/ui/game/replay_timeline.lua', '/scfa/modules/lua/ui/game/replay_timeline.lua'}
@@ -266,7 +267,11 @@ local function TimelineButton(row)
     end
     local button = OrderButton(row, 'timeline')
     button.icon = WholeIcon(button, UIUtil.SkinnableFile(CLOCK_ICON), ICON_WIDTH)
-    OnPress(button, function() import(timeline).Toggle() end)
+    OnPress(button, function()
+        local module = import(timeline)
+        local toggle = module.TogglePinned or module.Toggle
+        toggle()
+    end)
     return button
 end
 

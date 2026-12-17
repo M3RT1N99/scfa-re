@@ -269,8 +269,8 @@ local function Refresh(control)
             Refresh(child)
         end
     end)
-    if items then
-        control:EndBatch()
+    if items and not control:IsHidden() then
+        control:EndBatch() -- a hidden grid lays its items out when it is shown
     end
 end
 
@@ -367,13 +367,14 @@ function KeepSelection(work)
         if pass ~= passes then
             return -- a resize that changes the scale runs a second pass, which selects them
         end
+        local units = kept
+        kept = false -- before the units are asked, so a match that ended meanwhile leaves none behind
         local alive = {}
-        for _, unit in kept do
-            if not unit:IsDead() then
+        for _, unit in units do
+            if not IsDestroyed(unit) and not unit:IsDead() then
                 table.insert(alive, unit)
             end
         end
-        kept = false
         local now = GetSelectedUnits()
         if table.getn(alive) > 0 and not (now and table.getn(now) > 0) then
             SelectUnits(alive)

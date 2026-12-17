@@ -7,7 +7,7 @@
 **A modern C++23 engine for *Supreme Commander: Forged Alliance***
 
 [![Replay parity](https://img.shields.io/badge/replay%20parity-0%20desyncs%20on%203840-brightgreen)](#same-game-as-retail)
-[![x64 vs retail](https://img.shields.io/badge/x64%20vs%20retail-1.73%C3%97%20one%20thread%2C%202.00%C3%97%204%20threads-blue)](#performance)
+[![x64 vs retail](https://img.shields.io/badge/x64%20vs%20retail-1.77%C3%97%20one%20thread%2C%202.01%C3%97%204%20threads-blue)](#performance)
 [![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20x86-0078D6?logo=windows&logoColor=white)](#build)
 [![Linux](https://img.shields.io/badge/Linux-x64-FCC624?logo=linux&logoColor=black)](#linux)
 [![macOS](https://img.shields.io/badge/macOS-Apple%20silicon-000000?logo=apple&logoColor=white)](#macos-apple-silicon)
@@ -33,11 +33,11 @@ The Moho engine behind *Supreme Commander: Forged Alliance* (2007), as readable 
 
 ### Performance
 
-**1.73× retail's speed on one sim thread, 2.00× with 4 sim worker threads**: the median of five vault replays played in the game client, 17/12/2026. Same games as retail: every run matched every recorded checksum.
+**1.77× retail's speed on one sim thread, 2.01× with 4 sim worker threads**: the median of six vault replays played in the game client, 17/12/2026. Same games as retail: every run matched every recorded checksum.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/speed-vs-retail-2026-12-17-dark.svg">
-  <img alt="Our x64 against retail on five vault replays, 17/12/2026. Speed as a multiple of retail's: median 1.73x on one sim thread, 2.00x with 4 sim worker threads. Slowest 1 % of beats: median 1.82x and 2.32x shorter than retail's." src="docs/images/speed-vs-retail-2026-12-17-light.svg">
+  <img alt="Our x64 against retail on six vault replays, 17/12/2026. Speed as a multiple of retail's: median 1.77x on one sim thread, 2.01x with 4 sim worker threads. Slowest 1 % of beats: median 1.76x and 2.23x shorter than retail's." src="docs/images/speed-vs-retail-2026-12-17-light.svg">
 </picture>
 
 **8,000 units at once: 2.2× retail's speed**, and the game is running after 3.5 s instead of 23 s.

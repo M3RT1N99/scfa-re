@@ -51,6 +51,17 @@ namespace scfa::diag
   /** Added in our engine implementation: beside a report, it was sent (moho/sim/CrashUpload.h). */
   inline constexpr char kCrashSentMarker[] = ".sent";
 
+  /** Added in our engine implementation: what the crash window does about sending its report. */
+  enum class ECrashReportSending
+  {
+    Offer,     ///< a "Send report" button
+    Automatic, ///< marked for sending without asking: the player opted in (/telemetry)
+    Never,     ///< nothing offered or sent
+  };
+
+  /** Added in our engine implementation: set once at startup (moho::TELEMETRY_Startup), read by the crash window. */
+  inline ECrashReportSending sCrashReportSending = ECrashReportSending::Offer;
+
   /** Report file path: `<exe dir>\scfa_crash_YYYYMMDD_HHMMSS.txt` (per crash). */
   const char* CrashReportPath();
 

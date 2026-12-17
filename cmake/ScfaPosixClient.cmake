@@ -546,6 +546,17 @@ target_include_directories(scfa_vulkan_swapchain_tests PRIVATE
 target_link_libraries(scfa_vulkan_swapchain_tests PRIVATE gtest_main)
 add_test(NAME vulkan_swap_chain COMMAND scfa_vulkan_swapchain_tests)
 
+# What stands in for Vulkan 1.3 on an older device (Vulkan11.h), which Android takes (tests/vulkan): Vulkan11.cpp over
+# a table of noting functions, with the Win32 stand-ins VulkanLoader.h includes and the DXGI numbers VulkanCore.h does.
+add_executable(scfa_vulkan_11_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/vulkan/Vulkan11Tests.cpp"
+  "${PROJECT_SOURCE_DIR}/src/scfa/gal/backends/vulkan/Vulkan11.cpp")
+target_include_directories(scfa_vulkan_11_tests PRIVATE
+  "${PROJECT_SOURCE_DIR}/src" "${SCFA_DEPENDENCIES_DIR}/vulkan/include"
+  "${PROJECT_SOURCE_DIR}/src/platform/posix/win32" "${CMAKE_BINARY_DIR}/win32-alias"
+  "${SCFA_DEPENDENCIES_DIR}/DirectX-Headers/include/directx")
+target_link_libraries(scfa_vulkan_11_tests PRIVATE gtest_main)
+add_test(NAME vulkan_11 COMMAND scfa_vulkan_11_tests)
+
 # A developer window takes its owner only when shown (src/platform/sdl/ToolWindow.cpp, issue #593); it makes real
 # windows, so it skips where the window system can't start.
 add_executable(scfa_tool_window_owner_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/shell/ToolWindowOwnerTests.cpp")

@@ -45,8 +45,9 @@ BEGIN
       // /nativenet) or nothing, so a client that hands games over starts none of them. Clients compare the whole
       // value, so the legacy launch has a value of its own below.
       VALUE "ScfaOutsideLaunch", "handoff-signed"
-      // The legacy launch (docs/LEGACY_GPGNET.md): /gpgnet through the FAF client's ICE adapter, taken for the
-      // featured mods listed here (comma-separated), from an official signed release only.
+      // The legacy launch (docs/LEGACY_GPGNET.md): /gpgnet through the FAF client's ICE adapter. The engine takes it
+      // for any featured mod; the client's wrapper (tools/cmd/scfa-faf-wrap) hands it the ones listed here
+      // (comma-separated) and starts FAF's exe for the rest.
       VALUE "ScfaLegacyGpgNet", "fafdevelop"
     END
   END

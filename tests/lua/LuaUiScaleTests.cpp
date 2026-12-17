@@ -99,6 +99,7 @@ namespace
       local width = { [4] = function() return 100 * layout end }
       function width:SetFunction(compute) self[4] = compute end
       local control = { Width = width, children = children or {} }
+      function control:IsHidden() return self.hidden == true end
       function control:ApplyFunction(call)
         call(self)
         for _, child in self.children do child:ApplyFunction(call) end
@@ -348,6 +349,63 @@ namespace
     EXPECT_EQ(Num("return grid.shown"), 2);
   }
 
+  // A grid of a fixed size keeps how many items fit cached, and a hidden grid's items would draw over its hidden panel.
+  TEST_F(
+    LuaUiScale,
+    AFixedSizeGridCountsItsItemsAgainAndAHiddenOneIsLaidOutWhenShown
+  )
+  {
+    Run(kControls);
+    Run("options.ui_scale = 1.5 BeginScreen(false)");
+    // FAF's grid.lua as far as the count goes: lazy vars that work it out when set and then tell OnDirty, which lays
+    // the items out.
+    Run(R"(
+      ScaleNumber = import('/lua/maui/layouthelpers.lua').ScaleNumber
+      function Cached(compute)
+        local var = {}
+        function var:Set(f)
+          self.value = f()
+          if self.OnDirty then self:OnDirty() end
+        end
+        var:Set(compute)
+        return var
+      end
+      Grid = {
+        __init = function(self, parent, width, height)
+          self._itemWidth, self._itemHeight = ScaleNumber(width), ScaleNumber(height)
+          self._visible = {
+            Horz = Cached(function() return math.floor(self.Width() / self._itemWidth) end),
+            Vert = Cached(function() return math.floor(self.Height() / self._itemHeight) end),
+          }
+          self._visible.Horz.OnDirty = function() self.laidOut = (self.laidOut or 0) + 1 end
+        end,
+        EndBatch = function(self) self.shown = self._visible.Horz.value end,
+      }
+    )");
+    Run(TextOf("/../../../../lua/maui/grid.lua"));
+    Run(R"(
+      function Fixed(size) return setmetatable({ size }, { __call = function(var) return var[1] end }) end
+      function FixedGrid()
+        local grid = Control()
+        grid.Width, grid.Height = Fixed(150), Fixed(40)
+        for name, method in Grid do grid[name] = method end
+        grid:__init(nil, 40, 40)
+        grid:EndBatch()
+        return grid
+      end
+      shown, hidden = FixedGrid(), FixedGrid()
+      hidden.hidden = true
+    )");
+    EXPECT_EQ(Num("return shown.shown"), 2); // 150 / 60
+
+    Run("function GetNumRootFrames() return 1 end function GetFrame() return Control({ shown, hidden }) end");
+    Run("options.ui_scale = 1.25 Apply(1.25)");
+    EXPECT_EQ(Num("return shown.shown"), 3); // 150 / 50
+    EXPECT_EQ(Num("return hidden._visible.Horz.value"), 3);
+    EXPECT_EQ(Num("return hidden.shown"), 2) << "laid out only once it is shown";
+    EXPECT_EQ(Num("return hidden.laidOut or 0"), 0);
+  }
+
   // FAF's orders panel hides itself in the five frames after a layout pass, and units selected by then left it hidden.
   TEST_F(
     LuaUiScale,
@@ -355,6 +413,7 @@ namespace
   )
   {
     Run(R"(
+      function IsDestroyed(unit) return unit.destroyed == true end
       unit = { IsDead = function() return false end }
       selection, selects = { unit }, 0
       function GetSelectedUnits() return selection end
@@ -377,6 +436,17 @@ namespace
     // What the player selected in the meantime stays.
     Run("KeepSelection(function() end) other = {} selection = { other } threads[3]()");
     EXPECT_EQ(Num("return selection[1] == other and 1 or 0"), 1);
+
+    // A unit of a match that ended during the wait is asked nothing, and the next pass doesn't keep it.
+    Run(R"(
+      gone = { destroyed = true, IsDead = function() error('a destroyed unit was asked') end }
+      selection = { gone }
+      KeepSelection(function() end)
+      threads[4]()
+      KeepSelection(function() end)
+    )");
+    EXPECT_TRUE(Bool("return selection == nil"));
+    EXPECT_EQ(Num("return table.getn(threads)"), 4);
   }
 
   TEST_F(

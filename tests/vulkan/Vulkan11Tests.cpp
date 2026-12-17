@@ -194,7 +194,7 @@ namespace
 
 namespace scfa::gal::vulkan
 {
-  Functions& Vk() noexcept
+  Functions& Vk()
   {
     return gTable;
   }

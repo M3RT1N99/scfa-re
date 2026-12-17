@@ -137,3 +137,33 @@ TEST(
     EXPECT_FALSE(DecodedOnCpu(held.format, held.withBc)) << "format " << held.format;
   }
 }
+
+// DXGI's B4G4R4A4 names its channels from the low bits (B in 0-3, A in 12-15), Vulkan's B4G4R4A4_UNORM_PACK16 from the
+// high bits (B in 12-15, A in 0-3), so the view's swizzle has to read each channel where DXGI put it.
+TEST(
+  BlockCompressionCodec,
+  A4444TextureReadsEachChannelWhereDxgiPutIt
+)
+{
+  const auto held = HeldTextureFormat(DXGI_FORMAT_B4G4R4A4_UNORM, true);
+  ASSERT_EQ(held.format, VK_FORMAT_B4G4R4A4_UNORM_PACK16);
+  constexpr std::uint32_t kTexel = 0x4321U; // DXGI: A 4, R 3, G 2, B 1
+  const auto stored = [](const VkComponentSwizzle component) -> std::uint32_t {
+    switch (component) {
+    case VK_COMPONENT_SWIZZLE_R:
+      return (kTexel >> 4U) & 0xFU;
+    case VK_COMPONENT_SWIZZLE_G:
+      return (kTexel >> 8U) & 0xFU;
+    case VK_COMPONENT_SWIZZLE_B:
+      return (kTexel >> 12U) & 0xFU;
+    case VK_COMPONENT_SWIZZLE_A:
+      return kTexel & 0xFU;
+    default:
+      return 0xFFU; // identity or a constant: not a channel of the texel
+    }
+  };
+  EXPECT_EQ(stored(held.swizzle.r), 3U);
+  EXPECT_EQ(stored(held.swizzle.g), 2U);
+  EXPECT_EQ(stored(held.swizzle.b), 1U);
+  EXPECT_EQ(stored(held.swizzle.a), 4U);
+}

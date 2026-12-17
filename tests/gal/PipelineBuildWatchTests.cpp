@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -145,6 +146,51 @@ TEST_F(
   PipelineBuildWatch next;
   EXPECT_TRUE(next.Open(mPath, "driver 1").empty());
   EXPECT_EQ(next.WayFor(kTree), PipelineBuildWay::Normal);
+}
+
+TEST_F(
+  PipelineBuildWatchTest,
+  ABuildBlamedForItsMemoryThatFailsStaysBlamedWhenTheRetryComesBack
+)
+{
+  {
+    PipelineBuildWatch run;
+    run.Open(mPath, "driver 1");
+    run.Begin(kTree, 0U);
+    EXPECT_EQ(run.Look(PipelineBuildWatch::kTooMuchMemory), kTree);
+    run.Blame(kTree); // the driver failed it; the build without the optimizer then came back
+    run.End(kTree);
+    EXPECT_EQ(run.WayFor(kTree), PipelineBuildWay::Unoptimized);
+  }
+  PipelineBuildWatch next;
+  EXPECT_TRUE(next.Open(mPath, "driver 1").empty());
+  EXPECT_EQ(next.WayFor(kTree), PipelineBuildWay::Unoptimized);
+}
+
+TEST_F(
+  PipelineBuildWatchTest,
+  ARecordThatToldShadersByNameIsNotRead
+)
+{
+  {
+    std::ofstream old(mPath, std::ios::binary);
+    old << "driver driver 1\n"
+        << "building mesh.fx VertexNormalVS() NormalMappedPS(true) - - 23 0\n"
+        << "failed 2 mesh.fx VertexNormalVS() NormalMappedPS(true) -\n";
+  }
+  {
+    PipelineBuildWatch run;
+    EXPECT_TRUE(run.Open(mPath, "driver 1").empty());
+    EXPECT_EQ(run.WayFor("mesh.fx VertexNormalVS() NormalMappedPS(true) - - 23 0"), PipelineBuildWay::Normal);
+    run.Begin(kTree, 0U);
+    run.End(kTree);
+  }
+  std::ifstream file(mPath, std::ios::binary);
+  std::string first;
+  std::string rest;
+  std::getline(file, first);
+  EXPECT_EQ(first, "shaders by code, driver driver 1");
+  EXPECT_FALSE(std::getline(file, rest)); // the old lines are gone
 }
 
 TEST_F(

@@ -195,7 +195,6 @@ TEST(
   // A handoff and GPGNet together: refused, signed release and test build alike.
   for (moho::OutsideLaunchFacts both : {facts, rig}) {
     both.gpgnet = true;
-    both.legacyMod = true;
     const auto refusal = moho::OutsideLaunchRefusal(both);
     ASSERT_TRUE(refusal.has_value());
     EXPECT_NE(refusal->find("/scfahandoff"), std::string::npos);
@@ -223,35 +222,24 @@ TEST(
 
 TEST(
   UpdateRules,
-  TheLegacyGpgNetLaunchIsTakenOnlyForFafDevelopFromASignedReleaseOrATestBuild
+  TheLegacyGpgNetLaunchIsTakenForAnyFeaturedModFromAnyBuild
 )
 {
+  // A plain build (no signed release.json, not a rig build) started over GPGNet for any featured mod: taken.
   moho::OutsideLaunchFacts legacy;
   legacy.gpgnet = true;
-  legacy.legacyMod = true;
-  legacy.release = std::string("2026.12.004");
+  legacy.release = std::unexpected(std::string("there is no signed release.json next to it"));
   EXPECT_FALSE(moho::OutsideLaunchRefusal(legacy).has_value());
 
-  // Not an official release: refused, with the reason the release check gave.
-  moho::OutsideLaunchFacts unsignedCopy = legacy;
-  unsignedCopy.release = std::unexpected(std::string("there is no signed release.json next to it"));
-  const auto notRelease = moho::OutsideLaunchRefusal(unsignedCopy);
-  ASSERT_TRUE(notRelease.has_value());
-  EXPECT_NE(notRelease->find("there is no signed release.json next to it"), std::string::npos);
+  moho::OutsideLaunchFacts signedRelease = legacy;
+  signedRelease.release = std::string("2026.12.004");
+  EXPECT_FALSE(moho::OutsideLaunchRefusal(signedRelease).has_value());
 
-  // The rigs' test builds take it without the release.
-  moho::OutsideLaunchFacts rig = unsignedCopy;
+  moho::OutsideLaunchFacts rig = legacy;
   rig.testBuild = true;
   EXPECT_FALSE(moho::OutsideLaunchRefusal(rig).has_value());
 
-  for (moho::OutsideLaunchFacts start : {legacy, rig}) {
-    // Any featured mod but FAF Develop: refused in every build.
-    moho::OutsideLaunchFacts otherMod = start;
-    otherMod.legacyMod = false;
-    const auto modRefusal = moho::OutsideLaunchRefusal(otherMod);
-    ASSERT_TRUE(modRefusal.has_value());
-    EXPECT_NE(modRefusal->find("FAF Develop"), std::string::npos);
-
+  for (moho::OutsideLaunchFacts start : {legacy, signedRelease, rig}) {
     // Through the adapter only: not with the game's own network, nor a return to a match.
     moho::OutsideLaunchFacts native = start;
     native.nativeNet = true;
@@ -278,26 +266,4 @@ TEST(
     ASSERT_TRUE(launcherRefusal.has_value());
     EXPECT_NE(launcherRefusal->find("faforever-rust-client.exe"), std::string::npos);
   }
-}
-
-TEST(
-  UpdateRules,
-  AnInitFileIsFafDevelopsByItsNameOrByItsBytes
-)
-{
-  const std::string develop = "-- FAF Develop's init file\nLOG('develop')\n";
-  const std::string faf = "-- FAF's init file\nLOG('faf')\n";
-
-  // By name, whatever the bytes (the rigs and our own client pass init_fafdevelop.lua itself).
-  EXPECT_TRUE(moho::IsFeaturedModInit("init_fafdevelop.lua", "", "", moho::kLegacyGpgNetFeaturedMod));
-  EXPECT_TRUE(moho::IsFeaturedModInit("INIT_FafDevelop.LUA", faf, develop, moho::kLegacyGpgNetFeaturedMod));
-
-  // FAF's Java client copies the featured mod's init file to init.lua: the bytes tell.
-  EXPECT_TRUE(moho::IsFeaturedModInit("init.lua", develop, develop, moho::kLegacyGpgNetFeaturedMod));
-  EXPECT_FALSE(moho::IsFeaturedModInit("init.lua", faf, develop, moho::kLegacyGpgNetFeaturedMod));
-  EXPECT_FALSE(moho::IsFeaturedModInit("init_faf.lua", faf, develop, moho::kLegacyGpgNetFeaturedMod));
-
-  // A file that can't be read, or no FAF Develop init file beside it: never a match.
-  EXPECT_FALSE(moho::IsFeaturedModInit("init.lua", "", "", moho::kLegacyGpgNetFeaturedMod));
-  EXPECT_FALSE(moho::IsFeaturedModInit("init.lua", develop, "", moho::kLegacyGpgNetFeaturedMod));
 }

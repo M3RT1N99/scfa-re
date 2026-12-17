@@ -32,8 +32,13 @@ end
 ---@class FlatPanel : Group
 ---@field mOpacity number
 FlatPanel = ClassUI(Group) {
-    __init = function(self, parent, name)
+    --- `bare`: no fill or border, for a caller that draws its own (added in our engine implementation).
+    __init = function(self, parent, name, bare)
         Group.__init(self, parent, name)
+        self.mOpacity = 1
+        if bare then
+            return
+        end
 
         local background = Rectangle(self, Fill, 0)
         LayoutHelpers.FillParent(background, self)

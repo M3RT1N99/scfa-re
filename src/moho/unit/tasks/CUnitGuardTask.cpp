@@ -19,6 +19,7 @@
 #include "moho/ai/IAiNavigator.h"
 #include "moho/ai/IAiCommandDispatchImpl.h"
 #include "moho/ai/IAiTransport.h"
+#include "moho/ai/NavRangeStop.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/entity/Entity.h"
@@ -26,6 +27,7 @@
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/COGrid.h"
 #include "moho/sim/EAllianceTypeInfo.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/SOCellPos.h"
 #include "moho/sim/SFootprint.h"
@@ -53,6 +55,18 @@ namespace moho
 
 namespace
 {
+  // Added in our engine implementation (instant assist): the builder is in build range of a target that stays where
+  // it is, one that can't move and rides nothing (an external factory follows its carrier).
+  [[nodiscard]] bool InstantAssistInRange(
+    const moho::Unit& builder,
+    const moho::Unit& target,
+    const float range
+  )
+  {
+    return moho::SCFA_IsSimFixActive(moho::EScfaSimFix::InstantAssist) && !target.IsMobile() &&
+      target.mAttachInfo.GetAttachTargetEntity() == nullptr && moho::NAV_BuildRangeGap(builder, target) <= range;
+  }
+
   /**
    * A `scfa::SerHelperBase` serializer: the inherited `TDatListItem` link
    * pair, then the load/save callbacks.
@@ -440,7 +454,11 @@ namespace moho
       Unit* const guardedUnit = mSecondaryUnit.GetObjectPtr();
       guardedUnit != nullptr && guardedUnit->IsInCategory("FACTORY")
     ) {
-      mTaskState = TASKSTATE_Preparing;
+      // Added in our engine implementation (instant assist): one already in build range of a factory that doesn't
+      // move (nor rides a unit that does) skips the walk to a spot by it and assists from where it stands.
+      if (!InstantAssistInRange(*unit, *guardedUnit, unit->GetBlueprint()->Economy.MaxBuildDistance)) {
+        mTaskState = TASKSTATE_Preparing;
+      }
       mDisableBestEnemySearch = true;
     }
   }
@@ -879,6 +897,14 @@ namespace moho
       const float guardedDistance = std::sqrt((deltaX * deltaX) + (deltaZ * deltaZ));
       const RUnitBlueprint* const ownerBlueprint = mUnit->GetBlueprint();
       if (ownerBlueprint != nullptr && ownerBlueprint->Economy.MaxBuildDistance * 2.0f > guardedDistance) {
+        return;
+      }
+      // Added in our engine implementation (instant assist): one in build range of a unit that doesn't move stays
+      // where it can work, also while there is nothing to assist.
+      if (
+        ownerBlueprint != nullptr &&
+        InstantAssistInRange(*mUnit, *guardedUnit, ownerBlueprint->Economy.MaxBuildDistance)
+      ) {
         return;
       }
 

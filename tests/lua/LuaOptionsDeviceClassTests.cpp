@@ -38,6 +38,7 @@ namespace
         -- FAF's optionslogic.lua: the options, their items by key, and GetCurrent, which stores missing defaults.
         local options = {
           video = { items = {
+            { key = 'primary_adapter', title = 'display', type = 'toggle', default = '1024,768,60' },
             { key = 'graphics_api', title = 'api', type = 'toggle', default = 'd3d12' },
             { key = 'fidelity', title = 'fidelity', type = 'toggle', default = 1 },
           } },
@@ -70,13 +71,21 @@ namespace
         end
         function SetValue() end
         function SetCustomData() end
+        function SetCurrent(wanted) Prefs.SetToCurrentProfile('options', wanted) end
+        applied = 0
+        function Apply() applied = applied + 1 end
+        arguments, frontEnd = {}, {}
+        function HasCommandLineArg(name) return arguments[name] end
+        function GetFrontEndData(key) return frontEnd[key] end
+        function SetFrontEndData(key, value) frontEnd[key] = value end
         -- The engine (RenderFeatures.cpp): two registered entries and the options that start by the class.
         api, class, olderProfile = 'vulkan', 'low', 'medium'
         local starting = {
-          render_scale = { low = '0', medium = '100', high = '100' },
-          fps_limit = { low = 'fps60', medium = 'off', high = 'off' },
-          mainmenu_bgmovie = { low = 'false', medium = 'true', high = 'true' },
-          scfa_menu_battle = { low = 'false', medium = 'true', high = 'true' },
+          render_scale = { lowest = '0', low = '0', medium = '100', high = '100' },
+          fps_limit = { lowest = 'fps60', low = 'fps60', medium = 'off', high = 'off' },
+          mainmenu_bgmovie = { lowest = 'false', low = 'false', medium = 'true', high = 'true' },
+          scfa_menu_battle = { lowest = 'false', low = 'false', medium = 'true', high = 'true' },
+          fidelity = { lowest = '0', low = '1', medium = '1', high = '1' },
         }
         local function Feature(key, numeric, keys)
           local states = {}
@@ -131,6 +140,22 @@ namespace
     Run("class = 'high'");
     EXPECT_EQ(Str("return Held()"), "100 off true true 1");
     EXPECT_TRUE(Bool("return optionItemMap.mainmenu_bgmovie.default"));
+  }
+
+  // A phone or tablet without ray tracing hardware was in the Low class before there was a lowest one: the game's own
+  // settings follow, unless the player chose them.
+  TEST_F(
+    LuaOptionsDeviceClass,
+    AWeakPhonesProfileGoesDownToTheGamesOwnLow
+  )
+  {
+    EXPECT_EQ(Str("return Held()"), "0 fps60 false false 1");
+    Run("class = 'lowest' api = 'd3d12'");
+    EXPECT_EQ(Str("return Held()"), "0 fps60 false false 0");
+    EXPECT_EQ(Str("return profile.scfa_device_class"), "lowest");
+    Run("class = 'low' api = 'vulkan' profile = {} GetCurrent()");
+    Run("profile.options.fidelity = 2 class = 'lowest' api = 'd3d12'");
+    EXPECT_EQ(Str("return Held()"), "0 fps60 false false 2");
   }
 
   // "Reset to defaults" reads the items' defaults.
@@ -201,5 +226,29 @@ namespace
     EXPECT_TRUE(Bool("return profile.scfa_device_class == nil and profile.options.fps_limit == 'off'"));
     Run("api = 'vulkan' profile = nil"); // and no profile at all
     EXPECT_EQ(Str("return Held()"), "0 fps60 false false 1");
+  }
+
+  // /resetgraphics, the Android app's Reset graphics: what Defaults and Apply do on the Video tab, except for the
+  // displays. The Lua state of every game applies the options again, and the player may have changed them by then.
+  TEST_F(
+    LuaOptionsDeviceClass,
+    ResetGraphicsPutsTheVideoOptionsBackOnce
+  )
+  {
+    const std::string chosen = R"(
+      local held = GetCurrent()
+      held.render_scale, held.fps_limit, held.fidelity, held.scfa_menu_battle = 75, 'off', 2, true
+      held.primary_adapter = 'windowed'
+      Prefs.SetToCurrentProfile('options', held))";
+    Run(chosen);
+    Run("Apply(true)");
+    EXPECT_EQ(Str("return Held()"), "75 off false true 2");
+    Run("arguments['/resetgraphics'] = true Apply(true)");
+    EXPECT_EQ(Str("return Held()"), "0 fps60 false true 1");
+    EXPECT_EQ(Str("return GetCurrent().primary_adapter"), "windowed");
+    Run(chosen);
+    Run("Apply(true)");
+    EXPECT_EQ(Str("return Held()"), "75 off false true 2");
+    EXPECT_EQ(Num("return applied"), 3.0);
   }
 } // namespace

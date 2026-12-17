@@ -179,4 +179,30 @@ namespace
     Run("__language = 'ru' helpBroken = true video = Tab() ScfaGroupAdvanced(video)");
     EXPECT_EQ(Str("return Header(video).title"), english);
   }
+
+  // data/scfa/lua/options/options.lua wraps the game's own setter of the display option, which the options call at the
+  // start: an error there leaves every option after it unset.
+  TEST_F(
+    LuaOptionsAdvanced,
+    TheDisplayOptionStillCallsTheGamesSetter
+  )
+  {
+    const std::string hook = ReadFile(std::string(SCFA_HOOK_LUA_DIR) + "/options/options.lua");
+    const std::size_t from = hook.find("-- Windowed Menu & Lobby");
+    ASSERT_NE(from, std::string::npos);
+    const std::size_t to = hook.find("\nend", from);
+    ASSERT_NE(to, std::string::npos);
+    Run(R"(
+      applied = nil
+      options = { video = { items = {
+        { key = 'primary_adapter', set = function(key, value, startup) applied = value end },
+        { key = 'vsync' },
+        { key = 'lock_fullscreen_cursor_to_window' },
+      } } }
+      function HasOptionKey(items, key) return false end
+    )");
+    Run(hook.substr(from, to + 4 - from));
+    Run("options.video.items[1].set('primary_adapter', 5, true)");
+    EXPECT_EQ(Num("return applied"), 5.0);
+  }
 } // namespace

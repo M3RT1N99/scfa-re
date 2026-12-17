@@ -46,6 +46,9 @@ namespace moho
     SessionSave = 7,
     /// Announced in the lobby: this client's lobby answers the host's connection test (docs/CONNECTION_TEST.md).
     LobbyConnectionTest = 8,
+    /// Every build since instant assist: this client's sim has `EScfaSimFix::InstantAssist`. A game with the lobby
+    /// option on starts only when every player announces it (CMatchLobby checks).
+    InstantAssist = 9,
   };
 
   /// The feature's name as the lobby script sees it in `CLobby.GetPeers`' `features` table; nullptr for a bit this

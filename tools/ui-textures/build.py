@@ -175,6 +175,15 @@ def build(screen, out):
 
 
 STRIP = 4  # design pixels across a stretched part's strip: the game drew a 2 x 2 texture stretched far too faint
+GUTTER = 2  # texels of neighbouring picture around each frame piece
+
+
+def crop(arr, v0, v1, u0, u1):
+    """arr[v0:v1, u0:u1], transparent where it reaches past the picture's edge."""
+    out = np.zeros((v1 - v0, u1 - u0, arr.shape[2]), arr.dtype)
+    a, b, c, d = max(v0, 0), min(v1, arr.shape[0]), max(u0, 0), min(u1, arr.shape[1])
+    out[a - v0:b - v0, c - u0:d - u0] = arr[a:b, c:d]
+    return out
 
 
 def segments(spec, total):
@@ -214,7 +223,7 @@ def build_frames(out):
         pages[-1].append(name)
         x += cw + 4
         row = max(row, ch + 4)
-    written = 0
+    written, sizes = 0, {}
     for faction in FACTIONS:
         for page in pages:
             frames = [{'js': spec[n]['js'], 'x': place[n][0] + spec[n]['pad'], 'y': place[n][1] + spec[n]['pad'],
@@ -229,20 +238,30 @@ def build_frames(out):
                     for c, (x0, xl, xs) in enumerate(segments(f['x'], cw)):
                         a0, a1 = (x0 + xl / 2 - STRIP / 2, x0 + xl / 2 + STRIP / 2) if xs else (x0, x0 + xl)
                         b0, b1 = (y0 + yl / 2 - STRIP / 2, y0 + yl / 2 + STRIP / 2) if ys else (y0, y0 + yl)
-                        pixels = arr[int(round((py + b0) * SCALE)):int(round((py + b1) * SCALE)),
-                                     int(round((px + a0) * SCALE)):int(round((px + a1) * SCALE))].copy()
+                        # GUTTER texels of the real neighbours around each piece: the game draws only the inside
+                        # (frame.lua's SetUV), so filtering at a piece's edge reads its neighbour, not padding or the
+                        # far edge, which left dark seams at UI scales other than 1.25
+                        u0, u1 = int(round((px + a0) * SCALE)), int(round((px + a1) * SCALE))
+                        v0, v1 = int(round((py + b0) * SCALE)), int(round((py + b1) * SCALE))
+                        sizes.setdefault(name, ({}, {}))
+                        sizes[name][0][c] = u1 - u0 + 2 * GUTTER
+                        sizes[name][1][r] = v1 - v0 + 2 * GUTTER
+                        pixels = crop(arr, v0 - GUTTER, v1 + GUTTER, u0 - GUTTER, u1 + GUTTER)
                         path = os.path.join(out, 'textures', 'ui', 'remaster', faction, 'frames',
                                             '%s_%d%d.dds' % (name, r, c))
                         os.makedirs(os.path.dirname(path), exist_ok=True)
                         dds.write(Image.fromarray(pixels, 'RGBA'), path)
                         written += 1
     lua = ['-- Made by tools/ui-textures/build.py from maps/frames.json: how each frame is cut (frame.lua).',
-           '-- pad: design pixels around the panel; x, y: fixed lengths in design pixels, or "s" for a stretched part.',
+           '-- pad: design pixels around the panel; x, y: fixed lengths in design pixels, or "s" for a stretched part;',
+           '-- g: texels of neighbouring picture around each piece; tx, ty: the pieces\' texture widths and heights.',
            'Frames = {']
     for name in names:
         f = spec[name]
         side = lambda v: '{ ' + ', '.join("'s'" if p == 's' else '%g' % p for p in v) + ' }'
-        lua.append("    %s = { pad = %g, x = %s, y = %s }," % (name, f['pad'], side(f['x']), side(f['y'])))
+        nums = lambda d: '{ ' + ', '.join('%d' % d[i] for i in sorted(d)) + ' }'
+        lua.append("    %s = { pad = %g, x = %s, y = %s, g = %d, tx = %s, ty = %s }," % (
+            name, f['pad'], side(f['x']), side(f['y']), GUTTER, nums(sizes[name][0]), nums(sizes[name][1])))
     lua.append('}')
     path = os.path.join(out, 'modules', 'lua', 'ui', 'remaster', 'framespec.lua')
     os.makedirs(os.path.dirname(path), exist_ok=True)

@@ -5,10 +5,17 @@
 -- makes reclaim on their way to the rally point, and its troops stop and fight at their range. With any other unit
 -- selected, the button and its order are FAF's.
 
---- Whether the attack-move is a rally point for these units: each one is a factory that has one.
+--- Whether the attack-move is a rally point for these units: each one is a factory that has one. Units destroyed
+--- meanwhile are left out, as FAF's CreateCommonOrders leaves them out.
 function AttackMoveRallies(units)
-    local factories = EntityCategoryFilterDown(categories.STRUCTURE * categories.RALLYPOINT, units)
-    return not table.empty(factories) and table.getn(factories) == table.getn(units)
+    local alive = {}
+    for _, unit in units do
+        if not IsDestroyed(unit) then
+            table.insert(alive, unit)
+        end
+    end
+    local factories = EntityCategoryFilterDown(categories.STRUCTURE * categories.RALLYPOINT, alive)
+    return not table.empty(factories) and table.getn(factories) == table.getn(alive)
 end
 
 local oldSetAvailableOrders = SetAvailableOrders

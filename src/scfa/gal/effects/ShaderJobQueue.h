@@ -38,19 +38,24 @@ namespace scfa::gal::effects
 
     [[nodiscard]] bool Empty() const noexcept
     {
-      return std::ranges::all_of(mJobs, &std::deque<Job>::empty);
+      return std::ranges::all_of(mJobs, IsEmpty);
     }
 
     /** The next job. The queue isn't empty. */
     [[nodiscard]] Job Pop()
     {
-      std::deque<Job>& jobs = *std::ranges::find_if_not(mJobs, &std::deque<Job>::empty);
+      std::deque<Job>& jobs = *std::ranges::find_if_not(mJobs, IsEmpty);
       Job job = std::move(jobs.front());
       jobs.pop_front();
       return job;
     }
 
   private:
+    // A lambda, as the standard library's member functions may not have their address taken.
+    static constexpr auto IsEmpty = [](const std::deque<Job>& jobs) noexcept {
+      return jobs.empty();
+    };
+
     std::array<std::deque<Job>, 3> mJobs; // by ShaderTurn
   };
 } // namespace scfa::gal::effects

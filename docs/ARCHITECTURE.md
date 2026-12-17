@@ -389,5 +389,5 @@ flowchart LR
     fafclient -- "token + what to play" --> handoff --> fss
 ```
 
-- **GPGNet only for the legacy launch:** the game signs in to FAF's lobby server itself; the lobby's messages for the game reach the engine through `GameLink` in memory. FAF's client, when used, only hands over the sign-in and the game to join ([LAUNCHER_HANDOFF.md](LAUNCHER_HANDOFF.md)). FAF's unchanged Java client can start FAF Develop games over GPGNet and its ICE adapter ([LEGACY_GPGNET.md](LEGACY_GPGNET.md)).
+- **GPGNet only for the legacy launch:** the game signs in to FAF's lobby server itself; the lobby's messages for the game reach the engine through `GameLink` in memory. FAF's client, when used, only hands over the sign-in and the game to join ([LAUNCHER_HANDOFF.md](LAUNCHER_HANDOFF.md)). FAF's unchanged Java client can start it over GPGNet and its ICE adapter, for any featured mod ([LEGACY_GPGNET.md](LEGACY_GPGNET.md)).
 - **Server games** are listed live from the control service and joined like FAF games ([CONTROL_SERVICE.md](CONTROL_SERVICE.md)).

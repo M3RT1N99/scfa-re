@@ -661,6 +661,7 @@ namespace scfa::gal
     void ReleaseRayTracingObjects() noexcept;
     bool BuildRayScene();
 
+    bool mRayTracingHardware = false; // ray queries are there, set up (mRayQuery) or not
     bool mRayQuery = false;
     VkDescriptorSetLayout mRayLayout = VK_NULL_HANDLE;
     // mRayLayout's bindings (CreateLayouts), which the pipeline layouts that hold it count against the limits;

@@ -1,6 +1,6 @@
 # Starting the game from a FAF client (handoff)
 
-Retail Forged Alliance took `/gpgnet <host:port>` and let the FAF client (and its ICE adapter) run its lobby and peer links over that socket. This engine takes that switch only for FAF Develop games, through the client's adapter ([LEGACY_GPGNET.md](LEGACY_GPGNET.md)). With a handoff, a FAF client gives the game two things instead: the player's FAF sign-in and which game to play. The game then does the rest itself: it signs in to FAF's lobby server, joins, hosts or searches, and runs every peer link on its own network ([LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md)). The client runs no ICE adapter and relays no game messages.
+Retail Forged Alliance took `/gpgnet <host:port>` and let the FAF client (and its ICE adapter) run its lobby and peer links over that socket. This engine takes that switch again, for any featured mod, through the client's adapter ([LEGACY_GPGNET.md](LEGACY_GPGNET.md)). With a handoff, a FAF client gives the game two things instead: the player's FAF sign-in and which game to play. The game then does the rest itself: it signs in to FAF's lobby server, joins, hosts or searches, and runs every peer link on its own network ([LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md)). The client runs no ICE adapter and relays no game messages.
 
 Only an official, signed release of this engine takes a handoff (see [Who may start the game this way](#who-may-start-the-game-this-way)).
 

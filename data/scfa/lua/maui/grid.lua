@@ -24,5 +24,22 @@ do
     Grid.ScaleItems = function(self)
         self._itemWidth = ScaleNumber(self._itemSize[1])
         self._itemHeight = ScaleNumber(self._itemSize[2])
+        -- How many fit is cached and reads the sizes as plain numbers: set again, as SetDimensions does. A hidden grid
+        -- lays its items out when it is shown (OnHide); laid out now, they would draw over the hidden panel.
+        local visible = rawget(self, '_visible')
+        if not visible then
+            return
+        end
+        local hidden = self:IsHidden()
+        for axis, count in { Horz = function() return math.floor(self.Width() / self._itemWidth) end,
+                             Vert = function() return math.floor(self.Height() / self._itemHeight) end } do
+            local var = visible[axis]
+            local onDirty = var.OnDirty
+            if hidden then
+                var.OnDirty = nil
+            end
+            var:Set(count)
+            var.OnDirty = onDirty
+        end
     end
 end

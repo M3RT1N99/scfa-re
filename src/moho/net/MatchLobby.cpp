@@ -1011,6 +1011,44 @@ bool CMatchLobby::FlowFieldLaunchAllowed(
   return false;
 }
 
+bool CMatchLobby::InstantAssistLaunchAllowed(
+  const LuaPlus::LuaObject& gameOptions,
+  std::string& reason
+) const
+{
+  if (!gameOptions.IsTable()) {
+    return true;
+  }
+  const LuaPlus::LuaObject value = gameOptions[kScfaInstantAssistOption];
+  const bool on = value.IsBoolean() ? value.GetBoolean()
+                                    : value.IsString() &&
+      (scfa::STR_CompareNoCase(value.GetString(), "On") == 0 ||
+       scfa::STR_CompareNoCase(value.GetString(), "true") == 0);
+  // Only the host decides: it checked every player, and a joiner that refused would stay behind while the rest play.
+  if (!on || peerConnection != nullptr) {
+    return true;
+  }
+  if (net_LobbyPeerFeatures == 0) {
+    reason = "Instant assist needs the lobby's announcements (net_LobbyPeerFeatures 1) to check the players.";
+    return false;
+  }
+  std::string names;
+  for (const SPeer* const peer : peers.owners()) {
+    if (peer->state != ENetworkPlayerState::kEstablished || peer->uid == localUid) {
+      continue;
+    }
+    if ((mPeerFeatures->AnnouncedMask(peer->uid) & PeerFeatureBit(EPeerFeature::InstantAssist)) == 0u) {
+      names += names.empty() ? "" : ", ";
+      names += peer->playerName.c_str();
+    }
+  }
+  if (names.empty()) {
+    return true;
+  }
+  reason = "Instant assist is on, and these players' games don't have it (turn it off to play with them): " + names;
+  return false;
+}
+
 void CMatchLobby::OnConnectionFailed(
   [[maybe_unused]] CMessage* message,
   INetConnection* connection
@@ -2932,6 +2970,13 @@ void CMatchLobby::LaunchGame(
   // same choice, so a game with players who differ doesn't start. A game with it on says so in its options,
   // which the launch (and the replay's header) carries to every sim that plays it (`SCFA_BeginSession`).
   if (std::string reason; !FlowFieldLaunchAllowed(reason)) {
+    scfa::Logf("LOBBY: launch refused: %s", reason.c_str());
+    Msg(reason.c_str());
+    const char* reasonText = reason.c_str();
+    CallbackStr("LaunchFailed", &reasonText);
+    return;
+  }
+  if (std::string reason; !InstantAssistLaunchAllowed(dat["GameOptions"], reason)) {
     scfa::Logf("LOBBY: launch refused: %s", reason.c_str());
     Msg(reason.c_str());
     const char* reasonText = reason.c_str();

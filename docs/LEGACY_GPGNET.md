@@ -1,19 +1,17 @@
 # Starting the game from FAF's Java client (legacy GPGNet launch)
 
-FAF's Java client starts the original game with `/gpgnet 127.0.0.1:<port>`: the game connects to that port, and the client's ICE adapter runs the lobby over that socket (GPGNet) and carries every peer link through local UDP ports. This engine takes that way of starting again, for **FAF Develop games only**, so the unchanged FAF client can run it. It is the first stage of [FAF_CLIENT_INTEGRATION.md](FAF_CLIENT_INTEGRATION.md).
+FAF's Java client starts the original game with `/gpgnet 127.0.0.1:<port>`: the game connects to that port, and the client's ICE adapter runs the lobby over that socket (GPGNet) and carries every peer link through local UDP ports. This engine takes that way of starting again, for any featured mod, so the unchanged FAF client can run it. It is the first stage of [FAF_CLIENT_INTEGRATION.md](FAF_CLIENT_INTEGRATION.md).
 
 In this mode the game's own network ([LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md)) is off: the adapter, not the engine, decides how fast and how reliably the game's packets travel. The game says so in the lobby (see [The notice](#the-notice)).
 
 ## Who may start the game this way
 
-The startup check (`src/moho/app/OutsideLaunch.h`) takes a `/gpgnet` start only when all of these hold. Otherwise it shows the reason and the game ends.
+The startup check (`src/moho/app/OutsideLaunch.h`) takes a `/gpgnet` start for any featured mod and from any build of ours (an official release, a test build, or one built locally) when both of these hold. Otherwise it shows the reason and the game ends.
 
-- **FAF Develop.** The `/init` file is FAF Develop's: it is named `init_fafdevelop.lua`, or its bytes are those of `init_fafdevelop.lua` beside it. FAF's Java client copies the featured mod's init file to `init.lua` and starts the game with that, so the name alone doesn't tell. A relative `/init` is looked up as the engine looks it up: next to the exe, else in the `bin` folder beside the exe's folder.
-- **An official release**, by the same check as the handoff ([LAUNCHER_HANDOFF.md](LAUNCHER_HANDOFF.md#who-may-start-the-game-this-way)): a signed `release.json` beside the exe that lists the exe's SHA-256. Test builds for the multiplayer test rigs (`build.ps1 -Name`, CMake `SCFA_EXTERNAL_LAUNCH_LINK`) skip this condition only.
 - **Not a refused launcher**, as for the handoff.
 - **Through the adapter only:** not with `/scfahandoff` (a launcher takes one way or the other), `/nativenet`, `/rejoin` or `/connectserver`.
 
-A build says it takes this start in its version resource: `ScfaLegacyGpgNet` lists the featured mods (`fafdevelop`). `ScfaOutsideLaunch` stays `handoff-signed`, as clients compare that value whole.
+A build says it takes this start in its version resource: `ScfaLegacyGpgNet` lists the featured mods the wrapper below hands to it (`fafdevelop`); the engine itself takes any. `ScfaOutsideLaunch` stays `handoff-signed`, as clients compare that value whole.
 
 ## Getting FAF's client to start this engine
 
@@ -42,14 +40,14 @@ The engine sets the Lua global `ScfaLegacyAdapterLink` for this start. The lobby
 
 ## Limits
 
-- FAF Develop only. Other featured mods are refused by the engine and passed to FAF's exe by the wrapper.
+- The wrapper hands only FAF Develop games to the engine and passes other featured mods to FAF's exe; the engine would take them too (`ScfaLegacyGpgNet` decides).
 - No return to a match after a crash (`/rejoin`).
 - The game's own network, its network panel and tray icon aren't used; the adapter's own window and tray icon are FAF's.
 - Peer links are the adapter's: their latency, relays and reconnects are as good as the adapter in use (FAF's Java adapter today).
 
 ## Testing
 
-- `tests/online/UpdateRulesTests.cpp`: who may start the game this way, and how an init file is told to be FAF Develop's.
+- `tests/online/UpdateRulesTests.cpp`: who may start the game this way.
 - `tests/startup/StartupArgsTests.cpp`: `/gpgnet` is answered only once the startup check allowed it.
 - `tests/net/TcpStreamTests.cpp`: GPGNet's framing byte for byte, both directions over a real socket, and a clean close told from one inside a command.
 - `tools/fafwrap`: the wrapper's choice of exe and arguments, games and replays (`go test ./fafwrap` in `tools`; no workflow runs the tools' Go tests yet).

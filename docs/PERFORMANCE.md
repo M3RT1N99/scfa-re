@@ -1,6 +1,6 @@
 # Performance
 
-The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit for bit. On five vault replays it simulates a median **1.73 times as fast** as retail on one sim thread and **2.00 times** with 4 sim worker threads, measured 17/12/2026 (2.33 times on the 12-player game among them). On 11/12/2026 a different 12-player game ran 1.65 times as fast on one thread and 2.16 times with 4 workers.
+The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit for bit. On six vault replays it simulates a median **1.77 times as fast** as retail on one sim thread and **2.01 times** with 4 sim worker threads, measured 17/12/2026 (2.33 times on the 12-player game among them). On 11/12/2026 a different 12-player game ran 1.65 times as fast on one thread and 2.16 times with 4 workers.
 
 > [!IMPORTANT]
 > Run the engine with FAF's game files, which setup installs, to get the speeds on this page. Every figure here was measured with FAF's game files, retail's runs included. A test that runs the engine on other game files, or compares it with retail running Forged Alliance's original files, measures something else, and its numbers can't be set against these.
@@ -11,33 +11,35 @@ The rebuilt x64 engine plays the same games as retail `ForgedAlliance.exe`, bit 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/speed-vs-retail-2026-12-17-dark.svg">
-  <img alt="Our x64 against retail on five vault replays, 17/12/2026: speed and slowest 1 % of beats as multiples of retail's, one sim thread and 4 sim worker threads." src="images/speed-vs-retail-2026-12-17-light.svg">
+  <img alt="Our x64 against retail on six vault replays, 17/12/2026: speed and slowest 1 % of beats as multiples of retail's, one sim thread and 4 sim worker threads." src="images/speed-vs-retail-2026-12-17-light.svg">
 </picture>
 
-Five vault replays played flat out in the game client, one game at a time on the same Windows PC: retail `ForgedAlliance.exe` (3835) once, and our x64 at master 0f954b867 once each on one sim thread (`/simworkers 0`), 2 and 4 sim worker threads, all switches at their defaults. The order of the four runs rotates from replay to replay so that a drift over the evening favours none of them. Time is from the first beat to the last; every run matched every recorded checksum.
+Six vault replays played flat out in the game client, one game at a time on the same Windows PC: retail `ForgedAlliance.exe` (3835) once, and our x64 at master 0f954b867 once each on one sim thread (`/simworkers 0`), 2 and 4 sim worker threads, all switches at their defaults. The order of the four runs rotates from replay to replay so that a drift over the evening favours none of them. Time is from the first beat to the last; every run matched every recorded checksum.
 
 | Replay | Players, length | Retail | x64, one sim thread | x64, 2 sim worker threads | x64, 4 sim worker threads |
 |---|---|---|---|---|---|
+| 26919967 | 12, 46 min | 1530 s | 847 s (1.81×) | 726 s (2.11×) | 668 s (2.29×) |
 | 26935800 | 12, 41 min | 1431 s | 708 s (2.02×) | 599 s (2.39×) | 614 s (2.33×) |
 | 26928802 | 8, 39 min | 1142 s | 679 s (1.68×) | 576 s (1.98×) | 571 s (2.00×) |
 | 26997072 | 10, 23 min | 168 s | 97 s (1.73×) | 90 s (1.86×) | 83 s (2.03×) |
 | 26943656 | 6 with M28AI, 15 min | 262 s | 175 s (1.49×) | 156 s (1.67×) | 145 s (1.80×) |
 | 26923388 | 2, 45 min | 177 s | 91 s (1.95×) | 74 s (2.39×) | 120 s (1.47×) |
-| All five | | 3180 s | 1750 s (1.82×) | 1495 s (2.13×) | 1533 s (2.07×) |
+| All six | | 4709 s | 2597 s (1.81×) | 2222 s (2.12×) | 2201 s (2.14×) |
 
-Median speed against retail: 1.73× on one thread, 1.98× with 2 workers, 2.00× with 4. The 2-player game ran slower with 4 workers than with 2 (120 s against 74 s); it was measured once, so whether that is the game or the PC at that moment is not known.
+Median speed against retail: 1.77× on one thread, 2.05× with 2 workers, 2.01× with 4. The 2-player game ran slower with 4 workers than with 2 (120 s against 74 s); it was measured once, so whether that is the game or the PC at that moment is not known.
 
 The slowest 1 % of beats (p99 beat time, ms):
 
 | Replay | Retail | x64, one sim thread | x64, 2 workers | x64, 4 workers |
 |---|---|---|---|---|
+| 26919967 | 136.9 | 85.2 | 68.7 | 64.2 |
 | 26935800 | 154.6 | 83.8 | 67.9 | 66.6 |
 | 26928802 | 143.0 | 84.3 | 72.3 | 69.5 |
 | 26997072 | 52.8 | 26.7 | 28.8 | 18.4 |
 | 26943656 | 182.4 | 100.1 | 85.8 | 67.2 |
 | 26923388 | 49.1 | 29.8 | 16.8 | 28.3 |
 
-On one thread our p99 is a median 1.82 times shorter than retail's. Two more replays from the same run, 26919967 (12 players, 46 min) and 26885749 (12 players, 54 min, the game of the 11/12 section), are still being measured.
+On one thread our p99 is a median 1.76 times shorter than retail's, and 2.23 times with 4 workers. A seventh replay from the same run, 26885749 (12 players, 54 min, the game of the 11/12 section), is left out: no run of it closed by itself at the end, and our run with 4 workers stopped at 47 min when the game ran out of memory, which is being looked into.
 
 ## Headless, 68 vault replays on GitHub, 17/12/2026
 

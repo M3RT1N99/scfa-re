@@ -43,3 +43,20 @@ do
         end
     end
 end
+
+-- A replay's key moments for its timeline (/scfa/modules/lua/ui/game/replay_events.lua): every army's score, which a
+-- replay's viewer gets in full, with the tick it belongs to.
+do
+    local eventsOnSync = OnSync
+    function OnSync()
+        eventsOnSync()
+        if Sync.Score and SessionIsReplay() then
+            local ok, why = pcall(function()
+                import('/scfa/modules/lua/ui/game/replay_events.lua').OnScore(Sync.Score, GameTick())
+            end)
+            if not ok then
+                WARN('REPLAY EVENTS: ' .. tostring(why))
+            end
+        end
+    end
+end

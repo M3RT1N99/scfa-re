@@ -50,13 +50,14 @@ namespace
   using moho::ELinkStreamMode;
 
   // Added in our engine implementation: /noversioncheck at runtime. The in-game launcher turns it on, so its
-  // replays screen plays replays of any FAF game version, with the engine patches of the nearest version this
-  // engine models (their own game files come later). Off by default: the original game refuses them.
+  // replays screen also plays replays older than the oldest FAF game version this engine models, or naming none,
+  // with the nearest version's engine patches. Off by default: the original game refuses them.
   bool rep_PlayAnyVersion = false;
   moho::TConVar<bool> gTConVar_rep_PlayAnyVersion(
     "rep_PlayAnyVersion",
-    "1: play a replay whose header names a FAF game version this engine doesn't model, with the engine patches of "
-    "the nearest version it does, as /noversioncheck; 0 (default): refuse it.",
+    "1: play a replay whose header names a FAF game version older than this engine models, or none, with the "
+    "engine patches of the nearest version it does, as /noversioncheck; 0 (default): refuse it. Newer ones always "
+    "play.",
     &rep_PlayAnyVersion
   );
 
@@ -337,8 +338,8 @@ namespace moho
   }
 
   /**
-   * Loads replay file payload, reconstructs `LaunchInfoNew`, and creates one replay `SWldSessionInfo` bootstrap object.
-   * A header naming a FAF game version outside `kFafGameVersionOldestSupported..kFafGameVersionLatest` is refused.
+   * Loads a replay into one `SWldSessionInfo`. A FAF game version older than `kFafGameVersionOldestSupported`, or
+   * none, is refused; one newer than `kFafGameVersionLatest` plays with a warning, as a live game on its data does.
    */
   fa::auto_ptr<SWldSessionInfo> VCR_SetupReplaySession(
     const scfa::StrArg filename,
@@ -405,7 +406,16 @@ namespace moho
       // This engine plays every FAF game version it models, each with that version's engine
       // patches, so a replay is accepted when its build lies in that range.
       int recordedGameVersion = SCFA_ParseReplayGameVersion(replayVersion.view());
-      if (recordedGameVersion < kFafGameVersionOldestSupported || recordedGameVersion > kFafGameVersionLatest) {
+      if (recordedGameVersion > kFafGameVersionLatest) {
+        // Added in our engine implementation: a newer FAF release plays like a live game on its data, with every
+        // patch this engine carries, so a release that changes only Lua never stops its replays.
+        scfa::Warnf(
+          "Replay %s was recorded on FAF game version %d, newer than this engine's patches (up to %d); it may desync.",
+          filename,
+          recordedGameVersion,
+          kFafGameVersionLatest
+        );
+      } else if (recordedGameVersion < kFafGameVersionOldestSupported) {
         // Added in our engine implementation: /noversioncheck plays a replay
         // whose header names another engine version instead of refusing it, with
         // the patches of the nearest version this engine models.
@@ -419,9 +429,7 @@ namespace moho
             )
           );
         }
-        const int playedGameVersion = (recordedGameVersion != 0 && recordedGameVersion < kFafGameVersionOldestSupported)
-          ? kFafGameVersionOldestSupported
-          : kFafGameVersionLatest;
+        const int playedGameVersion = recordedGameVersion != 0 ? kFafGameVersionOldestSupported : kFafGameVersionLatest;
         scfa::Warnf(
           "Replay %s was recorded by \"%s\", this engine plays FAF game versions %d..%d; playing it as %d anyway "
           "(/noversioncheck or rep_PlayAnyVersion).",

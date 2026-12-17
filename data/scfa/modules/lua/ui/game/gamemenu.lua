@@ -12,6 +12,11 @@ local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
+local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
+local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
+local UIUtil = import('/lua/ui/uiutil.lua')
+local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
+
 local current = false
 local currentOptions = false
 
@@ -50,10 +55,153 @@ end
 
 --- Opens the menu with FAF's `entries` ({action, label, disableOnGameOver}, ...), running `actions[action]` on a
 --- click; a second call closes it. onClose runs when it goes (the tab's button unchecks).
+-- The remastered menu (Options > Interface > Updated UI visuals): the same entries on glass buttons in a light glass
+-- window, from the design's pieces in scfa-ui.nx2 (remaster/frame.lua). Sizes in units: the design's pixels * 0.8.
+local kGlass = { width = 333, top = 51, pitch = 54, button = 46, bottom = 67, side = 20 }
+
+local function GlassButton(parent, label, danger, onClick)
+    local skin = UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef'
+    local base = danger and 'hbtn_red' or 'hbtn'
+    local button = Group(parent)
+    LayoutHelpers.SetDimensions(button, kGlass.width - 2 * kGlass.side, kGlass.button)
+    button.Depth:Set(function() return parent.Depth() + 5 end)
+    local frame = Frame.Attach(button, base, skin, 0)
+    local text = UIUtil.CreateText(button, label, 16, UIUtil.titleFont)
+    text:SetColor(danger and 'ffffb0a6' or 'fff6f07c')
+    text:DisableHitTest()
+    LayoutHelpers.AtCenterIn(text, button)
+    text.Depth:Set(function() return button.Depth() + 3 end)
+    button.enabled = true
+    button.SetEnabled = function(self, on)
+        self.enabled = on
+        self:SetAlpha(on and 1 or 0.42, true)
+    end
+    button.HandleEvent = function(self, event)
+        if not self.enabled then
+            return true
+        end
+        if event.Type == 'MouseEnter' then
+            if frame then frame:Set(base .. '_over') end
+        elseif event.Type == 'MouseExit' then
+            if frame then frame:Set(base) end
+        elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+            PlaySound(Sound({ Cue = 'UI_Menu_MouseDown', Bank = 'Interface' }))
+            onClick()
+            return true
+        end
+        return false
+    end
+    return button
+end
+
+local function OpenRemastered(entries, actions, onClose, gameOver)
+    local root = Layer()
+    Anim.Attach(root)
+    local listed = {}
+    local close = nil
+    for _, entry in entries do
+        if entry.action == 'Return' then
+            close = entry
+        else
+            table.insert(listed, entry)
+        end
+    end
+    local count = table.getn(listed)
+    local height = kGlass.top + count * kGlass.pitch + kGlass.bottom
+    local cover = Widgets.Modal(root, kGlass.width, height, { bare = true, dim = '80020507' })
+    local panel = cover.panel
+    local menu = { cover = cover, buttons = {} }
+    current = menu
+    local skin = UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef'
+    Frame.Attach(panel, 'menuwin', skin, 0)
+
+    local title = UIUtil.CreateText(panel, LOC('<LOC _Game_Menu>Game Menu'), 20, UIUtil.titleFont)
+    title:SetColor('fff4fbfc')
+    title:DisableHitTest()
+    LayoutHelpers.AtHorizontalCenterIn(title, panel)
+    LayoutHelpers.AtTopIn(title, panel, 22)
+    title.Depth:Set(function() return panel.Depth() + 5 end)
+    local glow = Frame.Faction(skin)
+    local light = ({ uef = 'ff8ed3de', cybran = 'ffff2a1c', aeon = 'ff86e62a', seraphim = 'ffeebf3a' })[glow]
+    for _, side in { -1, 1 } do
+        local k = side
+        local line = Bitmap(panel)
+        line:SetSolidColor(light)
+        line:SetAlpha(0.55)
+        line:DisableHitTest()
+        line.Height:Set(1)
+        line.Width:Set(function() return math.max(0, panel.Width() / 2 - title.Width() / 2 - LayoutHelpers.ScaleNumber(36)) end)
+        line.Top:Set(function() return math.floor(title.Top() + title.Height() / 2) end)
+        if k < 0 then
+            line.Left:Set(function() return panel.Left() + LayoutHelpers.ScaleNumber(12) end)
+        else
+            line.Right:Set(function() return panel.Right() - LayoutHelpers.ScaleNumber(12) end)
+        end
+        line.Depth:Set(function() return panel.Depth() + 4 end)
+    end
+
+    local function Run(action)
+        menu:Close()
+        local run = actions[action]
+        if run then
+            local ok, why = pcall(run)
+            if not ok then
+                WARN('GAME MENU: ' .. tostring(action) .. ': ' .. tostring(why))
+            end
+        end
+    end
+    for i, entry in listed do
+        local action = entry.action
+        local button = GlassButton(panel, LOC(entry.label), kDanger[action], function() Run(action) end)
+        button.action = action
+        LayoutHelpers.AtHorizontalCenterIn(button, panel)
+        LayoutHelpers.AtTopIn(button, panel, kGlass.top + (i - 1) * kGlass.pitch)
+        button:SetEnabled(not (gameOver and entry.disableOnGameOver))
+        table.insert(menu.buttons, button)
+    end
+    if close then
+        local text = UIUtil.CreateText(panel, LOC(close.label), 13, UIUtil.titleFont)
+        text:SetColor('ffcfe6ea')
+        LayoutHelpers.AtHorizontalCenterIn(text, panel)
+        LayoutHelpers.AtBottomIn(text, panel, 26)
+        text.Depth:Set(function() return panel.Depth() + 5 end)
+        text.action = 'Return'
+        text.HandleEvent = function(self, event)
+            if event.Type == 'MouseEnter' then
+                self:SetColor('ffffffff')
+            elseif event.Type == 'MouseExit' then
+                self:SetColor('ffcfe6ea')
+            elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                Run('Return')
+                return true
+            end
+            return false
+        end
+        table.insert(menu.buttons, text)
+    end
+
+    function menu:Close()
+        if current == menu then
+            current = false
+        end
+        root:Destroy()
+        if onClose then
+            pcall(onClose)
+        end
+    end
+
+    cover.Close = function() menu:Close() end
+    LOG('GAME MENU: open (updated visuals), ' .. table.getn(entries) .. ' entries')
+    return menu
+end
+
 function Open(entries, actions, onClose, gameOver)
     if current then
         current:Close()
         return false
+    end
+    if Remaster.Enabled() and Frame.Has('menuwin', UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName()) then
+        return OpenRemastered(entries, actions, onClose, gameOver)
     end
     local root = Layer()
     Anim.Attach(root)
@@ -143,8 +291,13 @@ function OpenOptions(tab)
     local w, h, left, top = OptionsPlace()
     -- In pixels from here on: where the dialog rests, which a move or a resize changes.
     local spot = { left = Scale(left), top = Scale(top) }
+    -- Updated UI visuals (Options > Interface): the design's notched glass window with its title, when its pieces are
+    -- there (scfa-ui.nx2).
+    local skin = UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef'
+    local glass = not low and Remaster.Enabled() and Frame.Has('holo', skin)
     local cover = low and Widgets.Modal(root, w, h) or Widgets.Modal(root, w, h, {
         see = true,
+        bare = glass,
         place = function(panel, rise)
             panel.Left:Set(root.Left() + spot.left)
             panel.Top:Set(root.Top() + spot.top + rise)
@@ -153,14 +306,25 @@ function OpenOptions(tab)
     local panel = cover.panel
     local dialog = { cover = cover }
     currentOptions = dialog
+    local top = low and 10 or 24
+    if glass then
+        Frame.Attach(panel, 'holo', skin, 0)
+        local title = UIUtil.CreateText(panel, LOC('<LOC _Options>Options'), 22, UIUtil.titleFont)
+        title:SetColor('fff4fbfc')
+        title:DisableHitTest()
+        LayoutHelpers.AtHorizontalCenterIn(title, panel)
+        LayoutHelpers.AtTopIn(title, panel, 20)
+        title.Depth:Set(function() return panel.Depth() + 30 end)
+        top = 58
+    end
     local page = Group(panel, 'game options')
-    LayoutHelpers.AtLeftTopIn(page, panel, low and 20 or 28, low and 10 or 24)
+    LayoutHelpers.AtLeftTopIn(page, panel, low and 20 or 28, top)
     page.Right:Set(function() return panel.Right() - Scale(low and 20 or 28) end)
     page.Bottom:Set(function() return panel.Bottom() - Scale(low and 12 or 20) end)
     page.Width:Set(function() return page.Right() - page.Left() end)
     page.Height:Set(function() return page.Bottom() - page.Top() end)
     -- What the options page asks of the launcher: its root, and a screen for FAF's profile dialog.
-    local host = { root = root }
+    local host = { root = root, ownTitle = glass }
     function host:OpenScreen(name, build)
         local screen = Group(root, 'game options ' .. name)
         LayoutHelpers.FillParent(screen, root)
