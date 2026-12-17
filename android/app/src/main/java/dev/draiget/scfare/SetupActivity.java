@@ -76,6 +76,9 @@ public class SetupActivity extends Activity {
         });
         update();
         offerLink(getIntent());
+        if (PcShare.Unfinished.get(this) != null) {
+            askComputer(); // whether to go on with it
+        }
     }
 
     /**
@@ -142,9 +145,11 @@ public class SetupActivity extends Activity {
         } catch (PackageManager.NameNotFoundException e) {
             throw new IllegalStateException(e);
         }
-        FafFiles faf = new FafFiles(version);
+        FafFiles faf = new FafFiles(version, cancelled);
         try {
-            return faf.download(this, faf.newest(), pc, progress, cancelled);
+            return faf.download(this, faf.newest(), pc, progress);
+        } catch (PcShare.Cancelled e) {
+            return GameFiles.Result.of(GameFiles.Result.Status.CANCELLED);
         } catch (IOException e) {
             return GameFiles.Result.failed(String.valueOf(e.getMessage()));
         }
@@ -152,7 +157,8 @@ public class SetupActivity extends Activity {
 
     /**
      * Asks which computer to take the files from: the ones that share on this network, as they announce themselves,
-     * or an address entered by hand; and the PIN the computer's screen shows.
+     * or an address entered by hand; and the PIN the computer's screen shows. With a transfer that didn't end, its
+     * computer is filled in: one tap goes on with it.
      */
     private void askComputer() {
         if (busy) {
@@ -179,6 +185,11 @@ public class SetupActivity extends Activity {
         pin.setInputType(InputType.TYPE_CLASS_NUMBER);
         pin.setFilters(new InputFilter[] {new InputFilter.LengthFilter(6)});
         box.addView(pin);
+        PcShare.Unfinished unfinished = PcShare.Unfinished.get(this);
+        if (unfinished != null) {
+            address.setText(unfinished.host + ":" + unfinished.port);
+            pin.setText(unfinished.pin);
+        }
         TextView problem = new TextView(this);
         problem.setTextColor(getColor(R.color.bad));
         problem.setVisibility(View.GONE);
@@ -188,7 +199,7 @@ public class SetupActivity extends Activity {
             .setTitle(R.string.share_title)
             .setView(box)
             .setPositiveButton(R.string.share_take, null)
-            .setNegativeButton(android.R.string.cancel, null)
+            .setNegativeButton(android.R.string.cancel, (shown, button) -> PcShare.Unfinished.forget(this))
             .create();
         PcShare.Finder finder = new PcShare.Finder(this, pcs -> runOnUiThread(() -> list(found, pcs, address, pin)));
         dialog.setOnDismissListener(shown -> finder.close());
@@ -271,7 +282,9 @@ public class SetupActivity extends Activity {
         Job first = progress -> {
             try {
                 offer.set(PcShare.prepare(host, port, pin));
+                PcShare.Unfinished.keep(this, host, port, pin);
             } catch (PcShare.WrongPin e) {
+                PcShare.Unfinished.forget(this);
                 return GameFiles.Result.failed(getString(R.string.wrong_pin));
             } catch (ConnectException | NoRouteToHostException | SocketTimeoutException e) {
                 return GameFiles.Result.failed(getString(R.string.no_answer, host + ":" + port));
@@ -353,8 +366,12 @@ public class SetupActivity extends Activity {
             case CANCELLED -> say(kind, getText(hint(kind)), R.color.muted);
         }
         update();
-        if (result.status == GameFiles.Result.Status.OK && then != null) {
-            then.run();
+        if (result.status == GameFiles.Result.Status.OK) {
+            if (then != null) {
+                then.run();
+            } else {
+                PcShare.Unfinished.forget(this);
+            }
         }
     }
 

@@ -2,6 +2,7 @@ package dev.draiget.scfare;
 
 import android.content.Context;
 import android.os.StatFs;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -57,8 +58,10 @@ final class FafFiles {
     private final String userAgent;
     /** fa_path.lua's ClientVersion, as scfa-re-setup writes its own. */
     private final String client;
+    private final AtomicBoolean cancelled;
 
-    FafFiles(String appVersion) {
+    FafFiles(String appVersion, AtomicBoolean cancelled) {
+        this.cancelled = cancelled;
         userAgent = "scfa-re-android/" + appVersion + " (+https://github.com/Draiget/scfa-re)";
         client = "scfa-re-android " + appVersion;
     }
@@ -112,17 +115,12 @@ final class FafFiles {
         throw new IOException("FAF's updater has no files of version " + latest + " or the ones below it yet");
     }
 
-    GameFiles.Result download(Context context, int version, GameFiles.Progress progress, AtomicBoolean cancelled) {
-        return download(context, version, null, progress, cancelled);
-    }
-
     /**
      * Downloads `version` into FAF's data folder: into a ".part" folder first, which a download that was stopped goes
      * on from, put into place when every file is in. A package the computer's share `pc` (or null) has at the
      * size FAF publishes comes from the computer; FAF still names the version and the sizes, and gives the init file.
      */
-    GameFiles.Result download(Context context, int version, PcShare.Offer pc, GameFiles.Progress progress,
-                              AtomicBoolean cancelled) {
+    GameFiles.Result download(Context context, int version, PcShare.Offer pc, GameFiles.Progress progress) {
         File part = GameFiles.part(GameFiles.faf(context));
         File gamedata = new File(part, "gamedata");
         try {
@@ -170,12 +168,23 @@ final class FafFiles {
                 if (!(file.isFile() && file.length() == size)) {
                     long before = done;
                     long all = total;
+                    Bytes heard = bytes -> progress.copied(before + bytes, all);
                     String url = GAME_URL + entry.getKey() + "." + version + ".nx2";
                     PcShare.Shared shared = pc != null ? pc.find("faf/gamedata/" + entry.getKey() + ".nx2") : null;
+                    boolean had = false;
                     if (shared != null && shared.size == size) {
-                        url = pc.url(shared);
+                        try {
+                            downloadPackage(pc.url(shared), file, size, heard);
+                            had = true;
+                        } catch (PcShare.Cancelled e) {
+                            throw e;
+                        } catch (IOException e) {
+                            pc = null; // it stopped sharing or left: the rest comes from FAF's server
+                        }
                     }
-                    downloadPackage(url, file, size, bytes -> progress.copied(before + bytes, all), cancelled);
+                    if (!had) {
+                        downloadPackage(url, file, size, heard);
+                    }
                 }
                 done += size;
                 progress.copied(done, total);
@@ -186,7 +195,7 @@ final class FafFiles {
             GameFiles.writeBytes(init, bytes(GAME_URL + "init_faf_" + version + ".lua"));
             GameFiles.writeFaPath(new File(part, "fa_path.lua"), GameFiles.fa(context), version, client);
             return GameFiles.put(part, GameFiles.faf(context), cancelled);
-        } catch (Cancelled e) {
+        } catch (PcShare.Cancelled e) {
             return GameFiles.Result.of(GameFiles.Result.Status.CANCELLED);
         } catch (IOException | RuntimeException e) {
             return GameFiles.Result.failed(String.valueOf(e.getMessage()));
@@ -222,38 +231,28 @@ final class FafFiles {
         void downloaded(long bytes);
     }
 
-    private static final class Cancelled extends IOException {
-        Cancelled() {
-            super("cancelled");
-        }
-    }
-
     /** One request at a time, a second apart. */
-    private static synchronized void pace() throws IOException {
-        long wait = sLastRequest + REQUEST_GAP_MS - System.currentTimeMillis();
-        if (wait > 0) {
-            sleep(wait);
+    private void pace() throws IOException {
+        synchronized (FafFiles.class) {
+            PcShare.pause(sLastRequest + REQUEST_GAP_MS - SystemClock.elapsedRealtime(), cancelled::get);
+            sLastRequest = SystemClock.elapsedRealtime();
         }
-        sLastRequest = System.currentTimeMillis();
     }
 
-    private static void sleep(long ms) throws IOException {
-        try {
-            Thread.sleep(ms);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("interrupted", e);
-        }
+    /** A computer's share on this network, not a server on the internet. */
+    private static boolean isNearby(String url) {
+        return url.startsWith("http://");
     }
 
     private HttpURLConnection open(String url, String method, long from) throws IOException {
-        if (url.startsWith("https://")) {
-            pace(); // FAF's servers and GitHub's; a computer's share on this network needn't be spared
+        boolean nearby = isNearby(url);
+        if (!nearby) {
+            pace(); // FAF's servers and GitHub's; a computer on this network needn't be spared
         }
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setRequestMethod(method);
-        connection.setConnectTimeout(30_000);
-        connection.setReadTimeout(60_000);
+        connection.setConnectTimeout(nearby ? 10_000 : 30_000);
+        connection.setReadTimeout(nearby ? 15_000 : 60_000);
         connection.setRequestProperty("User-Agent", userAgent);
         if (from > 0) {
             connection.setRequestProperty("Range", "bytes=" + from + "-");
@@ -298,14 +297,13 @@ final class FafFiles {
      * Downloads `url` to `file` through `file`.part, which a dropped connection (or a later start) goes on from with a
      * Range request; a package goes into place only whole, as an archive that opens.
      */
-    private void downloadPackage(String url, File file, long size, Bytes progress, AtomicBoolean cancelled)
-        throws IOException {
+    private void downloadPackage(String url, File file, long size, Bytes progress) throws IOException {
         File part = new File(file.getPath() + ".part");
         if (size >= 0 && part.length() > size) {
             part.delete(); // not this file's start
         }
         // A part already whole (the app ended before it went into place) needs no request, which would be refused.
-        withRetries(url, () -> size >= 0 && part.length() == size ? null : fetch(url, file, part, progress, cancelled));
+        withRetries(url, () -> size >= 0 && part.length() == size ? null : fetch(url, file, part, progress));
         try {
             new ZipFile(part).close();
         } catch (IOException e) {
@@ -319,7 +317,7 @@ final class FafFiles {
     }
 
     /** One try at `url`, from where `part` stopped. */
-    private Void fetch(String url, File file, File part, Bytes progress, AtomicBoolean cancelled) throws IOException {
+    private Void fetch(String url, File file, File part, Bytes progress) throws IOException {
         long from = part.length();
         HttpURLConnection connection = open(url, "GET", from);
         try (InputStream in = connection.getInputStream()) {
@@ -332,7 +330,7 @@ final class FafFiles {
             try (OutputStream out = new FileOutputStream(part, resumed)) {
                 for (int read; (read = in.read(buffer)) > 0; ) {
                     if (cancelled.get()) {
-                        throw new Cancelled();
+                        throw new PcShare.Cancelled();
                     }
                     out.write(buffer, 0, read);
                     got += read;
@@ -352,18 +350,22 @@ final class FafFiles {
         T run() throws IOException;
     }
 
-    /** `request` again after a dropped connection; an answer with a status, or a cancel, is final. */
-    private static <T> T withRetries(String url, Request<T> request) throws IOException {
+    /**
+     * `request` again after a dropped connection; an answer with a status, or a cancel, is final. A computer nearby
+     * gets fewer tries: FAF's server has what it doesn't give.
+     */
+    private <T> T withRetries(String url, Request<T> request) throws IOException {
+        int retries = isNearby(url) ? 2 : RETRY_MS.length;
         for (int attempt = 0; ; ++attempt) {
             try {
                 return request.run();
-            } catch (StatusException | Cancelled e) {
+            } catch (StatusException | PcShare.Cancelled e) {
                 throw e;
             } catch (IOException e) {
-                if (attempt == RETRY_MS.length) {
+                if (attempt == retries) {
                     throw new IOException(url + ": " + e.getMessage(), e);
                 }
-                sleep(RETRY_MS[attempt]);
+                PcShare.pause(RETRY_MS[attempt], cancelled::get);
             }
         }
     }
