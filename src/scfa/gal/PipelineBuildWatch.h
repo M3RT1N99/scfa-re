@@ -29,8 +29,9 @@ namespace scfa::gal
   };
 
   /**
-   * The record of one device's builds (any thread). Pipelines are told by their lines (PipelineList.h); a failure
-   * counts for every pipeline with the same shaders, as those are what the driver's compiler works on.
+   * The record of one device's builds (any thread). Pipelines are told by their lines: a word that stands for their
+   * shaders' code, then what names them in the log. A failure counts for every pipeline with the same code, as that is
+   * what the driver's compiler works on; code that changed starts anew.
    */
   class PipelineBuildWatch
   {
@@ -46,7 +47,7 @@ namespace scfa::gal
 
     [[nodiscard]] PipelineBuildWay WayFor(const std::string& line) const;
 
-    /** Around the driver's build; `memory` is what the process has in use. */
+    /** Around the driver's build; `memory` is what the process has in use. One that ends is no more to blame for it. */
     void Begin(const std::string& line, std::size_t memory);
     void End(const std::string& line);
 
@@ -55,7 +56,8 @@ namespace scfa::gal
 
     /**
      * Where builds run one at a time: blames the one that runs when the process has grown by kTooMuchMemory since it
-     * began, as the run may end in it without a word. Returns that pipeline the first time, else an empty text.
+     * began, as the run may end in it without a word; End takes that back. Returns that pipeline the first time, else
+     * an empty text.
      */
     std::string Look(std::size_t memory);
 
@@ -64,6 +66,7 @@ namespace scfa::gal
     {
       std::size_t memory = 0U;
       bool blamed = false;
+      bool forMemory = false; // and for nothing else
     };
 
     void Write() const; // under mMutex
@@ -72,6 +75,6 @@ namespace scfa::gal
     std::string mPath;
     std::string mDriver;
     std::map<std::string, Build> mBuilding;
-    std::map<std::string, std::uint32_t, std::less<>> mFailed; // how often, by the line's shaders
+    std::map<std::string, std::uint32_t, std::less<>> mFailed; // how often, by the shaders' code
   };
 } // namespace scfa::gal

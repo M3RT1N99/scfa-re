@@ -4433,7 +4433,8 @@ namespace scfa::gal
   /** Everything the create info of a pipeline points at, so that a worker thread can build it. */
   struct DeviceVulkan::PipelineJob
   {
-    std::string line; // PipelineList.h's, for the log and the record of builds
+    std::string line;     // PipelineList.h's, for the log
+    std::string recorded; // the same behind its shaders' code, for the record of builds
     VkGraphicsPipelineCreateInfo info{};
     VkPipelineShaderStageCreateInfo stages[4]{};
     std::string names[4];
@@ -4465,7 +4466,7 @@ namespace scfa::gal
       std::atomic<std::uint32_t>& slowestMs
     )
     {
-      PipelineBuildWay way = watch.WayFor(line);
+      PipelineBuildWay way = watch.WayFor(recorded);
       if (way == PipelineBuildWay::Never) {
         scfa::Warnf("Vulkan: the driver can't build the pipeline %s: what it draws is missing", line.c_str());
         return VK_NULL_HANDLE;
@@ -4477,10 +4478,10 @@ namespace scfa::gal
         info.flags = (way == PipelineBuildWay::Unoptimized) ? VK_PIPELINE_CREATE_DISABLE_OPTIMIZATION_BIT : 0U;
         return Vk().vkCreateGraphicsPipelines(device, cache, 1U, &info, nullptr, &pipeline);
       };
-      watch.Begin(line, memory);
+      watch.Begin(recorded, memory);
       VkResult result = build();
       if (result != VK_SUCCESS && way == PipelineBuildWay::Normal) {
-        watch.Blame(line);
+        watch.Blame(recorded);
         scfa::Warnf(
           "Vulkan: pipeline %s failed: %s; trying without the driver's optimizer",
           line.c_str(),
@@ -4489,9 +4490,9 @@ namespace scfa::gal
         way = PipelineBuildWay::Unoptimized;
         result = build();
       }
-      watch.End(line);
+      watch.End(recorded);
       if (result != VK_SUCCESS) {
-        watch.Blame(line);
+        watch.Blame(recorded);
       }
       const auto spent =
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
@@ -4648,6 +4649,17 @@ namespace scfa::gal
   {
     auto job = std::make_shared<PipelineJob>();
     job->line = WritePipelineLine(DescribePipeline(inputs, pass));
+    char code[80]{};
+    std::snprintf(
+      code,
+      sizeof(code),
+      "%llx-%llx-%llx-%llx ",
+      static_cast<unsigned long long>(inputs.vertexKey),
+      static_cast<unsigned long long>(inputs.pixelKey),
+      static_cast<unsigned long long>(inputs.hullKey),
+      static_cast<unsigned long long>(inputs.domainKey)
+    );
+    job->recorded = code + job->line;
 
     // Vertex input: each shader input (by semantic) from the format's
     // element of that semantic, or from the zero buffer.
