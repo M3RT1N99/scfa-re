@@ -8,8 +8,9 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * What Android's record of a native crash (a tombstone) says about where it happened: the signal, what the program or
- * its memory allocator said as it gave up, and the threads' stacks, the crashed one's first. The rest of the record
- * stays out, as it holds pieces of the game's memory, where a FAF sign-in may be.
+ * its memory allocator said as it gave up, how many files and memory mappings were open (a process that reaches the
+ * phone's limit of either fails at whatever needs the next one), and the threads' stacks, the crashed one's first. The
+ * rest of the record stays out, as it holds pieces of the game's memory, where a FAF sign-in may be.
  *
  * <p>The record is a protobuf message, AOSP's system/core/debuggerd/proto/tombstone.proto.
  */
@@ -20,6 +21,8 @@ final class Tombstone {
         StringBuilder signal = new StringBuilder();
         StringBuilder crashed = new StringBuilder();
         StringBuilder others = new StringBuilder();
+        int mappings = 0;
+        int files = 0;
         try {
             long crashedId = 0;
             for (Fields fields = new Fields(ByteBuffer.wrap(record)); fields.next(); ) {
@@ -38,12 +41,15 @@ final class Tombstone {
                             }
                         }
                     }
+                    case 17 -> ++mappings;
+                    case 19 -> ++files;
                     default -> { }
                 }
             }
         } catch (BufferUnderflowException | IllegalArgumentException e) {
             throw new IOException("not a record this app can read", e);
         }
+        signal.append(files).append(" open files, ").append(mappings).append(" memory mappings\n");
         return signal.append(crashed).append(others).toString();
     }
 

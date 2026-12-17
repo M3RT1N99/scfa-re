@@ -13,7 +13,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -28,8 +32,7 @@ import java.util.zip.ZipOutputStream;
  */
 final class Logs {
     private static final String TAG = "scfa";
-    /** The engine's diagnostics beside the program: the last crash's report and the C runtime's records. */
-    private static final String[] ENGINE_FILES = {"scfa_crash_latest.txt", "scfa_diag.log"};
+    private static final int CRASH_REPORTS = 6;
 
     private Logs() {}
 
@@ -107,8 +110,9 @@ final class Logs {
             throw new IOException("can't make " + folder);
         }
         File engine = GameFiles.program(context).getParentFile();
-        File[] files = {current(context), previous(context), new File(engine, ENGINE_FILES[0]),
-            new File(engine, ENGINE_FILES[1])};
+        List<File> files = new ArrayList<>(List.of(current(context), previous(context)));
+        files.addAll(crashReports(engine));
+        files.add(new File(engine, "scfa_diag.log"));
         String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
         File zip = new File(folder, "scfa-re-logs-" + stamp + ".zip");
         int added = 0;
@@ -137,6 +141,19 @@ final class Logs {
             return null;
         }
         return zip;
+    }
+
+    /**
+     * The engine's reports of the last crashes: the newest one's in scfa_crash_latest.txt, then each in its own
+     * scfa_crash_<time>.txt, where an older engine also left the beginning of a report that failed.
+     */
+    private static List<File> crashReports(File engine) {
+        File[] reports = engine.listFiles((folder, name) -> name.startsWith("scfa_crash_") && name.endsWith(".txt"));
+        if (reports == null) {
+            return List.of();
+        }
+        Arrays.sort(reports, Comparator.reverseOrder()); // "latest" comes after every time
+        return Arrays.asList(reports).subList(0, Math.min(reports.length, CRASH_REPORTS));
     }
 
     private static Intent send(Context context, File zip) {
