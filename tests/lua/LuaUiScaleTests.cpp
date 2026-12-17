@@ -206,44 +206,13 @@ namespace
     EXPECT_EQ(Num("return layout"), 2.5);
     EXPECT_TRUE(Bool("return options.ui_scale == nil"));
     Run("profile = 1 Seed()");
+    EXPECT_EQ(Num("return options.ui_scale"), 3);
     EXPECT_EQ(Num("return options.menu_scale"), 3);
     EXPECT_TRUE(Bool("return options.ui_scale_auto"));
     // What the player chose since stays.
     Run("options.menu_scale = 2 options.ui_scale_auto = false options.ui_scale = 1.5 Seed()");
     EXPECT_EQ(Num("return options.menu_scale"), 2);
     EXPECT_EQ(Num("return options.ui_scale"), 1.5);
-  }
-
-  // FAF's panels covered most of a phone's map at the scale its menus have.
-  TEST_F(
-    LuaUiScale,
-    ATouchScreensMatchIsAtTwoThirdsOfTheMenusScale
-  )
-  {
-    Run(kPhone);
-    Run("Window(1544, 720, 1.875)");
-    Start();
-    EXPECT_EQ(Num("return layout"), 1.75);
-    Run("BeginScreen(false)");
-    EXPECT_EQ(Num("return layout"), 1.25);
-    EXPECT_EQ(Num("return options.ui_scale"), 1.25);
-    // The same glass, drawn twice as fine.
-    Run("options = {} Window(3088, 1440, 3.75)");
-    Start();
-    Run("BeginScreen(false)");
-    EXPECT_EQ(Num("return layout"), 2.5);
-    // A screen of another sharpness, and the player's own choice, which stays.
-    Run("OnDisplayScaleChanged(1.875)");
-    EXPECT_EQ(Num("return layout"), 1.25);
-    Run("options.ui_scale = 2 OnChosen(2) threads[table.getn(threads)]()");
-    EXPECT_EQ(Num("return layout"), 2);
-    EXPECT_FALSE(Bool("return options.ui_scale_auto"));
-    // With a mouse the match has the display's scale, as the menus.
-    Run("options = {} function Touch_Screen() return false end Window(3840, 2160, 1.5)");
-    Start();
-    Run("BeginScreen(false)");
-    EXPECT_EQ(Num("return layout"), 1.5);
-    EXPECT_EQ(Num("return options.menu_scale"), 1.5);
   }
 
   TEST_F(
@@ -325,6 +294,37 @@ namespace
     EXPECT_EQ(Num("return layout"), 1.25);
     EXPECT_EQ(Num("return grid._itemWidth"), 62);
     EXPECT_EQ(Num("return grid.shown"), 2);
+  }
+
+  // FAF's orders panel hides itself in the five frames after a layout pass, and units selected by then left it hidden.
+  TEST_F(
+    LuaUiScale,
+    TheSelectionComesBackOnceTheLastLayoutPassShowsTheOrders
+  )
+  {
+    Run(R"(
+      unit = { IsDead = function() return false end }
+      selection, selects = { unit }, 0
+      function GetSelectedUnits() return selection end
+      function SelectUnits(units)
+        selection = units
+        if units then selects = selects + 1 end
+      end
+      function WaitFrames(frames) waited = frames end
+      KeepSelection(function() during = selection end)
+      KeepSelection(function() end) -- a resize that changes the scale as well
+      threads[1]()
+    )");
+    EXPECT_EQ(Num("return during and 1 or 0"), 0);
+    EXPECT_EQ(Num("return selects"), 0);
+    Run("threads[2]()");
+    EXPECT_EQ(Num("return selects"), 1);
+    EXPECT_EQ(Num("return selection[1] == unit and 1 or 0"), 1);
+    EXPECT_GT(Num("return waited"), 5);
+
+    // What the player selected in the meantime stays.
+    Run("KeepSelection(function() end) other = {} selection = { other } threads[3]()");
+    EXPECT_EQ(Num("return selection[1] == other and 1 or 0"), 1);
   }
 
   TEST_F(

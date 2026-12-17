@@ -167,7 +167,7 @@ if not rawget(getfenv(1), 'UpdateRejoinScreen') then
 end
 
 -- A window resize kept FAF's deselect (the construction panel lays itself out for the selection it had, so it went
--- wrong at the new size), but the same units are selected again a frame later, so the panel is built anew for them
+-- wrong at the new size), but the same units are selected again right after, so the panel is built anew for them
 -- and the player keeps the selection. When the new size changes the scale the HUD fits at, the interface is laid out
 -- again at that scale (uiscale.lua's OnWindowResized).
 do
