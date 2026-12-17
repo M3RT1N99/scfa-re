@@ -503,6 +503,15 @@ set_target_properties(scfa_queue_reorder_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME queue_reorder COMMAND scfa_queue_reorder_tests)
 set_tests_properties(queue_reorder PROPERTIES LABELS "Sim")
 
+# Added in our engine implementation: an attack-move of factories alone is their rally point, any other script order
+# goes to every unit.
+add_executable(scfa_script_order_route_tests EXCLUDE_FROM_ALL sim/ScriptOrderRouteTests.cpp)
+target_include_directories(scfa_script_order_route_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(scfa_script_order_route_tests PRIVATE gtest_main)
+set_target_properties(scfa_script_order_route_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME script_order_route COMMAND scfa_script_order_route_tests)
+set_tests_properties(script_order_route PROPERTIES LABELS "Sim")
+
 # Added in our engine implementation: water bodies filled over a height field
 # (.plans/water-levels/PLAN.md).
 add_executable(scfa_water_bodies_tests EXCLUDE_FROM_ALL sim/WaterBodiesTests.cpp ${CMAKE_SOURCE_DIR}/src/moho/sim/WaterBodies.cpp ${CMAKE_SOURCE_DIR}/src/moho/sim/WaterRivers.cpp)
