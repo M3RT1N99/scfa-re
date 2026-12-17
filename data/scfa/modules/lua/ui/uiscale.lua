@@ -7,7 +7,8 @@
 -- Below, a bitmap's width), not when the control is built, so a new scale reaches them when every computed position
 -- is worked out again: `Apply` sets the new scale, marks every computed value of every control dirty, and in a game
 -- runs the HUD's layout pass again (what the layout key does), for the sizes the layouts set once. The hooks of
--- layouthelpers.lua and text.lua make fixed sizes and font sizes computed values, so they follow too.
+-- layouthelpers.lua and text.lua make fixed sizes and font sizes computed values, so they follow too, and that of
+-- grid.lua keeps the size a grid's items were given.
 --
 -- "Match in-game UI to display scale" (ui_scale_auto): ui_scale follows the nearest step for the display the game
 -- window is on (Windows' Scale setting: 150 % gives 1.5), at startup and whenever it changes (the engine calls
@@ -232,6 +233,11 @@ local function Recompute(var)
 end
 
 local function Refresh(control)
+    -- A grid's items first (the hook of grid.lua): the grid's own size, worked out next, says how many of them show.
+    local items = rawget(control, '_itemSize')
+    if items then
+        control:ScaleItems()
+    end
     for _, field in layoutFields do
         Recompute(rawget(control, field))
     end
@@ -245,6 +251,9 @@ local function Refresh(control)
             Refresh(child)
         end
     end)
+    if items then
+        control:EndBatch()
+    end
 end
 
 -- FAF's panels that slide out of the window when collapsed, with the control whose shown state says where it is and
