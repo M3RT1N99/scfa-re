@@ -698,12 +698,16 @@ namespace moho
    *   from this client's own first tick on screen, as outside network sessions.
    * - `wld_ReadyAfterFirstFrame` (default 1): this client's ready message waits for the first frame of
    *   the game interface to be drawn; 0 sends it before that frame.
+   * - `wld_GraphicsWait` (default 60 s): the loading screen stays until the pipelines known from earlier games are
+   *   built, and the ready message (with `wld_ReadyAfterFirstFrame`) waits for a frame whose draws all had theirs,
+   *   each at most this long.
    */
   extern int wld_SkewCorrection;
   extern float wld_SkewMaxLag;
   extern int wld_SkewLog;
   extern int wld_PreciseSharedStart;
   extern int wld_ReadyAfterFirstFrame;
+  extern float wld_GraphicsWait;
 
   /**
    * Added in our engine implementation: while a lead paces the session (see above), the sim's measured speed (game time

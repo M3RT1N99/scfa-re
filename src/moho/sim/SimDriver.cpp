@@ -2239,6 +2239,7 @@ float moho::wld_SkewMaxLag = 2.0f;
 int moho::wld_SkewLog = 0;
 int moho::wld_PreciseSharedStart = 1;
 int moho::wld_ReadyAfterFirstFrame = 1;
+float moho::wld_GraphicsWait = 60.0f;
 
 namespace
 {
@@ -2275,6 +2276,13 @@ namespace
     "1 sends this client's ready message once the first frame of the game interface is drawn; 0 sends it before that "
     "frame, as the original does.",
     &moho::wld_ReadyAfterFirstFrame
+  );
+
+  TConVar<float> gTConVar_wld_GraphicsWait(
+    "wld_GraphicsWait",
+    "Most time, in seconds, a load waits for the driver to build the graphics the match is drawn with, so that units "
+    "don't come in one after the other once it has begun (0 = never waits).",
+    &moho::wld_GraphicsWait
   );
 
   TConVar<int> gTConVar_sim_ReplayLead(
