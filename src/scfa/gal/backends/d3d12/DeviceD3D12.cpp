@@ -4154,7 +4154,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     ID3D12PipelineState* const pipeline = PipelineFor(mPass, topologyType);
     if (pipeline == nullptr) {
       // Waiting for a worker's pipeline (ren_AsyncPipelines) is expected, not the broken pass the warning reports.
-      ++(mPipelineDeferred ? mDeferredDraws : mSkippedDraws);
+      ++(mPipelineDeferred ? gDeferredDraws : mSkippedDraws);
       return false;
     }
 

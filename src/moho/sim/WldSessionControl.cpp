@@ -11,6 +11,7 @@
 #endif
 
 #include <chrono>
+#include <optional>
 
 #include "moho/render/Backdrop.h"
 #include "moho/render/GpuPathSettings.h"
@@ -20,6 +21,7 @@
 #include "moho/sim/CWldMap.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/STIMap.h"
+#include "scfa/gal/PipelineDefer.h"
 
 namespace moho
 {
@@ -77,6 +79,9 @@ namespace moho
     int sReplaySwapRate = 0;
     std::int32_t sReplaySwapFocus = -1;
     std::chrono::steady_clock::time_point sReplaySwapStart{};
+
+    /** Added in our engine implementation (wld_GraphicsWait): since when this load waits for its graphics. */
+    std::optional<std::chrono::steady_clock::time_point> sGraphicsWaitSince;
 
     // Everything a crash report reader asks first: what map, live or replay, which beat, and whether the sim had
     // already desynced.
@@ -205,6 +210,7 @@ namespace moho
       if (IWldUIProvider* const wldUIProvider = ResolveWldUIProvider(); wldUIProvider != nullptr) {
         wldUIProvider->StartLoadingDialog();
       }
+      sGraphicsWaitSince.reset(); // the last load may have ended while it waited
 
       CWldSessionLoaderImpl* const loader = GetWldSessionLoader();
       SWldSessionInfo* const pendingSession = gPendingWldSessionInfo.get();
@@ -814,6 +820,29 @@ namespace moho
       return false;
     }
 
+    /**
+     * Added in our engine implementation (wld_GraphicsWait): whether the load still waits for graphics that are
+     * `building`, at most that long. Called on every frame; the log says how long it took.
+     */
+    [[nodiscard]] bool WaitsForGraphics(
+      const bool building
+    )
+    {
+      const auto now = std::chrono::steady_clock::now();
+      const double waited = sGraphicsWaitSince ? std::chrono::duration<double>(now - *sGraphicsWaitSince).count() : 0.0;
+      if (building && waited < wld_GraphicsWait) {
+        sGraphicsWaitSince = sGraphicsWaitSince.value_or(now);
+        return true;
+      }
+      if (sGraphicsWaitSince) {
+        scfa::Logf(
+          "Render: the load waited %.1f s for the graphics%s", waited, building ? ", which aren't all built" : ""
+        );
+        sGraphicsWaitSince.reset();
+      }
+      return false;
+    }
+
     void WLD_DoInitializing(
       bool* const outContinue
     )
@@ -852,7 +881,7 @@ namespace moho
       }
 
       simDriver->Dispatch();
-      if (!simDriver->HasSyncData()) {
+      if (!simDriver->HasSyncData() || WaitsForGraphics(scfa::gal::gPipelineListBuilding)) {
         return;
       }
 
@@ -942,6 +971,9 @@ namespace moho
       // before it. Checked next frame, once the issue thread has counted it, so a lone player
       // does not see the waiting dialog flash.
       if (gReadyAfterFirstFrame) {
+        if (WaitsForGraphics(scfa::gal::gLastFrameDeferredDraws != 0U)) {
+          return;
+        }
         gReadyAfterFirstFrame = false;
         if (clientManager != nullptr) {
           clientManager->Cleanup();

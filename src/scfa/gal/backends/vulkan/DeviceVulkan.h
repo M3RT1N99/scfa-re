@@ -734,7 +734,6 @@ namespace scfa::gal
     DWORD mFirstDumpTick = 0;
     DWORD mLastDumpTick = 0;
     std::uint32_t mSkippedDraws = 0;
-    std::uint32_t mDeferredDraws = 0; // draws waiting for a worker's pipeline (ren_AsyncPipelines), all session
-    bool mPipelineDeferred = false;   // PipelineFor's last null was a deferral
+    bool mPipelineDeferred = false; // PipelineFor's last null was a deferral
   };
 } // namespace scfa::gal
