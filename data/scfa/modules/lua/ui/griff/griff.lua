@@ -137,7 +137,8 @@ local function Camera()
 end
 
 --- The view the engine names, `which`, and its camera; nothing where FAF shows no such view, as the right one outside
---- the split screen.
+--- the split screen, nor while the game holds the view's input, as in a mission's cutscene: the camera is the game's
+--- there, and a PC's mouse doesn't move it either.
 local function ViewOf(which)
     local view, camera
     if which == RightView then
@@ -145,7 +146,7 @@ local function ViewOf(which)
     else
         view, camera = WorldView.viewLeft, Camera()
     end
-    if view and camera then
+    if view and camera and not view:IsInputLocked() then
         return view, camera
     end
 end
@@ -242,7 +243,7 @@ local function See()
 end
 
 --- Each frame of the UI, after the camera's: the glide's or the flight's next step. One whose view FAF no longer shows,
---- as the right one after the split screen, is over.
+--- as the right one after the split screen, or whose camera the game took, is over.
 local function Drive(delta)
     local glide = motion.glide
     if not glide and not motion.flight then
@@ -281,15 +282,20 @@ end
 --- began, and the focus such that the world point they began on is under them again. Measured on the camera the last
 --- frame drew (its focus and zoom, and UnProject's picture), so that it holds however many moves come in a frame: a
 --- move of the focus moves what is under a place by as much, and a zoom about the focus by its factor. On the pinch's
---- view.
+--- view; it is over once that is gone or the game's, so that fingers that stay down through a cutscene don't pull the
+--- camera back after it.
 function Pinch(x, y, distance)
     local pinch = motion.pinch
     if not pinch then
         return
     end
     local view, camera = ViewOf(pinch.which)
+    if not view then
+        motion.pinch = false
+        return
+    end
     local seen = motion.seen[pinch.which]
-    if not view or not seen then
+    if not seen then
         return
     end
     local zoom = pinch.zoom
