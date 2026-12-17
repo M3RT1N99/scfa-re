@@ -4595,6 +4595,14 @@ local function Build(launcher)
             end
         end
     end
+
+    -- A game the engine gave up because its map didn't load (WldSessionControl.cpp) ends here: say why.
+    local failedMap = GetFrontEndData('scfa_failed_map')
+    if failedMap then
+        SetFrontEndData('scfa_failed_map', false)
+        launcher.notify:Add('map', 'Map not loaded',
+            string.gsub(failedMap, '^/maps/([^/]+)/.*$', '%1') .. ': files missing or damaged')
+    end
 end
 
 --- Builds the launcher. `buildFafMenu` builds FAF's own main menu (the hook passes it); the launcher no longer opens

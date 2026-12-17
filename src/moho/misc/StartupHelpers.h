@@ -233,6 +233,9 @@ namespace moho
    */
   [[nodiscard]] LuaPlus::LuaState* USER_GetLuaState();
 
+  /** What the front end's Lua gets from `GetFrontEndData(key)`, also when it starts again after a session. */
+  void USER_SetFrontEndData(scfa::StrArg key, const char* value);
+
   [[nodiscard]] std::int32_t OPTIONS_GetInt(scfa::StrArg key);
 
   [[nodiscard]] fa::string OPTIONS_GetString(scfa::StrArg key);

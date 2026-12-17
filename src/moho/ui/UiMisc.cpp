@@ -1071,6 +1071,21 @@ LuaPlus::LuaState* moho::USER_GetLuaState()
   return gUserLuaState;
 }
 
+void moho::USER_SetFrontEndData(
+  const scfa::StrArg key,
+  const char* const value
+)
+{
+  LuaPlus::LuaState* const state = USER_GetLuaState();
+  LuaPlus::LuaObject globals = state->GetGlobals();
+  LuaPlus::LuaObject frontEndData = globals.GetByName("FrontEndData");
+  if (!frontEndData.IsTable()) {
+    frontEndData.AssignNewTable(state, 0, 0);
+    globals.SetObject("FrontEndData", frontEndData);
+  }
+  frontEndData.SetString(key, value);
+}
+
 /**
  * Imports `/lua/ui/uimain.lua`, resolves `SetupUI`, and executes the entry
  * callback against the active UI Lua state.

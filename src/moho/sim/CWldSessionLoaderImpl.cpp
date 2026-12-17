@@ -415,7 +415,14 @@ namespace moho
     for (auto* node = mScenarioHead.mNext; node != &mScenarioHead; node = node->mNext) {
       auto* const scenario = static_cast<SWldScenarioInfo*>(node);
       if (scenario->mMapName == loweredMap && scenario->mGameMods == gameMods && !scenario->mUnloadRequested) {
-        return scenario;
+        if (!scenario->mLoaded || scenario->mWldMap != nullptr) {
+          return scenario;
+        }
+        // Its load failed. The map's file may be there by now, so it is loaded again.
+        scenario->mUnloadRequested = true;
+        if (mGameData == scenario) {
+          mGameData = nullptr;
+        }
       }
     }
 
@@ -649,11 +656,8 @@ namespace moho
               canStartLoad = false;
               continue;
             case EWldScenarioLoadControlState::kReadyForDestroy:
-              // That mark is what stops Update reconsidering it: with a `break`
-              // here the state never moves and a load that aborted reopens the
-              // assert dialog on every single frame for the rest of the session.
-              scfa::HandleAssertFailure("invariant broken: Reached the supposably unreachable.", 320, __FILE__);
-              [[fallthrough]];
+              // The load stopped at an error, as of a map whose file is missing. The original asserts here that this
+              // can't be. WLD_DoLoading finds no map in the scenario and gives the session up.
             case EWldScenarioLoadControlState::kCompleted:
               scenario->mLoaded = true;
               break;

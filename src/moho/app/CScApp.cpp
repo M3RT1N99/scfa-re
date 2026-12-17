@@ -321,29 +321,6 @@ namespace
     return 1.0f / rate;
   }
 
-  void SetFrontEndReplayFilename(
-    const fa::string& replayPath
-  )
-  {
-    LuaPlus::LuaState* const state = moho::USER_GetLuaState();
-    if (state == nullptr) {
-      return;
-    }
-
-    LuaPlus::LuaObject globals = state->GetGlobals();
-    if (globals.IsNil()) {
-      return;
-    }
-
-    LuaPlus::LuaObject frontEndData = globals.GetByName("FrontEndData");
-    if (frontEndData.IsNil() || !frontEndData.IsTable()) {
-      frontEndData.AssignNewTable(state, 0, 0);
-      globals.SetObject("FrontEndData", frontEndData);
-    }
-
-    frontEndData.SetString("replay_filename", replayPath.c_str());
-  }
-
   /// Case-insensitive console command name comparison, matching the console's
   /// own command lookup.
   [[nodiscard]] bool IsCommandName(
@@ -506,7 +483,7 @@ namespace
       }
     } else {
       // The /replay branch of InitializeSessionFromCommandLine; a replay it refuses is left to it.
-      SetFrontEndReplayFilename(replayArgs[0]);
+      moho::USER_SetFrontEndData("replay_filename", replayArgs[0].c_str());
       fa::string failureReason;
       fa::auto_ptr<moho::SWldSessionInfo> sessionInfo =
         moho::REPLAY_SetupViewerSession(replayArgs[0].c_str(), &failureReason);
@@ -553,7 +530,7 @@ namespace
       return; // Added in our engine implementation (wld_EarlyCommandLineSession): begun in CScApp::Init
     }
     if (!args.empty()) {
-      SetFrontEndReplayFilename(args[0]);
+      moho::USER_SetFrontEndData("replay_filename", args[0].c_str());
       fa::string failureReason;
       fa::auto_ptr<moho::SWldSessionInfo> sessionInfo =
         moho::REPLAY_SetupViewerSession(args[0].c_str(), &failureReason);

@@ -443,9 +443,11 @@ namespace moho
       SWldGameData gameData{};
       (void)loader->LoadGameData(&gameData);
 
-      if (gameData.mGameRules == nullptr) {
+      // A load that stopped at an error lacks what came after it: a missing map's has the rules, but no map.
+      if (gameData.mGameRules == nullptr || gameData.mState == nullptr || gameData.mWldMap == nullptr) {
         DropEarlySim();
         scfa::Warnf("map %s failed.  abandoning session.", sessionInfo->mMapName.c_str());
+        USER_SetFrontEndData("scfa_failed_map", sessionInfo->mMapName.c_str()); // launcher.lua tells the player
         if (gWldFrameAction != EWldFrameAction::Inactive) {
           gWldFrameAction = EWldFrameAction::Exit;
         }
