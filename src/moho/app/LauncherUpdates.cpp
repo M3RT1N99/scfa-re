@@ -10,9 +10,7 @@
 // build and that release's scfa-re-setup into a staging folder next to the exe (.scfa-re-update/<tag>/), each checked
 // against release.json's SHA-256. Nothing installed changes while the game runs: ScfaUpdate_Install starts the staged
 // setup, which waits for this process to end, swaps the files with its undo (tools/setup) and, when the player chose
-// Restart, starts the game again. An Android app's package is its APK, and no setup comes with it: it is staged in the
-// app's data folder, and ScfaUpdate_Install hands it to the system's installer (platform::process::InstallPackage),
-// which asks the player to confirm it and ends the app as it installs.
+// Restart, starts the game again.
 //
 // Game files: a replay plays on the FAF game files of the version that recorded it, as FAF's client does
 // (SimpleHttpFeaturedModUpdaterTask.java). FafGameFiles_Prepare asks FAF's API for that version's file list
@@ -381,11 +379,9 @@ namespace
     return "windows-x64";
 #elif SCFA_PLATFORM_WINDOWS
     return "windows-x86";
-#elif SCFA_PLATFORM_ANDROID && SCFA_ARCH_ARM64 // the app's APK, which the system's installer puts in place whole
-    return "android-arm64";
-#elif SCFA_PLATFORM_ANDROID                    // releases carry no x86_64 APK: that build is the emulator's own
+#elif SCFA_PLATFORM_ANDROID                  // an app comes whole, as its APK: no release package installs over it
     return "";
-#elif SCFA_PLATFORM_LINUX && SCFA_ARCH_64BIT   // _LINUX: releases carry a Linux package, none for macOS yet
+#elif SCFA_PLATFORM_LINUX && SCFA_ARCH_64BIT // _LINUX: releases carry a Linux package, none for macOS yet
     return "linux-x64";
 #else
     return "";
@@ -397,9 +393,7 @@ namespace
   {
 #if SCFA_PLATFORM_WINDOWS
     return "windows";
-#elif SCFA_PLATFORM_ANDROID // the system's installer puts the app's APK in place: no setup comes with it
-    return "";
-#elif SCFA_PLATFORM_LINUX   // _LINUX: scfa-re-setup-linux; no macOS setup yet
+#elif SCFA_PLATFORM_LINUX // _LINUX: scfa-re-setup-linux; no macOS setup yet
     return "linux";
 #else
     return "";
@@ -414,26 +408,7 @@ namespace
 
   std::filesystem::path StageRoot()
   {
-#if SCFA_PLATFORM_ANDROID // an app's installed folder can't be written: its data folder holds the download
-    return moho::ONLINE_DataFolder() / ".scfa-re-update";
-#else
     return ExeFolder() / ".scfa-re-update";
-#endif
-  }
-
-  /** Removes the staged releases nothing will install any more: those whose tag is `stale`. */
-  void RemoveStages(
-    const std::function<bool(const std::string&)>& stale
-  )
-  {
-    std::error_code error;
-    for (const auto& entry : std::filesystem::directory_iterator(StageRoot(), error)) {
-      const std::string tag = moho::PathToUtf8(entry.path().filename());
-      if (entry.is_directory(error) && stale(tag)) {
-        std::filesystem::remove_all(entry.path(), error);
-        LogLine("updates: removed the staged " + tag);
-      }
-    }
   }
 
   /** Whether this build may install a release by itself, and why not. */
@@ -448,23 +423,17 @@ namespace
         "this is a development build (" + std::string(scfa::diag::BuildVersion()) + "), not a release"
       );
     }
-#if SCFA_PLATFORM_ANDROID // the system's installer puts the APK in place: only the download needs a folder
-    const std::filesystem::path folder = StageRoot();
-    const char* const what = "the app's data folder ";
-#else
     const std::filesystem::path folder = ExeFolder();
     if (folder.empty()) {
       return std::unexpected(std::string("the game's own folder can't be read"));
     }
-    const char* const what = "the game's folder ";
-#endif
     std::error_code error;
     std::filesystem::create_directories(StageRoot(), error);
     const std::filesystem::path probe = StageRoot() / "write-check";
     {
       std::ofstream out(probe, std::ios::binary | std::ios::trunc);
       if (!out) {
-        return std::unexpected(what + moho::PathToUtf8(folder) + " can't be written");
+        return std::unexpected("the game's folder " + moho::PathToUtf8(folder) + " can't be written");
       }
     }
     std::filesystem::remove(probe, error);
@@ -539,27 +508,12 @@ namespace
       task.latest = static_cast<int>(versions->Number("latest"));
     }
     const auto package = moho::ManifestFile(*manifest, "package", PackageSystem());
-    if (!package) {
-      return std::unexpected(package.error());
-    }
-    // A computer's game installs through the release's setup; an app's APK through the system's installer alone.
-    std::vector<std::pair<std::string, std::string>> files = {*package};
-    std::string setupName;
-    if (SetupSystem()[0] != '\0') {
-      const auto setup = moho::ManifestFile(*manifest, "setup", SetupSystem());
-      if (!setup) {
-        return std::unexpected(setup.error());
-      }
-      files.push_back(*setup);
-      setupName = setup->first;
-    } else {
-      // An app's APK waits for a tap: where none comes, each release's would stay beside the next.
-      RemoveStages([&tag](const std::string& staged) {
-        return staged != tag && moho::IsStaleStage(staged, tag);
-      });
+    const auto setup = moho::ManifestFile(*manifest, "setup", SetupSystem());
+    if (!package || !setup) {
+      return std::unexpected(!package ? package.error() : setup.error());
     }
     const std::filesystem::path stage = StageRoot() / tag;
-    for (const auto& [name, sha] : files) {
+    for (const auto& [name, sha] : {*package, *setup}) {
       const std::filesystem::path target = stage / name;
       if (FileSha256(target) == sha) {
         continue; // staged by an earlier run
@@ -584,7 +538,7 @@ namespace
     const std::string ready = ToJson(JsonObject({
       {"tag", JsonString(tag)},
       {"package", JsonString(package->first)},
-      {"setup", JsonString(setupName)},
+      {"setup", JsonString(setup->first)},
     }));
     if (const auto written = WriteWhole(stage / "ready.json", ready); !written) {
       return std::unexpected(written.error());
@@ -594,9 +548,9 @@ namespace
   }
 
   /**
-   * info = ScfaUpdate_System(): this build's package, its folder, what installs a staged release (`installer`: "setup"
-   * when the game ends, or "system", the phone's installer, which asks the player and ends the app) and whether it can
-   * install a release by itself.
+   * info = ScfaUpdate_System(): this build's package, its folder, and whether it can install a release by itself.
+   * `app`, on a phone only: how the name of a release's file ends that is this app, which the player gets in the
+   * browser.
    */
   int SystemBody(
     lua_State* const L
@@ -604,12 +558,10 @@ namespace
   {
     lua_newtable(L);
     SetField(L, "package", std::string(PackageSystem()));
-#if SCFA_PLATFORM_ANDROID // the APK goes to the system's installer: updates.lua words its notices for it
-    SetField(L, "installer", std::string("system"));
-#else
-    SetField(L, "installer", std::string("setup"));
-#endif
     SetField(L, "folder", moho::PathToUtf8(ExeFolder()));
+#if SCFA_PLATFORM_ANDROID // an app that installs others needs a right for it, which phones warn of: the browser has it
+    SetField(L, "app", std::string(SCFA_ARCH_ARM64 ? "-android-arm64.apk" : "-android-x64.apk"));
+#endif
     const auto can = CanInstall();
     SetBool(L, "canInstall", can.has_value());
     SetField(L, "why", can ? std::string() : can.error());
@@ -672,8 +624,7 @@ namespace
 
   /**
    * ok, why = ScfaUpdate_Install(restart): starts the staged release's setup, which waits for this game to end, then
-   * installs it (its own undo puts the old files back if a step fails). On Android it hands the staged APK to the
-   * system's installer instead, whatever `restart` says: the system asks the player, and the app ends as it installs.
+   * installs it (its own undo puts the old files back if a step fails).
    */
   int InstallBody(
     lua_State* const L
@@ -698,13 +649,6 @@ namespace
       PushResult(L, std::unexpected(std::string("the staged update can't be read")));
       return 2;
     }
-#if SCFA_PLATFORM_ANDROID // no setup and no relaunch: the system's installer asks the player, then ends the app
-    static_cast<void>(restart);
-    const std::string apk = moho::PathToUtf8(stage / ready->String("package"));
-    LogLine("updates: handing " + apk + " to the system's installer");
-    PushResult(L, platform::process::InstallPackage(apk));
-    return 2;
-#else
     if (restart) {
       // What setup starts once it has installed: this program with the same switches, less a replay to play.
       std::vector<JsonNode> args;
@@ -767,7 +711,6 @@ namespace
     gSetupStarted = started.has_value();
     PushResult(L, started);
     return 2;
-#endif
   }
 
   /**
@@ -778,11 +721,16 @@ namespace
     lua_State* const L
   )
   {
-    RemoveStages([running = std::string(scfa::diag::BuildVersion())](const std::string& staged) {
-      return moho::IsStaleStage(staged, running);
-    });
     std::error_code error;
     const std::filesystem::path file = StageRoot() / "result.json";
+    const std::string running = scfa::diag::BuildVersion();
+    for (const auto& entry : std::filesystem::directory_iterator(StageRoot(), error)) {
+      const std::string tag = moho::PathToUtf8(entry.path().filename());
+      if (entry.is_directory(error) && moho::IsStaleStage(tag, running)) {
+        std::filesystem::remove_all(entry.path(), error);
+        LogLine("updates: removed the staged " + tag + ", this build is " + running);
+      }
+    }
     if (!std::filesystem::is_regular_file(file, error)) {
       lua_pushnil(L);
       return 1;

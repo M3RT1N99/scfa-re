@@ -78,26 +78,11 @@ namespace platform::process
 #if SCFA_PLATFORM_ANDROID // an app starts no programs
   bool (*gOpenInBrowserHook)(const char* utf8Url) = nullptr;
   bool (*gShareLogsHook)() = nullptr;
-  std::string (*gInstallPackageHook)(const char* utf8Apk) = nullptr;
 
   std::expected<void, std::string> ShareLogs()
   {
     if (gShareLogsHook == nullptr || !gShareLogsHook()) {
       return std::unexpected(std::string("the app didn't take the logs"));
-    }
-    return {};
-  }
-
-  std::expected<void, std::string> InstallPackage(
-    const std::string& utf8Apk
-  )
-  {
-    if (gInstallPackageHook == nullptr) {
-      return std::unexpected(std::string("this app can't hand updates to the system's installer"));
-    }
-    std::string why = gInstallPackageHook(utf8Apk.c_str());
-    if (!why.empty()) {
-      return std::unexpected(std::move(why));
     }
     return {};
   }

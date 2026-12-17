@@ -1285,3 +1285,17 @@ do
         end
     end
 end
+
+-- A phone's browser gets the engine's releases (ScfaUpdate_System's `app`): nothing downloads by itself there. Last, as
+-- the Discord and Steam options above find their place behind this one.
+do
+    local system = rawget(_G, 'ScfaUpdate_System') and ScfaUpdate_System()
+    for _, tab in system and system.app and options or {} do
+        local items = type(tab) == 'table' and tab.items or {}
+        for index = table.getn(items), 1, -1 do
+            if items[index].key == 'scfa_auto_update' then
+                table.remove(items, index)
+            end
+        end
+    end
+end

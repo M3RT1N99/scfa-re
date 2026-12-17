@@ -27,13 +27,11 @@ namespace
         function WARN() end
         function GetSystemTimeSeconds() return 0 end
         prefs = {}
-        widgets = {}
         function import(path)
           if path == '/lua/user/prefs.lua' then return prefs end
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
             return { Colors = {}, Scale = function(n) return n end }
           end
-          if path == '/scfa/modules/lua/ui/launcher/widgets.lua' then return widgets end
           return {}
         end
         sounds = {}
@@ -124,35 +122,6 @@ namespace
     EXPECT_EQ(Num("return table.getn(fresh.notices)"), 0.0);
     Run("queues = { state = 'found', matched = 'ladder1v1', foundCount = 4 } fresh:PollMatch()");
     EXPECT_EQ(Num("return table.getn(sounds)"), 1.0);
-  }
-
-  // The list keeps the 30 latest notices, and Clear empties it, but a notice that waits for the player (a phone's
-  // downloaded update) stays.
-  TEST_F(
-    LuaLauncherNotify,
-    ANoticeThatWaitsForThePlayerStaysInTheList
-  )
-  {
-    Run(R"(
-      notifier:Add('update', 'Ready', 'Tap to install it', nil, true)
-      for i = 1, 40 do
-        notifier:Add('update', 'Notice ' .. i)
-      end
-    )");
-    EXPECT_EQ(Num("return table.getn(notifier.notices)"), 31.0);
-    EXPECT_EQ(Str("return notifier.notices[1].title"), "Notice 40");
-    EXPECT_EQ(Str("return notifier.notices[30].title"), "Notice 11");
-    EXPECT_EQ(Str("return notifier.notices[31].title"), "Ready");
-    Run(R"(
-      function widgets.Dropdown(bell, items, pick)
-        last = items[table.getn(items)]
-        pick(last)
-      end
-      notifier:OpenList()
-    )");
-    EXPECT_TRUE(Bool("return last.clear"));
-    EXPECT_EQ(Num("return table.getn(notifier.notices)"), 1.0);
-    EXPECT_EQ(Str("return notifier.notices[1].title"), "Ready");
   }
 
   TEST_F(

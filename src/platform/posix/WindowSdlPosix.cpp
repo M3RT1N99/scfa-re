@@ -212,7 +212,7 @@ namespace
     return SDL_OpenURL(utf8Url);
   }
 
-#if SCFA_PLATFORM_ANDROID // an app starts no programs: the system opens pages, the app shares logs and updates itself
+#if SCFA_PLATFORM_ANDROID // an app starts no programs: the system opens pages, the app shares the logs (Process.h)
   bool OpenInBrowserHook(
     const char* const utf8Url
   )
@@ -290,40 +290,6 @@ namespace
     }
     return true;
   }
-
-  std::string InstallPackageHook(
-    const char* const utf8Apk
-  )
-  {
-    // The game's activity (GameActivity.installUpdate) checks the APK and hands it to the system's installer on a
-    // thread of its own: null when it took it, else why not.
-    std::string why = "the app didn't take the update";
-    const bool called = CallActivity(
-      "installUpdate",
-      "(Ljava/lang/String;)Ljava/lang/String;",
-      [&why, utf8Apk](JNIEnv* const env, const jobject activity, const jmethodID method) {
-      const jstring path = env->NewStringUTF(utf8Apk);
-      if (path == nullptr) {
-        return; // CallActivity clears what it threw
-      }
-      const auto answer = static_cast<jstring>(env->CallObjectMethod(activity, method, path));
-      env->DeleteLocalRef(path);
-      if (env->ExceptionCheck() == JNI_TRUE) {
-        return;
-      }
-      if (answer == nullptr) {
-        why.clear();
-        return;
-      }
-      if (const char* const text = env->GetStringUTFChars(answer, nullptr); text != nullptr) {
-        why = text;
-        env->ReleaseStringUTFChars(answer, text);
-      }
-      env->DeleteLocalRef(answer);
-    }
-    );
-    return called ? why : std::string("the app didn't take the update");
-  }
 #endif
 
   bool EventsPending()
@@ -359,10 +325,9 @@ namespace platform::window::sdl
     platform::posix::gMessageBoxHook = &MessageBoxHook;
     platform::posix::gOpenUrlHook = &OpenUrlHook;
     platform::posix::gWindowEventsPendingHook = &EventsPending;
-#if SCFA_PLATFORM_ANDROID // an app starts no programs: the system opens pages, takes the logs and installs updates
+#if SCFA_PLATFORM_ANDROID // an app starts no programs: the system opens pages and takes the logs
     platform::process::gOpenInBrowserHook = &OpenInBrowserHook;
     platform::process::gShareLogsHook = &ShareLogsHook;
-    platform::process::gInstallPackageHook = &InstallPackageHook;
     (void)SDL_AddEventWatch(&OnLeaving, nullptr);
     platform::background::Set(platform::background::Need::Moment); // the engine's own start, until its first frame
 #endif

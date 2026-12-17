@@ -82,14 +82,6 @@ public class GameActivity extends SDLActivity {
         runOnUiThread(() -> KeepRunning.need(this, KeepRunning.Need.values()[need]));
     }
 
-    /**
-     * The engine's update (platform/Process.h InstallPackage, through JNI from its thread): the downloaded APK to the
-     * system's installer (SelfUpdate). Null when it took the APK, else why not.
-     */
-    public String installUpdate(String path) {
-        return SelfUpdate.install(this, path);
-    }
-
     /** The touch layer's buzz (WindowSdlPosix.cpp, from the engine's thread): a hold, a rest, a group stored. */
     public void buzz() {
         runOnUiThread(() -> {

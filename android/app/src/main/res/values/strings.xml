@@ -52,5 +52,4 @@
     <string name="kept">Your game waits for you</string>
     <string name="working">Loading goes on</string>
     <string name="connected">Still connected</string>
-    <string name="update_failed">The update wasn\'t installed: %1$s</string>
 </resources>

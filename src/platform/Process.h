@@ -58,17 +58,6 @@ namespace platform::process
 
   /** The app's side of ShareLogs, set by the window system as gOpenInBrowserHook is. */
   extern bool (*gShareLogsHook)();
-
-  /**
-   * An update of this app, the APK at `utf8Apk`, to the system's installer, where a computer starts setup
-   * (moho/app/LauncherUpdates.cpp): the app checks that the APK is this app signed with the installed app's key and
-   * hands it to the installer, which asks the player to confirm it and ends the app as it installs. Returns once the
-   * app took it, or why not; any thread.
-   */
-  [[nodiscard]] std::expected<void, std::string> InstallPackage(const std::string& utf8Apk);
-
-  /** The app's side of InstallPackage: empty when it took the APK, else why not. Set as gShareLogsHook is. */
-  extern std::string (*gInstallPackageHook)(const char* utf8Apk);
 #endif
 
   /** The running program's process id: the updater's setup waits for it to end before it swaps the files. */
