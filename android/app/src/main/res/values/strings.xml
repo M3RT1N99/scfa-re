@@ -42,6 +42,9 @@
     <string name="share_have_all">The files are here already. From computer takes them again</string>
     <string name="share_not_local">%1$s isn\'t on a local network: only a computer on the phone\'s network can share</string>
     <string name="share_logs">Share log</string>
+    <string name="reset_graphics">Reset graphics</string>
+    <string name="reset_graphics_text">Put the graphics settings back to what suits this device? It happens the next time the game starts. Sound, controls and everything else stay.</string>
+    <string name="reset_graphics_yes">Reset</string>
     <string name="no_logs">No logs yet</string>
     <string name="logs_failed">The logs couldn\'t be zipped: %1$s</string>
     <string name="background">In the background</string>
