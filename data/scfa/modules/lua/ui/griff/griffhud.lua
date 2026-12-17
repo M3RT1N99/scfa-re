@@ -1,12 +1,13 @@
 -- What the touch scheme Griff shows of its own buttons and words (docs/TOUCH_CONTROLS.md "Griff"), in FAF's own UI and
 -- look, at the HUD's factor: the rail's Box, Plus and Groups, in a replay Time, and the undo's button in a row at the
--- top left, and the draft's tick and the cross, Griff's Esc, above the construction panel, each made as FAF's orders
+-- top left, under it Keys and the key actions the player put beside it (griffkeys.lua), and the draft's tick and the
+-- cross, Griff's Esc, above the construction panel, each made as FAF's orders
 -- panel makes its buttons (the empty slot's frame, an icon of FAF's own in it, FAF's glow pulsing under a finger and a
 -- selected order's edge while lit); the hints where FAF prints its own messages (textdisplay.lua, as its PrintText);
 -- and the waypoint a resting finger marked for deletion, under FAF's own Cancel icon (mousetooltips.lua). The touch
 -- layer keeps the fingers: one on Box, Plus, the undo's button, the tick or the cross is its own, as a thumb may hold
 -- Plus while another finger taps (it lays a view of its own where this reports each, Griff_HudPlaces), and it says how
--- they look (Griff_Hud). Groups and Time are FAF's clicks': a tap toggles each. Each piece steps aside while something
+-- they look (Griff_Hud). Groups, Time, Keys and the actions are FAF's clicks'. Each piece steps aside while something
 -- the player opened of FAF's lies over it (opened.lua), and all of them while the player hides FAF's UI (gamemain.lua
 -- HideGameUI). What Griff shows on the map is griffmap.lua's. griff.lua makes the pieces with the game's UI and runs
 -- Frame each frame.
@@ -17,6 +18,7 @@ local StatusBar = import('/lua/maui/statusbar.lua').StatusBar
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 local WorldView = import('/lua/ui/game/worldview.lua')
+local Keys = import('/scfa/modules/lua/ui/griff/griffkeys.lua')
 
 --- The row's place in FAF's pixels at the HUD's factor: the top an H under FAF's panels at the left edge (138 of its
 --- lines, the multifunction panel's bottom), the left as far in as the multifunction panel's buttons; its buttons as
@@ -24,6 +26,8 @@ local WorldView = import('/lua/ui/game/worldview.lua')
 --- button after the rail. The draft's tick and cross that gap above the construction panel and left of the column at
 --- the right (FAF's avatars), and as far apart.
 local TOP, LEFT, GAP, UNDO_GAP = 145, 10, 2, 12
+--- How many buttons Keys' rows have side by side: as wide as the multifunction panel above them.
+local KEYS_ACROSS = 4
 --- A selected order's edge, cut from FAF's art of one (orders/move_btn_up_sel: its frame and its edge, this far in from
 --- each side of its 48), laid over the button while it is lit.
 local SELECTED = '/textures/ui/common/game/orders/move_btn_up_sel.dds'
@@ -226,6 +230,17 @@ local function Label(button, text, size)
     return label
 end
 
+--- FAF's press on a button does `act`, with FAF's sound of an order button's press.
+local function OnPress(button, act)
+    button.HandleEvent = function(self, event)
+        if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
+            PlaySound(Sound({Bank = 'Interface', Cue = 'UI_Action_MouseDown'}))
+            act()
+        end
+        return true
+    end
+end
+
 --- Time, in a replay with a timeline bar; false elsewhere. The bar's function is looked up at each press, as its key
 --- binding does.
 local function TimelineButton(row)
@@ -252,14 +267,52 @@ local function TimelineButton(row)
     end
     local button = OrderButton(row, 'timeline')
     button.icon = WholeIcon(button, UIUtil.SkinnableFile(CLOCK_ICON), ICON_WIDTH)
-    button.HandleEvent = function(self, event)
-        if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
-            import(timeline).Toggle()
-            PlaySound(Sound({Bank = 'Interface', Cue = 'UI_Action_MouseDown'}))
-        end
-        return true
-    end
+    OnPress(button, function() import(timeline).Toggle() end)
     return button
+end
+
+--- Keys and the key actions the player put beside it, in rows under the rail's `above`, made anew when those change.
+local function KeysRows(parent, above)
+    local rows = Group(parent)
+    rows:DisableHitTest()
+    rows.Depth:Set(100)
+    LayoutHelpers.Below(rows, above, GAP)
+    local buttons = {}
+    local function Add(name, first, second, act)
+        local button = OrderButton(rows, name)
+        local at = table.getn(buttons)
+        if at == 0 then
+            LayoutHelpers.AtLeftTopIn(button, rows)
+        elseif math.mod(at, KEYS_ACROSS) == 0 then
+            LayoutHelpers.Below(button, buttons[at + 1 - KEYS_ACROSS], GAP)
+        else
+            LayoutHelpers.RightOf(button, buttons[at], GAP)
+        end
+        if second then
+            LayoutHelpers.AtVerticalCenterIn(Label(button, first, 11), button, -6)
+            LayoutHelpers.AtVerticalCenterIn(Label(button, second, 11), button, 6)
+        else
+            Label(button, first, 12)
+        end
+        OnPress(button, act)
+        table.insert(buttons, button)
+    end
+    Add('keys', 'Keys', false, function()
+        Keys.Open(function()
+            pieces.keys:Destroy()
+            pieces.keys = KeysRows(parent, above)
+        end)
+    end)
+    for _, action in Keys.Pinned() do
+        local name = action[1]
+        Add(name, action[2], action[3], function() Keys.Run(name) end)
+    end
+    rows.buttons = buttons
+    -- What the rows cover, which the tap help reads of every control.
+    local last = table.getn(buttons) - 1
+    LayoutHelpers.SetDimensions(rows, (math.min(last, KEYS_ACROSS - 1) + 1) * (SIDE + GAP),
+        (math.floor(last / KEYS_ACROSS) + 1) * (SIDE + GAP))
+    return rows
 end
 
 --- The row (the user's decision of 2026-11-13: at the top left, where FAF's panels leave the map's edge free): Box,
@@ -292,13 +345,7 @@ function Create(parent)
         icon:DisableHitTest()
         table.insert(groups.icons, icon)
     end
-    groups.HandleEvent = function(self, event)
-        if event.Type == 'ButtonPress' or event.Type == 'ButtonDClick' then
-            groupsShown = not groupsShown
-            PlaySound(Sound({Bank = 'Interface', Cue = 'UI_Action_MouseDown'}))
-        end
-        return true
-    end
+    OnPress(groups, function() groupsShown = not groupsShown end)
 
     -- A failure costs Time alone, not the rail.
     local made, timeline = pcall(TimelineButton, row)
@@ -327,6 +374,13 @@ function Create(parent)
     row.Width:Set(function() return undo.Right() - row.Left() end)
     row.Height:Set(box.Height)
 
+    -- A failure costs the key actions alone, not the rail.
+    local keysMade, keys = pcall(KeysRows, parent, row)
+    if not keysMade then
+        WARN('Griff: hud: the key actions: ' .. tostring(keys))
+        keys = false
+    end
+
     -- The draft's tick and the cross, placed by the panels each frame either shows (PlaceTickAndCross).
     local tick = OrderButton(parent, 'tick')
     tick.Depth:Set(100)
@@ -346,8 +400,8 @@ function Create(parent)
     mark.Top:Set(0)
     mark:Hide()
 
-    pieces = {row = row, box = box, plus = plus, groups = groups, timeline = timeline, undo = undo, tick = tick,
-        cross = cross, mark = mark, said = {}, looks = 0, colour = false}
+    pieces = {row = row, box = box, plus = plus, groups = groups, timeline = timeline, undo = undo, keys = keys,
+        tick = tick, cross = cross, mark = mark, said = {}, looks = 0, colour = false}
 end
 
 --- Whether a piece's box and one of the boxes the player opened (left, top, right and bottom of each) share more than
@@ -464,6 +518,11 @@ function Frame(opened, delta, anchors, hidden, colour)
     Show(pieces.groups, shown, opened)
     if pieces.timeline then
         Show(pieces.timeline, shown, opened)
+    end
+    if pieces.keys then
+        for _, button in pieces.keys.buttons do
+            Show(button, shown, opened)
+        end
     end
     local same = table.getn(places) == table.getn(pieces.said)
     for at, value in places do

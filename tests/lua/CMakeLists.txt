@@ -12,6 +12,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaTestSupport.cpp
   LuaLanguageTests.cpp
   LuaMetatableTests.cpp
+  LuaOrdersHookTests.cpp
   LuaParserTests.cpp
   LuaBaseLibTests.cpp
   LuaStringLibTests.cpp
@@ -38,6 +39,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLobbyOrderCheckTests.cpp
   LuaBuildModeHookTests.cpp
   LuaGriffHudTests.cpp
+  LuaGriffKeysTests.cpp
   LuaLobbyPingTests.cpp
   LuaLobbyEscTests.cpp
   LuaLobbyIceDebugTests.cpp
