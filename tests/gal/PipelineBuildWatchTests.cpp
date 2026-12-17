@@ -15,8 +15,8 @@ using scfa::gal::PipelineBuildWay;
 
 namespace
 {
-  const std::string kTree = "mesh.fx VertexNormalVS() NormalMappedPS(true) - - 23 0";
-  const std::string kWater = "water2.fx WaterVS() WaterPS() - - 3 0";
+  const std::string kTree = "1a2b-3c4d-0-0 mesh.fx VertexNormalVS() NormalMappedPS(true) - - 23 0";
+  const std::string kWater = "5e6f-7a8b-0-0 water2.fx WaterVS() WaterPS() - - 3 0";
 
   class PipelineBuildWatchTest : public testing::Test
   {
@@ -87,15 +87,15 @@ TEST_F(
 
 TEST_F(
   PipelineBuildWatchTest,
-  TheSameShadersCountTogether
+  TheSameCodeCountsTogether
 )
 {
   RunThatEndsIn(kTree);
   PipelineBuildWatch next;
   next.Open(mPath, "driver 1");
-  EXPECT_EQ(next.WayFor("mesh.fx VertexNormalVS() NormalMappedPS(true) - - 24 44 1"), PipelineBuildWay::Unoptimized);
-  EXPECT_EQ(next.WayFor("mesh.fx VertexNormalVS() NormalMappedPS(false) - - 23 0"), PipelineBuildWay::Normal);
-  EXPECT_EQ(next.WayFor("mesh.fx VertexNormalVS()"), PipelineBuildWay::Normal);
+  const std::string same = " mesh.fx VertexNormalVS() NormalMappedPS(true) - - 24 44 1";
+  EXPECT_EQ(next.WayFor("1a2b-3c4d-0-0" + same), PipelineBuildWay::Unoptimized);
+  EXPECT_EQ(next.WayFor("1a2b-3c4e-0-0" + same), PipelineBuildWay::Normal); // the engine or the game changed the shader
 }
 
 TEST_F(
@@ -126,6 +126,25 @@ TEST_F(
   PipelineBuildWatch next;
   EXPECT_TRUE(next.Open(mPath, "driver 1").empty());
   EXPECT_EQ(next.WayFor(kTree), PipelineBuildWay::Unoptimized);
+}
+
+TEST_F(
+  PipelineBuildWatchTest,
+  ABuildThatTakesTheMemoryAndComesBackIsNotBlamed
+)
+{
+  {
+    PipelineBuildWatch run;
+    run.Open(mPath, "driver 1");
+    run.Begin(kTree, 0U);
+    EXPECT_EQ(run.Look(PipelineBuildWatch::kTooMuchMemory), kTree);
+    EXPECT_EQ(run.WayFor(kTree), PipelineBuildWay::Unoptimized); // while the run may still end in it
+    run.End(kTree);
+    EXPECT_EQ(run.WayFor(kTree), PipelineBuildWay::Normal);
+  }
+  PipelineBuildWatch next;
+  EXPECT_TRUE(next.Open(mPath, "driver 1").empty());
+  EXPECT_EQ(next.WayFor(kTree), PipelineBuildWay::Normal);
 }
 
 TEST_F(
