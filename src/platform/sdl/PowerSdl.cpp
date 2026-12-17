@@ -10,8 +10,6 @@
 #if SCFA_PLATFORM_ANDROID // its game modes and its heat
 #include <chrono>
 
-#include <android/thermal.h>
-
 #include "platform/posix/AndroidActivity.h"
 #include "scfa/core/utils/Logging.h"
 #endif
@@ -57,8 +55,13 @@ namespace platform::power
 
   int Heat() noexcept
   {
-    static AThermalManager* const manager = AThermal_acquireManager();
-    return manager != nullptr ? static_cast<int>(AThermal_getCurrentThermalStatus(manager)) : -1;
+    jint heat = -1;
+    (void)android::CallActivity(
+      "heat", "()I", [&heat](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      heat = env->CallIntMethod(activity, method);
+    }
+    );
+    return heat;
   }
 #endif
 } // namespace platform::power

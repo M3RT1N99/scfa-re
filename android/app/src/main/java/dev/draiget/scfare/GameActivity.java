@@ -3,6 +3,7 @@ package dev.draiget.scfare;
 import android.app.GameManager;
 import android.content.Context;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Display;
@@ -116,6 +117,11 @@ public class GameActivity extends SDLActivity {
      */
     public int gameMode() {
         return getSystemService(GameManager.class).getGameMode();
+    }
+
+    /** How hot the phone is, 0 to 6 (PowerManager.THERMAL_STATUS_*): the engine's platform::power::Heat. */
+    public int heat() {
+        return getSystemService(PowerManager.class).getCurrentThermalStatus();
     }
 
     private static int shortSide(Display.Mode mode) {
