@@ -61,6 +61,18 @@ namespace
     return std::make_shared<effects::EffectProgram>("tests/draw.fx", source, effects::ShaderTarget::Dxil);
   }
 
+  /** kDrawEffect with an alpha test in its first pass, as the original source of one of FAF's effects has it. */
+  std::shared_ptr<effects::EffectProgram> MakeAlphaTestedProgram()
+  {
+    return std::make_shared<effects::EffectProgram>(
+      "tests/draw.fx",
+      scfa_gal_tests::kDrawEffect,
+      effects::ShaderTarget::Spirv,
+      "technique Draw { pass P0 { AlphaTestEnable = true; AlphaFunc = Greater; AlphaRef = 64; } pass P1 { } "
+      "pass P2 { } }"
+    );
+  }
+
   std::uint32_t OffsetOf(
     const effects::EffectProgram& program,
     const char* const name
@@ -163,17 +175,30 @@ TEST(
   OriginalSourceSuppliesTheAlphaTest
 )
 {
-  const std::shared_ptr<effects::EffectProgram> program = std::make_shared<effects::EffectProgram>(
-    "tests/draw.fx",
-    scfa_gal_tests::kDrawEffect,
-    effects::ShaderTarget::Spirv,
-    "technique Draw { pass P0 { AlphaTestEnable = true; AlphaFunc = Greater; AlphaRef = 64; } pass P1 { } pass P2 { } }"
-  );
+  const std::shared_ptr<effects::EffectProgram> program = MakeAlphaTestedProgram();
   EXPECT_TRUE(program->Description().direct3D9PassStates);
   ASSERT_TRUE(program->Description().techniques[0].passes[0].alphaTest.has_value());
   EXPECT_EQ(program->Modern().entries.size(), 4U) << "P0's pixel entry tests alpha, P1's and P2's do not";
   EXPECT_NE(program->Entries(0U, 0U).pixel, program->Entries(0U, 1U).pixel);
   EXPECT_EQ(program->Entries(0U, 1U).pixel, program->Entries(0U, 2U).pixel);
+}
+
+// ren_PipelineList writes an entry down by its call and looks for it in a later start.
+TEST(
+  GalEffectProgram,
+  AnEntryIsFoundByItsCall
+)
+{
+  const std::shared_ptr<effects::EffectProgram> program = MakeAlphaTestedProgram();
+  const std::vector<effects::ShaderEntry>& entries = program->Modern().entries;
+  ASSERT_EQ(entries.size(), 4U) << "two of them call the same function, one with the alpha test";
+  for (std::size_t entry = 0U; entry < entries.size(); ++entry) {
+    const std::string call = program->EntryCall(entries[entry].name);
+    EXPECT_EQ(call.find(' '), std::string::npos) << call;
+    EXPECT_EQ(program->FindEntry(entries[entry].stage, call), static_cast<std::int32_t>(entry)) << call;
+  }
+  EXPECT_EQ(program->EntryCall("scfa_entry_vs_99"), "");
+  EXPECT_EQ(program->FindEntry(effects::ShaderStage::Vertex, "MissingVS()"), -1);
 }
 
 TEST(

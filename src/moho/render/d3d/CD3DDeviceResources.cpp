@@ -20,6 +20,7 @@
 #include "scfa/gal/backends/d3d9/DeviceD3D9.hpp"
 #endif
 #include "scfa/gal/Effect.hpp"
+#include "scfa/gal/PipelineList.h"
 #include "scfa/gal/RenderTarget.hpp"
 #include "scfa/gal/VertexFormat.hpp"
 #include "scfa/gal/Device.hpp"
@@ -712,6 +713,16 @@ namespace moho
     waitHandleSet->mHandle->EnumerateFiles(kEffectsDirectory, kEffectsPattern, true, &effectPaths);
     if (effectPaths.empty()) {
       scfa::Die("Could not load FX files from local store [/effects/*.fx]");
+    }
+
+    // Added in our engine implementation (ren_PipelineList): the device takes the list with the first effect.
+    fa::string pipelineList{};
+    waitHandleSet->mHandle->FindFile(&pipelineList, "/scfa/effects/pipelines-vulkan.txt", nullptr);
+    if (!pipelineList.empty()) {
+      const scfa::MemBuffer<const char> text = DISK_MemoryMapFile(pipelineList.c_str());
+      if (text.GetPtr(0U, 0U) != nullptr) {
+        scfa::gal::gGamePipelineList.assign(text.GetPtr(0U, 0U), text.Size());
+      }
     }
 
     for (const fa::string& effectPath : effectPaths) {

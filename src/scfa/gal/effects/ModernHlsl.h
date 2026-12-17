@@ -68,6 +68,7 @@ namespace scfa::gal::effects
     std::string function;
     std::string arguments;
     std::string name;
+    std::string alphaTest{}; // Added in our engine implementation: "|alphatest(5,128)", the test its code has, or empty
   };
 
   /** One member of a struct parameter, relative to the start of its element. */

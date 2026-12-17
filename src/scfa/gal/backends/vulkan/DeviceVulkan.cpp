@@ -6,12 +6,15 @@
 #include "platform/EnvNames.h"
 
 #include <algorithm>
+#include <bit>
 #include <cctype>
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <thread>
+#include <type_traits>
 #include <vector>
 
 #if SCFA_PLATFORM_WINDOWS
@@ -50,6 +53,7 @@
 #include "scfa/gal/IndexBufferContext.hpp"
 #include "scfa/gal/PipelineDefer.h"
 #include "scfa/gal/PlacedResources.h"
+#include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/RenderTargetContext.hpp"
 #include "scfa/gal/TextureContext.h"
 #include "scfa/gal/VertexBufferContext.hpp"
@@ -263,6 +267,79 @@ namespace scfa::gal
     private:
       std::string mKey;
     };
+
+    /**
+     * Calls `visit` with each number a pipeline is made from besides its shaders. The lines of ren_PipelineList hold
+     * them in this order.
+     */
+    template <class Inputs, class Visit>
+    void VisitPipelineNumbers(
+      Inputs& inputs,
+      const Visit& visit
+    )
+    {
+      visit(inputs.format);
+      visit(inputs.topology);
+      visit(inputs.colorFormat);
+      visit(inputs.depthFormat);
+      visit(inputs.sampleMask);
+      for (auto& stride : inputs.strides) {
+        visit(stride);
+      }
+      auto& blend = inputs.blend;
+      visit(blend.alphaToCoverage);
+      visit(blend.enable);
+      visit(blend.srcBlend);
+      visit(blend.destBlend);
+      visit(blend.blendOp);
+      visit(blend.srcBlendAlpha);
+      visit(blend.destBlendAlpha);
+      visit(blend.blendOpAlpha);
+      visit(blend.writeMask);
+      auto& depth = inputs.depth;
+      visit(depth.depthEnable);
+      visit(depth.depthWrite);
+      visit(depth.depthFunc);
+      visit(depth.stencilEnable);
+      visit(depth.stencilReadMask);
+      visit(depth.stencilWriteMask);
+      for (auto* const face : {&depth.front, &depth.back}) {
+        visit(face->failOp);
+        visit(face->depthFailOp);
+        visit(face->passOp);
+        visit(face->func);
+      }
+      auto& rasterizer = inputs.rasterizer;
+      visit(rasterizer.fillMode);
+      visit(rasterizer.cullMode);
+      visit(rasterizer.frontCounterClockwise);
+      visit(rasterizer.depthBias);
+      visit(rasterizer.depthBiasClamp);
+      visit(rasterizer.slopeScaledDepthBias);
+    }
+
+    /** A listed pipeline's format: the back buffer's or the depth buffer's, which each device picks for itself. */
+    constexpr VkFormat kOwnFormat = VK_FORMAT_MAX_ENUM;
+
+    /** The stages of a listed pipeline's entry points. */
+    constexpr effects::ShaderStage kListStages[4] = {
+      effects::ShaderStage::Vertex,
+      effects::ShaderStage::Pixel,
+      effects::ShaderStage::Hull,
+      effects::ShaderStage::Domain
+    };
+
+    /** A path's last part in small letters: FAF's archives and the game's write an effect's name differently. */
+    [[nodiscard]] std::string LowerFileName(
+      const std::string_view path
+    )
+    {
+      std::string name(path.substr(path.find_last_of("/\\") + 1U));
+      std::transform(name.begin(), name.end(), name.begin(), [](const unsigned char letter) {
+        return static_cast<char>(std::tolower(letter));
+      });
+      return name;
+    }
 
     [[nodiscard]] VkImageAspectFlags AspectOf(
       const VkFormat format
@@ -2637,6 +2714,11 @@ namespace scfa::gal
         std::string("failed to create the effect: ") + sourceName + " reason: " + error.what();
       ThrowError("DeviceVulkan.cpp", __LINE__, message.c_str());
     }
+    if (mListPrograms.empty()) {
+      const std::string& directory = effects::ShaderCacheDirectory();
+      mPipelineList.Open(gGamePipelineList, directory.empty() ? std::string() : directory + "pipelines-vulkan.txt");
+    }
+    mListPrograms[LowerFileName(sourceName)] = program;
     if (
       const char* const precompile = std::getenv(SCFA_ENV("SHADER_PRECOMPILE"));
       precompile != nullptr && precompile[0] == '1'
@@ -3607,6 +3689,7 @@ namespace scfa::gal
     BeginCommandBuffer();
     AcquireNextImages();
     EndPipelineSettleFrame();
+    BuildListedPipelines();
     if (mSkippedDraws != 0U) {
       static int logged = 0;
       if (logged++ < 10) {
@@ -4301,6 +4384,58 @@ namespace scfa::gal
     return module;
   }
 
+  /** Everything the create info of a pipeline points at, so that a worker thread can build it. */
+  struct DeviceVulkan::PipelineJob
+  {
+    std::string effect; // for the log
+    std::uint32_t format = 0U;
+    VkGraphicsPipelineCreateInfo info{};
+    VkPipelineShaderStageCreateInfo stages[4]{};
+    std::string names[4];
+    VkPipelineTessellationStateCreateInfo tessellation{};
+    VkPipelineVertexInputStateCreateInfo vertexInput{};
+    std::vector<VkVertexInputBindingDescription> bindings;
+    std::vector<VkVertexInputAttributeDescription> attributes;
+    VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
+    VkPipelineViewportStateCreateInfo viewport{};
+    VkPipelineRasterizationStateCreateInfo raster{};
+    VkPipelineMultisampleStateCreateInfo multisample{};
+    VkSampleMask sampleMask = 0U;
+    VkPipelineDepthStencilStateCreateInfo depthStencil{};
+    VkPipelineColorBlendAttachmentState attachment{};
+    VkPipelineColorBlendStateCreateInfo colorBlend{};
+    VkDynamicState dynamicStates[4]{};
+    VkPipelineDynamicStateCreateInfo dynamic{};
+    VkFormat colorFormat = VK_FORMAT_UNDEFINED;
+    VkPipelineRenderingCreateInfo rendering{};
+
+    /** Any thread (the pipeline cache synchronizes itself). Null when the driver refuses it; `slowestMs` is raised. */
+    [[nodiscard]] VkPipeline Build(
+      const VkDevice device,
+      const VkPipelineCache cache,
+      std::atomic<std::uint32_t>& slowestMs
+    ) const
+    {
+      const auto started = std::chrono::steady_clock::now();
+      VkPipeline pipeline = VK_NULL_HANDLE;
+      const VkResult result = Vk().vkCreateGraphicsPipelines(device, cache, 1U, &info, nullptr, &pipeline);
+      const auto spent =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+      std::uint32_t slowest = slowestMs.load(std::memory_order_relaxed);
+      while (spent > slowest && !slowestMs.compare_exchange_weak(slowest, static_cast<std::uint32_t>(spent))) {}
+      if (result != VK_SUCCESS) {
+        static std::atomic<int> logged{0};
+        if (logged++ < 16) {
+          scfa::Warnf(
+            "Vulkan: pipeline for %s (vertex format %u) failed: %s", effect.c_str(), format, vulkan::ResultName(result)
+          );
+        }
+        return VK_NULL_HANDLE;
+      }
+      return pipeline;
+    }
+  };
+
   VkPipeline DeviceVulkan::PipelineFor(
     const BoundPass& pass,
     const VkPrimitiveTopology topology
@@ -4357,51 +4492,8 @@ namespace scfa::gal
       }
     }
 
-    KeyWriter key;
-    key.Add(pass.vertexShader->key);
-    key.Add((pass.pixelShader != nullptr) ? pass.pixelShader->key : 0ULL);
-    key.Add(mBoundFormat);
-    key.Add(
-      static_cast<std::uint32_t>(mDynamicConstants ? 1U : 0U)
-    ); // the pipeline layout (ren_VulkanDynamicConstants)
-    for (std::uint32_t slot = 0U; slot < 16U; ++slot) {
-      key.Add(keyStride(slot));
-    }
-    const effects::BlendDesc& blend = pass.state.blend;
-    const effects::DepthStencilDesc& depth = pass.state.depthStencil;
-    const effects::RasterizerDesc& rasterizer = pass.state.rasterizer;
-    key.Add(blend.alphaToCoverage);
-    key.Add(blend.enable);
-    key.Add(blend.srcBlend);
-    key.Add(blend.destBlend);
-    key.Add(blend.blendOp);
-    key.Add(blend.srcBlendAlpha);
-    key.Add(blend.destBlendAlpha);
-    key.Add(blend.blendOpAlpha);
-    key.Add(blend.writeMask);
-    key.Add(pass.state.sampleMask);
-    key.Add(depth.depthEnable);
-    key.Add(depth.depthWrite);
-    key.Add(depth.depthFunc);
-    key.Add(depth.stencilEnable);
-    key.Add(depth.stencilReadMask);
-    key.Add(depth.stencilWriteMask);
-    key.Add(depth.front);
-    key.Add(depth.back);
-    key.Add(rasterizer.fillMode);
-    key.Add(rasterizer.cullMode);
-    key.Add(rasterizer.frontCounterClockwise);
-    key.Add(rasterizer.depthBias);
-    key.Add(rasterizer.depthBiasClamp);
-    key.Add(rasterizer.slopeScaledDepthBias);
-    key.Add(colorFormat);
-    key.Add(depthFormat);
-    key.Add(topology);
-    if (pass.hullShader != nullptr) {
-      key.Add(pass.hullShader->key);
-      key.Add(pass.domainShader->key);
-    }
-    auto found = mPipelines.find(key.Key());
+    std::string key = PipelineKey(inputs);
+    auto found = mPipelines.find(key);
     if (found != mPipelines.end()) {
       mPipelineMemo.Store(inputs, found->second);
       return found->second;
@@ -4409,7 +4501,11 @@ namespace scfa::gal
     // Added in our engine implementation (ren_AsyncPipelines): one a worker is building is taken once it is done;
     // until then the draw is skipped.
     const bool defer = PipelinesMayDefer();
-    if (const auto pending = mPendingPipelines.find(key.Key()); pending != mPendingPipelines.end()) {
+    for (auto* const builds : {&mPendingPipelines, &mListedPipelines}) {
+      const auto pending = builds->find(key);
+      if (pending == builds->end()) {
+        continue;
+      }
       // A draw that can't wait (a thumbnail, a bake) waits for the worker instead of being skipped.
       if (defer && pending->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
         mPipelineDeferred = true;
@@ -4417,8 +4513,8 @@ namespace scfa::gal
       }
       const PipelineSettleTimer settleTimer; // ren_PipelineSettle: a wait for the worker counts
       const VkPipeline built = TakeBuiltPipeline(pending->second);
-      mPendingPipelines.erase(pending);
-      mPipelines.emplace(std::move(key.Key()), built);
+      builds->erase(pending);
+      mPipelines.emplace(std::move(key), built);
       return built;
     }
     if (defer && mPendingPipelines.size() >= MaxPendingPipelines()) {
@@ -4429,13 +4525,52 @@ namespace scfa::gal
       return VK_NULL_HANDLE; // the workers are busy: asked again next frame
     }
 
+    ListPipeline(inputs, pass);
+    std::shared_ptr<PipelineJob> job = MakePipelineJob(inputs, pass);
+    if (defer) {
+      mPendingPipelines.emplace(std::move(key), BuildInBackground(std::move(job)));
+      mPipelineDeferred = true;
+      return VK_NULL_HANDLE;
+    }
+    const PipelineSettleTimer settleTimer; // ren_PipelineSettle: an in-place build counts
+    const VkPipeline pipeline = job->Build(mDevice, mPipelineCache, mSlowestBuildMs);
+    mPipelines.emplace(std::move(key), pipeline);
+    return pipeline;
+  }
+
+  std::string DeviceVulkan::PipelineKey(
+    const PipelineInputs& inputs
+  ) const
+  {
+    KeyWriter key;
+    key.Add(inputs.vertexKey);
+    key.Add(inputs.pixelKey);
+    key.Add(inputs.hullKey);
+    key.Add(inputs.domainKey);
+    key.Add(
+      static_cast<std::uint32_t>(mDynamicConstants ? 1U : 0U)
+    ); // the pipeline layout (ren_VulkanDynamicConstants)
+    VisitPipelineNumbers(inputs, [&](const auto& number) {
+      key.Add(number);
+    });
+    return std::move(key.Key());
+  }
+
+  std::shared_ptr<DeviceVulkan::PipelineJob> DeviceVulkan::MakePipelineJob(
+    const PipelineInputs& inputs,
+    const BoundPass& pass
+  )
+  {
+    auto job = std::make_shared<PipelineJob>();
+    job->effect = pass.program->Name();
+    job->format = inputs.format;
+
     // Vertex input: each shader input (by semantic) from the format's
     // element of that semantic, or from the zero buffer.
     const effects::SpirvInterface& vertexInterface = InterfaceOf(*pass.vertexShader);
-    const std::span<const D3D11_INPUT_ELEMENT_DESC> elements = (mBoundFormat < d3d11::kVertexFormatCount)
-      ? d3d11::VertexLayoutElements(mBoundFormat)
+    const std::span<const D3D11_INPUT_ELEMENT_DESC> elements = (inputs.format < d3d11::kVertexFormatCount)
+      ? d3d11::VertexLayoutElements(inputs.format)
       : std::span<const D3D11_INPUT_ELEMENT_DESC>{};
-    std::vector<VkVertexInputAttributeDescription> attributes;
     std::map<std::uint32_t, VkVertexInputBindingDescription> bindings;
     for (const effects::SpirvInterfaceVariable& input : vertexInterface.inputs) {
       if (input.builtIn) {
@@ -4459,7 +4594,7 @@ namespace scfa::gal
           attribute.offset = match->AlignedByteOffset;
           VkVertexInputBindingDescription& binding = bindings[match->InputSlot];
           binding.binding = match->InputSlot;
-          binding.stride = mStreams[match->InputSlot].stride;
+          binding.stride = inputs.strides[match->InputSlot];
           binding.inputRate = (match->InputSlotClass == D3D11_INPUT_PER_INSTANCE_DATA) ? VK_VERTEX_INPUT_RATE_INSTANCE
                                                                                        : VK_VERTEX_INPUT_RATE_VERTEX;
         } else {
@@ -4474,15 +4609,14 @@ namespace scfa::gal
           binding.stride = 0U;
           binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
         }
-        attributes.push_back(attribute);
+        job->attributes.push_back(attribute);
       }
     }
-    std::vector<VkVertexInputBindingDescription> bindingList;
     for (const auto& [slot, binding] : bindings) {
-      bindingList.push_back(binding);
+      job->bindings.push_back(binding);
     }
 
-    VkPipelineShaderStageCreateInfo stages[4]{};
+    VkPipelineShaderStageCreateInfo(&stages)[4] = job->stages;
     stages[0].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
     stages[0].module = ModuleFor(*pass.vertexShader, nullptr);
@@ -4512,24 +4646,28 @@ namespace scfa::gal
       pixel.pName = pass.pixelShader->entryName.c_str();
       ++stageCount;
     }
-    VkPipelineTessellationStateCreateInfo tessellation{};
-    tessellation.sType = VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_STATE_CREATE_INFO;
-    tessellation.patchControlPoints = 3U;
+    // The shader modules are the device's and outlive the job: teardown collects pending ones first. Each stage keeps
+    // its entry point's name, as an effect can be rebuilt meanwhile.
+    for (std::uint32_t stage = 0U; stage < stageCount; ++stage) {
+      job->names[stage] = stages[stage].pName;
+      stages[stage].pName = job->names[stage].c_str();
+    }
+    job->tessellation.sType = VK_STRUCTURE_TYPE_PIPELINE_TESSELLATION_STATE_CREATE_INFO;
+    job->tessellation.patchControlPoints = 3U;
 
-    VkPipelineVertexInputStateCreateInfo vertexInput{};
+    VkPipelineVertexInputStateCreateInfo& vertexInput = job->vertexInput;
     vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertexInput.vertexBindingDescriptionCount = static_cast<std::uint32_t>(bindingList.size());
-    vertexInput.pVertexBindingDescriptions = bindingList.data();
-    vertexInput.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(attributes.size());
-    vertexInput.pVertexAttributeDescriptions = attributes.data();
-    VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
-    inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    inputAssembly.topology = topology;
-    VkPipelineViewportStateCreateInfo viewport{};
-    viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport.viewportCount = 1U;
-    viewport.scissorCount = 1U;
-    VkPipelineRasterizationStateCreateInfo raster{};
+    vertexInput.vertexBindingDescriptionCount = static_cast<std::uint32_t>(job->bindings.size());
+    vertexInput.pVertexBindingDescriptions = job->bindings.data();
+    vertexInput.vertexAttributeDescriptionCount = static_cast<std::uint32_t>(job->attributes.size());
+    vertexInput.pVertexAttributeDescriptions = job->attributes.data();
+    job->inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+    job->inputAssembly.topology = inputs.topology;
+    job->viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+    job->viewport.viewportCount = 1U;
+    job->viewport.scissorCount = 1U;
+    const effects::RasterizerDesc& rasterizer = inputs.rasterizer;
+    VkPipelineRasterizationStateCreateInfo& raster = job->raster;
     raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     raster.depthClampEnable = VK_FALSE; // D3D9 clips to the near and far planes (see DeviceD3D12)
     raster.polygonMode =
@@ -4545,13 +4683,16 @@ namespace scfa::gal
     raster.depthBiasClamp = vulkan::PipelineDepthBiasClamp(mDepthBiasClamp, rasterizer.depthBiasClamp);
     raster.depthBiasSlopeFactor = rasterizer.slopeScaledDepthBias;
     raster.lineWidth = 1.0f;
-    VkPipelineMultisampleStateCreateInfo multisample{};
+    const effects::BlendDesc& blend = inputs.blend;
+    VkPipelineMultisampleStateCreateInfo& multisample = job->multisample;
     multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    const VkSampleMask sampleMask = pass.state.sampleMask;
-    multisample.pSampleMask = &sampleMask;
+    job->sampleMask = inputs.sampleMask;
+    multisample.pSampleMask = &job->sampleMask;
     multisample.alphaToCoverageEnable = blend.alphaToCoverage ? VK_TRUE : VK_FALSE;
-    VkPipelineDepthStencilStateCreateInfo depthStencil{};
+    const effects::DepthStencilDesc& depth = inputs.depth;
+    const VkFormat depthFormat = inputs.depthFormat;
+    VkPipelineDepthStencilStateCreateInfo& depthStencil = job->depthStencil;
     depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
     if (depthFormat != VK_FORMAT_UNDEFINED) {
       depthStencil.depthTestEnable = depth.depthEnable ? VK_TRUE : VK_FALSE;
@@ -4571,7 +4712,7 @@ namespace scfa::gal
       depthStencil.front = face(depth.front);
       depthStencil.back = face(depth.back);
     }
-    VkPipelineColorBlendAttachmentState attachment{};
+    VkPipelineColorBlendAttachmentState& attachment = job->attachment;
     attachment.blendEnable = blend.enable ? VK_TRUE : VK_FALSE;
     attachment.srcColorBlendFactor = BlendFactor(blend.srcBlend);
     attachment.dstColorBlendFactor = BlendFactor(blend.destBlend);
@@ -4580,155 +4721,204 @@ namespace scfa::gal
     attachment.dstAlphaBlendFactor = BlendFactor(blend.destBlendAlpha);
     attachment.alphaBlendOp = BlendOp(blend.blendOpAlpha);
     attachment.colorWriteMask = blend.writeMask;
-    VkPipelineColorBlendStateCreateInfo colorBlend{};
+    VkPipelineColorBlendStateCreateInfo& colorBlend = job->colorBlend;
     colorBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    colorBlend.attachmentCount = (colorFormat != VK_FORMAT_UNDEFINED) ? 1U : 0U;
+    colorBlend.attachmentCount = (inputs.colorFormat != VK_FORMAT_UNDEFINED) ? 1U : 0U;
     colorBlend.pAttachments = &attachment;
-    const VkDynamicState dynamicStates[4] = {
-      VK_DYNAMIC_STATE_VIEWPORT,
-      VK_DYNAMIC_STATE_SCISSOR,
-      VK_DYNAMIC_STATE_BLEND_CONSTANTS,
-      VK_DYNAMIC_STATE_STENCIL_REFERENCE,
-    };
-    VkPipelineDynamicStateCreateInfo dynamic{};
-    dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic.dynamicStateCount = 4U;
-    dynamic.pDynamicStates = dynamicStates;
-    VkPipelineRenderingCreateInfo rendering{};
+    job->dynamicStates[0] = VK_DYNAMIC_STATE_VIEWPORT;
+    job->dynamicStates[1] = VK_DYNAMIC_STATE_SCISSOR;
+    job->dynamicStates[2] = VK_DYNAMIC_STATE_BLEND_CONSTANTS;
+    job->dynamicStates[3] = VK_DYNAMIC_STATE_STENCIL_REFERENCE;
+    job->dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+    job->dynamic.dynamicStateCount = 4U;
+    job->dynamic.pDynamicStates = job->dynamicStates;
+    job->colorFormat = inputs.colorFormat;
+    VkPipelineRenderingCreateInfo& rendering = job->rendering;
     rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    rendering.colorAttachmentCount = (colorFormat != VK_FORMAT_UNDEFINED) ? 1U : 0U;
-    rendering.pColorAttachmentFormats = &colorFormat;
+    rendering.colorAttachmentCount = (inputs.colorFormat != VK_FORMAT_UNDEFINED) ? 1U : 0U;
+    rendering.pColorAttachmentFormats = &job->colorFormat;
     rendering.depthAttachmentFormat = depthFormat;
     rendering.stencilAttachmentFormat = vulkan::HasStencil(depthFormat) ? depthFormat : VK_FORMAT_UNDEFINED;
 
-    VkGraphicsPipelineCreateInfo info{};
+    VkGraphicsPipelineCreateInfo& info = job->info;
     info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
     info.pNext = &rendering;
     info.stageCount = stageCount;
     info.pStages = stages;
     info.pVertexInputState = &vertexInput;
-    info.pInputAssemblyState = &inputAssembly;
-    info.pTessellationState = tessellated ? &tessellation : nullptr;
-    info.pViewportState = &viewport;
+    info.pInputAssemblyState = &job->inputAssembly;
+    info.pTessellationState = tessellated ? &job->tessellation : nullptr;
+    info.pViewportState = &job->viewport;
     info.pRasterizationState = &raster;
     info.pMultisampleState = &multisample;
     info.pDepthStencilState = &depthStencil;
     info.pColorBlendState = &colorBlend;
-    info.pDynamicState = &dynamic;
-    info.layout = EffectPipelineLayout();
-    if (defer) {
-      // The job owns copies of every structure the create info points at (the shader modules are the device's and
-      // outlive it: teardown collects pending jobs first). The pipeline cache synchronizes itself.
-      struct Job
-      {
-        VkGraphicsPipelineCreateInfo info{};
-        VkPipelineShaderStageCreateInfo stages[4]{};
-        std::string names[4];
-        VkPipelineTessellationStateCreateInfo tessellation{};
-        VkPipelineVertexInputStateCreateInfo vertexInput{};
-        std::vector<VkVertexInputBindingDescription> bindings;
-        std::vector<VkVertexInputAttributeDescription> attributes;
-        VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
-        VkPipelineViewportStateCreateInfo viewport{};
-        VkPipelineRasterizationStateCreateInfo raster{};
-        VkPipelineMultisampleStateCreateInfo multisample{};
-        VkSampleMask sampleMask = 0U;
-        VkPipelineDepthStencilStateCreateInfo depthStencil{};
-        VkPipelineColorBlendAttachmentState attachment{};
-        VkPipelineColorBlendStateCreateInfo colorBlend{};
-        VkDynamicState dynamicStates[4]{};
-        VkPipelineDynamicStateCreateInfo dynamic{};
-        VkFormat colorFormat = VK_FORMAT_UNDEFINED;
-        VkPipelineRenderingCreateInfo rendering{};
+    info.pDynamicState = &job->dynamic;
+    info.layout = inputs.layout;
+    return job;
+  }
+
+  std::future<VkPipeline> DeviceVulkan::BuildInBackground(
+    std::shared_ptr<PipelineJob> job
+  )
+  {
+    return std::async(std::launch::async, [job = std::move(job), device = mDevice, cache = mPipelineCache, this] {
+      return job->Build(device, cache, mSlowestBuildMs);
+    });
+  }
+
+  void DeviceVulkan::ListPipeline(
+    const PipelineInputs& inputs,
+    const BoundPass& pass
+  )
+  {
+    const VkFormat backBufferFormat = mSwapChains.front().format;
+    if (!gPipelineList || backBufferFormat == VK_FORMAT_UNDEFINED) {
+      return;
+    }
+    ListedPipeline listed;
+    listed.effect = LowerFileName(pass.program->Name());
+    const effects::CompiledEntry* const shaders[4] = {
+      pass.vertexShader, pass.pixelShader, pass.hullShader, pass.domainShader
+    };
+    for (std::size_t stage = 0U; stage < std::size(shaders); ++stage) {
+      if (shaders[stage] != nullptr) {
+        listed.shaders[stage] = pass.program->EntryCall(shaders[stage]->entryName);
+      }
+    }
+    PipelineInputs anyDevice = inputs;
+    if (anyDevice.colorFormat == backBufferFormat) {
+      anyDevice.colorFormat = kOwnFormat;
+    }
+    if (anyDevice.depthFormat == mDepthStencilFormat) {
+      anyDevice.depthFormat = kOwnFormat;
+    }
+    VisitPipelineNumbers(anyDevice, [&]<class Number>(const Number& number) {
+      if constexpr (std::is_same_v<Number, float>) {
+        listed.state.push_back(std::bit_cast<std::uint32_t>(number));
+      } else {
+        listed.state.push_back(static_cast<std::uint32_t>(number));
+      }
+    });
+    mPipelineList.Add(listed);
+  }
+
+  bool DeviceVulkan::CanDrawTo(
+    const VkFormat format,
+    const VkFormatFeatureFlags feature
+  ) const
+  {
+    VkFormatProperties properties{};
+    Vk().vkGetPhysicalDeviceFormatProperties(mPhysical, format, &properties);
+    return format == VK_FORMAT_UNDEFINED || (properties.optimalTilingFeatures & feature) != 0U;
+  }
+
+  void DeviceVulkan::BuildListedPipelines()
+  {
+    const VkFormat backBufferFormat = mSwapChains.front().format;
+    if (
+      !gPipelineList || backBufferFormat == VK_FORMAT_UNDEFINED ||
+      (mPipelineList.Next() == nullptr && mListedPipelines.empty())
+    ) {
+      return;
+    }
+    CollectFinishedPipelines(mListedPipelines, mPipelines);
+    // The game keeps a processor for itself and one for its sound and the system.
+    static const std::size_t atOnce = std::clamp(std::thread::hardware_concurrency(), 4U, 10U) - 2U;
+    constexpr int kLooksPerFrame = 16; // past the ones whose shaders aren't there yet
+    for (int look = 0; look < kLooksPerFrame && mListedPipelines.size() < atOnce; ++look) {
+      const ListedPipeline* const listed = mPipelineList.Next();
+      if (listed == nullptr) {
+        break;
+      }
+      const auto named = mListPrograms.find(listed->effect);
+      const std::shared_ptr<effects::EffectProgram> program =
+        (named != mListPrograms.end()) ? named->second.lock() : nullptr;
+      if (program == nullptr) {
+        mPipelineList.Drop(); // an effect this game doesn't have
+        continue;
+      }
+      BoundPass pass;
+      pass.program = program.get();
+      const effects::CompiledEntry** const shaders[4] = {
+        &pass.vertexShader, &pass.pixelShader, &pass.hullShader, &pass.domainShader
       };
-      auto job = std::make_shared<Job>();
-      for (std::uint32_t stage = 0U; stage < stageCount; ++stage) {
-        job->stages[stage] = stages[stage];
-        job->names[stage] = stages[stage].pName;
-        job->stages[stage].pName = job->names[stage].c_str();
-      }
-      job->tessellation = tessellation;
-      job->bindings = bindingList;
-      job->attributes = attributes;
-      job->vertexInput = vertexInput;
-      job->vertexInput.pVertexBindingDescriptions = job->bindings.data();
-      job->vertexInput.pVertexAttributeDescriptions = job->attributes.data();
-      job->inputAssembly = inputAssembly;
-      job->viewport = viewport;
-      job->raster = raster;
-      job->sampleMask = sampleMask;
-      job->multisample = multisample;
-      job->multisample.pSampleMask = &job->sampleMask;
-      job->depthStencil = depthStencil;
-      job->attachment = attachment;
-      job->colorBlend = colorBlend;
-      job->colorBlend.pAttachments = &job->attachment;
-      std::copy(std::begin(dynamicStates), std::end(dynamicStates), job->dynamicStates);
-      job->dynamic = dynamic;
-      job->dynamic.pDynamicStates = job->dynamicStates;
-      job->colorFormat = colorFormat;
-      job->rendering = rendering;
-      job->rendering.pColorAttachmentFormats = &job->colorFormat;
-      job->info = info;
-      job->info.pNext = &job->rendering;
-      job->info.pStages = job->stages;
-      job->info.pVertexInputState = &job->vertexInput;
-      job->info.pInputAssemblyState = &job->inputAssembly;
-      job->info.pTessellationState = tessellated ? &job->tessellation : nullptr;
-      job->info.pViewportState = &job->viewport;
-      job->info.pRasterizationState = &job->raster;
-      job->info.pMultisampleState = &job->multisample;
-      job->info.pDepthStencilState = &job->depthStencil;
-      job->info.pColorBlendState = &job->colorBlend;
-      job->info.pDynamicState = &job->dynamic;
-      const PFN_vkCreateGraphicsPipelines create = Vk().vkCreateGraphicsPipelines;
-      const VkDevice device = mDevice;
-      const VkPipelineCache cache = mPipelineCache;
-      std::string name = pass.program->Name();
-      const std::uint32_t format = mBoundFormat;
-      mPendingPipelines.emplace(
-        std::move(key.Key()), std::async(std::launch::async, [job, create, device, cache, name, format] {
-        VkPipeline built = VK_NULL_HANDLE;
-        const VkResult made = create(device, cache, 1U, &job->info, nullptr, &built);
-        if (made != VK_SUCCESS) {
-          scfa::Warnf(
-            "Vulkan: pipeline for %s (vertex format %u) failed: %s", name.c_str(), format, vulkan::ResultName(made)
-          );
-          built = VK_NULL_HANDLE; // cached as a failure when taken, as below
+      bool possible = !listed->shaders[0].empty() && (listed->shaders[2].empty() || mTessellationSupported);
+      bool prepared = true;
+      for (std::size_t stage = 0U; stage < std::size(shaders) && possible; ++stage) {
+        if (listed->shaders[stage].empty()) {
+          continue;
         }
-        return built;
-      })
-      );
-      mPipelineDeferred = true;
-      return VK_NULL_HANDLE;
-    }
-    const PipelineSettleTimer settleTimer; // ren_PipelineSettle: an in-place build counts
-    VkPipeline pipeline = VK_NULL_HANDLE;
-    const VkResult result = Vk().vkCreateGraphicsPipelines(mDevice, mPipelineCache, 1U, &info, nullptr, &pipeline);
-    if (result != VK_SUCCESS) {
-      static int logged = 0;
-      if (logged++ < 16) {
-        scfa::Warnf(
-          "Vulkan: pipeline for %s (vertex format %u) failed: %s",
-          pass.program->Name().c_str(),
-          mBoundFormat,
-          vulkan::ResultName(result)
-        );
+        const std::int32_t entry = program->FindEntry(kListStages[stage], listed->shaders[stage]);
+        *shaders[stage] = (entry >= 0) ? program->PreparedShader(static_cast<std::uint32_t>(entry)) : nullptr;
+        possible = entry >= 0 && (*shaders[stage] == nullptr || (*shaders[stage])->succeeded);
+        prepared = prepared && *shaders[stage] != nullptr;
       }
-      pipeline = VK_NULL_HANDLE;
+      if (possible && !prepared) {
+        mPipelineList.Postpone();
+        continue;
+      }
+      PipelineInputs inputs;
+      std::memset(static_cast<void*>(&inputs), 0, sizeof(inputs));
+      std::size_t numbers = 0U;
+      VisitPipelineNumbers(inputs, [&]<class Number>(Number& number) {
+        const std::uint32_t value = (numbers < listed->state.size()) ? listed->state[numbers] : 0U;
+        ++numbers;
+        if constexpr (std::is_same_v<Number, float>) {
+          number = std::bit_cast<float>(value);
+        } else {
+          number = static_cast<Number>(value);
+        }
+      });
+      possible = possible && numbers == listed->state.size();
+      mPipelineList.Drop();
+      if (inputs.colorFormat == kOwnFormat) {
+        inputs.colorFormat = backBufferFormat;
+      }
+      if (inputs.depthFormat == kOwnFormat) {
+        inputs.depthFormat = mDepthStencilFormat;
+      }
+      if (
+        !possible || !CanDrawTo(inputs.colorFormat, VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT) ||
+        !CanDrawTo(inputs.depthFormat, VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
+      ) {
+        continue;
+      }
+      inputs.vertexKey = pass.vertexShader->key;
+      inputs.pixelKey = (pass.pixelShader != nullptr) ? pass.pixelShader->key : 0ULL;
+      inputs.hullKey = (pass.hullShader != nullptr) ? pass.hullShader->key : 0ULL;
+      inputs.domainKey = (pass.domainShader != nullptr) ? pass.domainShader->key : 0ULL;
+      inputs.layout = EffectPipelineLayout();
+      std::string key = PipelineKey(inputs);
+      if (mPipelines.contains(key) || mPendingPipelines.contains(key) || mListedPipelines.contains(key)) {
+        continue;
+      }
+      if (mListedBuilds++ == 0U) {
+        mListStarted = std::chrono::steady_clock::now();
+      }
+      mListedPipelines.emplace(std::move(key), BuildInBackground(MakePipelineJob(inputs, pass)));
     }
-    mPipelines.emplace(std::move(key.Key()), pipeline);
-    return pipeline;
+    if (mPipelineList.Next() == nullptr && mListedPipelines.empty() && mListedBuilds != 0U) {
+      scfa::Logf(
+        "Vulkan: %u listed pipelines built in the background in %.1f s, the slowest in %u ms",
+        mListedBuilds,
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - mListStarted).count(),
+        mSlowestBuildMs.load(std::memory_order_relaxed)
+      );
+      mListedBuilds = 0U;
+    }
   }
 
   void DeviceVulkan::CollectPendingPipelines() noexcept
   {
-    for (auto& [key, pending] : mPendingPipelines) {
-      if (pending.valid()) {
-        mPipelines.emplace(key, TakeBuiltPipeline(pending));
+    for (auto* const builds : {&mPendingPipelines, &mListedPipelines}) {
+      for (auto& [key, pending] : *builds) {
+        if (pending.valid()) {
+          mPipelines.emplace(key, TakeBuiltPipeline(pending));
+        }
       }
+      builds->clear();
     }
-    mPendingPipelines.clear();
   }
 
   bool DeviceVulkan::PrepareDraw(
@@ -4815,6 +5005,9 @@ namespace scfa::gal
     if (pipeline == VK_NULL_HANDLE) {
       // Waiting for a worker's pipeline (ren_AsyncPipelines) is expected, not the broken pass the warning reports.
       ++(mPipelineDeferred ? mDeferredDraws : mSkippedDraws);
+      if (mPipelineDeferred) {
+        SCFA_PROFILE_COUNT("pipelines.waitingdraws", 1);
+      }
       return false;
     }
     BeginRendering();

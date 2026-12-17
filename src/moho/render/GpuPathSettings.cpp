@@ -15,6 +15,7 @@
 #include "scfa/gal/GpuDriven.h"
 #include "scfa/gal/PipelineDefer.h"
 #include "scfa/gal/PipelineDiskCache.h"
+#include "scfa/gal/PipelineList.h"
 #include "scfa/gal/PlacedResources.h"
 #include "moho/console/CConCommand.h"
 #include "moho/render/ProjectileIconRenderer.h"
@@ -90,6 +91,15 @@ namespace moho
       "frame, and past that 16 build at once (1, the default): a longer frame instead of a black one and units "
       "popping in; 0 lets those draws wait for workers as any other.",
       &scfa::gal::gPipelineSettle
+    );
+
+    /** Added in our engine implementation: `ren_PipelineList` (see scfa/gal/PipelineList.h). */
+    TConVar<bool> gTConVar_ren_PipelineList(
+      "ren_PipelineList",
+      "Vulkan: the pipelines a match draws with are built on worker threads while the player is still in the menus, "
+      "from the game's list of them and the player's own of what it lacked (1, the default), or each when a draw first "
+      "needs it, which leaves the draw out until then (0).",
+      &scfa::gal::gPipelineList
     );
 
     /**

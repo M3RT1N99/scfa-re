@@ -102,6 +102,21 @@ namespace scfa::gal::effects
      */
     [[nodiscard]] const CompiledEntry& Shader(std::uint32_t entry);
 
+    /**
+     * Added in our engine implementation (ren_PipelineList): how the effect calls the entry `name`, without spaces:
+     * "NormalMappedPS(true,0)". That stays the same when the effect gets or loses others; their names are numbered.
+     */
+    [[nodiscard]] std::string EntryCall(std::string_view name) const;
+
+    /** Added in our engine implementation (ren_PipelineList): index of the entry the effect calls so, or -1. */
+    [[nodiscard]] std::int32_t FindEntry(ShaderStage stage, std::string_view call) const;
+
+    /**
+     * Added in our engine implementation (ren_PipelineList): the entry when it is compiled or read already (its
+     * compile may have failed), null otherwise. Never waits and starts nothing.
+     */
+    [[nodiscard]] const CompiledEntry* PreparedShader(std::uint32_t entry);
+
     /** Compiles every entry now (SCFA_SHADER_PRECOMPILE=1). */
     void CompileAll();
 

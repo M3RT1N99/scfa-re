@@ -20,6 +20,8 @@
 // Selected with /vulkan; any failure in `Setup` throws a gal Error and
 // CScApp::CreateDevice falls back to Direct3D 9.
 
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include "scfa/gal/backends/vulkan/PipelineCacheVulkan.h"
 #include <deque>
@@ -42,6 +44,7 @@
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/OutputContext.hpp"
+#include "scfa/gal/PipelineList.h"
 #include "scfa/gal/backends/common/PipelineMemo.h"
 #include "scfa/gal/backends/common/UsedTextureTable.h"
 #include "scfa/gal/backends/common/WindowsCursor.h"
@@ -424,6 +427,19 @@ namespace scfa::gal
     [[nodiscard]] VkShaderModule ModuleFor(const effects::CompiledEntry& entry, const effects::CompiledEntry* vertex);
     [[nodiscard]] const effects::SpirvInterface& InterfaceOf(const effects::CompiledEntry& entry);
     [[nodiscard]] VkPipeline PipelineFor(const BoundPass& pass, VkPrimitiveTopology topology);
+    struct PipelineInputs;
+    struct PipelineJob;
+    /** The key of mPipelines and mPendingPipelines. */
+    [[nodiscard]] std::string PipelineKey(const PipelineInputs& inputs) const;
+    /** The pipeline `inputs` describe, ready to build; `pass` has their shaders and program. */
+    [[nodiscard]] std::shared_ptr<PipelineJob> MakePipelineJob(const PipelineInputs& inputs, const BoundPass& pass);
+    [[nodiscard]] std::future<VkPipeline> BuildInBackground(std::shared_ptr<PipelineJob> job);
+    /** Added in our engine implementation (ren_PipelineList): tells the player's list of a pipeline a draw needed. */
+    void ListPipeline(const PipelineInputs& inputs, const BoundPass& pass);
+    /** Added in our engine implementation (ren_PipelineList): starts the next listed builds, once a frame. */
+    void BuildListedPipelines();
+    /** Whether the device can draw to `format`, or there is none. */
+    [[nodiscard]] bool CanDrawTo(VkFormat format, VkFormatFeatureFlags feature) const;
     [[nodiscard]] bool PrepareDraw(std::uint32_t topologyToken, bool indexed);
     [[nodiscard]] VkImageView
     TargetView(VkFormat& format, vulkan::TrackedImage*& image, std::uint32_t& width, std::uint32_t& height);
@@ -508,6 +524,14 @@ namespace scfa::gal
     // worker threads, by key.
     std::unordered_map<std::string, std::future<VkPipeline>> mPendingPipelines;
     void CollectPendingPipelines() noexcept;
+    // Added in our engine implementation (ren_PipelineList, scfa/gal/PipelineList.h): the listed pipelines' builds
+    // have their own places, so that they never keep a draw's from starting.
+    PipelineList mPipelineList;
+    std::unordered_map<std::string, std::future<VkPipeline>> mListedPipelines;
+    std::unordered_map<std::string, std::weak_ptr<effects::EffectProgram>> mListPrograms; // by the effect's file name
+    std::chrono::steady_clock::time_point mListStarted{};
+    std::uint32_t mListedBuilds = 0;               // since mListStarted
+    std::atomic<std::uint32_t> mSlowestBuildMs{0}; // of all pipelines since the device was made
     /** Everything mPipelines' string key is built from; see PipelineMemo. */
     struct PipelineInputs
     {

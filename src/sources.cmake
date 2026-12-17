@@ -109,6 +109,7 @@ set(SCFA_ENGINE_SOURCES
   scfa/gal/backends/vulkan/RayTracingVulkan.cpp
   scfa/gal/backends/vulkan/PipelineCacheVulkan.cpp
   scfa/gal/PipelineDiskCache.cpp
+  scfa/gal/PipelineList.cpp
   scfa/gal/backends/dxgi/DxgiFactory.cpp
   scfa/gal/backends/dxgi/DxgiSwapChain.cpp
   ${SCFA_DEPENDENCIES_DIR}/FX11/d3dxGlobal.cpp

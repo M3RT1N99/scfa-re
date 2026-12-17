@@ -1895,7 +1895,7 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
           // The Direct3D 9 alpha test is part of the pixel entry: one per test.
           const std::optional<AlphaTestDesc> alphaTest = (stage == ShaderStage::Pixel) ? pass.alphaTest : std::nullopt;
           const std::string alphaTestKey = alphaTest.has_value()
-            ? "|alphatest " + std::to_string(alphaTest->func) + " " + std::to_string(alphaTest->ref)
+            ? "|alphatest(" + std::to_string(alphaTest->func) + "," + std::to_string(alphaTest->ref) + ")"
             : std::string();
           const auto key = std::make_tuple(stage, reference->function, arguments + alphaTestKey);
           const auto known = entryNames.find(key);
@@ -2033,7 +2033,7 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
               "    return scfa_output;\n}\n";
           }
 
-          modern.entries.push_back(ShaderEntry{stage, function.name, arguments, name});
+          modern.entries.push_back(ShaderEntry{stage, function.name, arguments, name, alphaTestKey});
           entryNames.emplace(key, name);
           reference->entry = name;
         }
