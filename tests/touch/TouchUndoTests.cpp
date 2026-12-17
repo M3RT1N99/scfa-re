@@ -19,19 +19,19 @@ namespace
 
 TEST_F(
   UndoFixture,
-  UndoThePillShowsForThreeSecondsAfterAnOrderWithItsTimeLeft
+  UndoThePillShowsForFiveSecondsAfterAnOrderWithItsTimeLeft
 )
 {
   // No order yet.
   EXPECT_FALSE(undo.Showing(0));
   undo.Ordered(1, 1000);
   EXPECT_TRUE(undo.Showing(1000));
-  EXPECT_TRUE(undo.Showing(3999));
-  EXPECT_FALSE(undo.Showing(4000));
+  EXPECT_TRUE(undo.Showing(5999));
+  EXPECT_FALSE(undo.Showing(6000));
   EXPECT_NEAR(undo.Left(1000), 1, 0);
-  EXPECT_NEAR(undo.Left(2500), 0.5f, 1e-6);
-  EXPECT_NEAR(undo.Left(4000), 0, 0);
-  EXPECT_EQ(undo.Tap(4000), 0);
+  EXPECT_NEAR(undo.Left(3500), 0.5f, 1e-6);
+  EXPECT_NEAR(undo.Left(6000), 0, 0);
+  EXPECT_EQ(undo.Tap(6000), 0);
 }
 
 TEST_F(
@@ -41,8 +41,8 @@ TEST_F(
 {
   undo.Ordered(1, 1000);
   undo.Ordered(2, 2500);
-  EXPECT_TRUE(undo.Showing(5000));
-  EXPECT_EQ(undo.Tap(5000), 2);
+  EXPECT_TRUE(undo.Showing(7000));
+  EXPECT_EQ(undo.Tap(7000), 2);
 }
 
 TEST_F(
@@ -52,8 +52,8 @@ TEST_F(
 {
   undo.Ordered(1, 1000);
   undo.Ordered(1, 1300);
-  EXPECT_TRUE(undo.Showing(3999));
-  EXPECT_FALSE(undo.Showing(4000));
+  EXPECT_TRUE(undo.Showing(5999));
+  EXPECT_FALSE(undo.Showing(6000));
 }
 
 TEST_F(
@@ -100,18 +100,18 @@ TEST_F(
 
 TEST_F(
   UndoFixture,
-  UndoATappedPillStaysWhileItWaitsPastItsThreeSeconds
+  UndoATappedPillStaysWhileItWaitsPastItsTime
 )
 {
   // The undo waits for the sim to take the gesture first, a network game's lag.
   undo.Ordered(4, 0);
-  EXPECT_EQ(undo.Tap(2900), 4);
-  EXPECT_TRUE(undo.Showing(3500));
+  EXPECT_EQ(undo.Tap(4900), 4);
+  EXPECT_TRUE(undo.Showing(5500));
   EXPECT_TRUE(undo.Waiting());
   // Tapped already.
-  EXPECT_EQ(undo.Tap(3500), 0);
+  EXPECT_EQ(undo.Tap(5500), 0);
   undo.Undone(4);
-  EXPECT_FALSE(undo.Showing(3600));
+  EXPECT_FALSE(undo.Showing(5600));
 }
 
 TEST_F(
@@ -160,8 +160,8 @@ TEST_F(
   // Not tapped.
   EXPECT_FALSE(undo.Waiting());
   EXPECT_NEAR(undo.Left(5000), 1, 0);
-  EXPECT_TRUE(undo.Showing(7999));
-  EXPECT_FALSE(undo.Showing(8000));
+  EXPECT_TRUE(undo.Showing(9999));
+  EXPECT_FALSE(undo.Showing(10000));
   // Tapped again.
   EXPECT_EQ(undo.Tap(6000), 7);
   EXPECT_TRUE(undo.Waiting());

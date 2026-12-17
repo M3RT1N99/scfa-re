@@ -343,23 +343,6 @@ namespace moho::griff::undo
     return Way::kNone;
   }
 
-  /// Whether taking a gesture back saves more than the player's own next order: the gesture replaced a queue (`before`,
-  /// as it began) that held a building to give back.
-  [[nodiscard]] inline bool SavesWork(
-    const std::vector<Entry>& before
-  )
-  {
-    std::size_t back = 0;
-    for (const Entry& entry : before) {
-      const Way way = WayOf(entry);
-      if (way == Way::kBuild) {
-        return true;
-      }
-      back += way != Way::kNone ? 1 : 0;
-    }
-    return back >= 2;
-  }
-
   /// What a record of the undo's holds (the game's Record): a gesture's orders, which its undo takes back by FAF's
   /// clicks once the sim took them; or what a gesture of Griff's own threw away that ordered nothing, which its undo
   /// puts back at the tap: the draft the cross or two fingers' tap dropped, the units of a control group a rest stored

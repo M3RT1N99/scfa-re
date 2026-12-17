@@ -127,7 +127,7 @@ A draft holds 30 plans at most. Another build icon takes its building for the ne
 
 ### The undo
 
-For 3 s after a gesture whose undo would save work, an Undo button stands on the rail, and a tap takes the gesture's orders back (`src/platform/touch/Undo.h`, `src/moho/ui/GriffUndo.h`). The game offers it after a gesture that replaced a queue holding a building or two orders or more, and after the draft's tick; and it offers it for two things of Griff's own that order nothing: a draft of two plans or more that the cross or two fingers dropped, which comes back, and a group that a rest stored over other units, which gets them back.
+For 5 s after a gesture that gave an order, an Undo button stands on the rail, and a tap takes the gesture's orders back (`src/platform/touch/Undo.h`, `src/moho/ui/GriffUndo.h`): units that had nothing to do before it stop, the others go on with what they had. It is offered after the draft's tick too, and for two things of Griff's own that order nothing: a draft of two plans or more that the cross or two fingers dropped, which comes back, and a group that a rest stored over other units, which gets them back.
 
 The undo uses FAF's own inputs: each of the gesture's orders is taken out of its units' queues as FAF's Shift+Ctrl right click on its waypoint takes it, and a queue the gesture replaced is given again order by order, queued. Where FAF can't give an order again or take it out, a hint says the undo went only in part. There is one level: a new gesture's undo replaces the last, and any other order ends it.
 

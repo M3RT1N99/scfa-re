@@ -748,9 +748,10 @@ namespace
 
   /// The gesture whose orders are watched (WatchOrders to EndWatch), by its number (0: none): the selection's units as
   /// it began (none for the tap ladder's attack-move, which `joins` the move's record and notes its orders there),
-  /// whether it is the draft's tick, whose orders always offer their undo, whether its orders went to units it knew no
-  /// queue of (not selected as it began), the units its Guards went to, the upgrades FAF ordered them for those Guards
-  /// (AssistsUpgrade), whether it ordered at all, and the groups its orders took units from (GroupOrdered).
+  /// whether it is the draft's tick, which makes no group of its units (GroupOrdered), whether its orders went to units
+  /// it knew no queue of (not selected as it began), the units its Guards went to, the upgrades FAF ordered them for
+  /// those Guards (AssistsUpgrade), whether it ordered at all, and the groups its orders took units from
+  /// (GroupOrdered).
   struct Watch
   {
     int number = 0;
@@ -770,14 +771,14 @@ namespace
   /// What a record's undo puts back: a gesture's orders, or what a gesture of Griff's own threw away (Offer).
   using moho::griff::undo::Kept;
 
-  /// The last gesture that ordered where its undo saves work (SavesWork), which the undo's button takes back: its
-  /// number (0: none), whether the button asked for its undo, which comes once the sim took the gesture and no clicks
-  /// run, its units as it began with what its orders did to their queues, whether it ordered units it knew no queue of,
-  /// the units its Guards went to and the upgrades FAF ordered for them; the watches it holds (the tap ladder's
-  /// attack-move joins the move's) and the groups their orders took units from, where an undo that takes all of it back
-  /// puts them again (moho::griff::groups::Book::Undone). One level: the next gesture's replaces it, and any other
-  /// order ends it. A record of Griff's own holds what its gesture threw away instead (`kept`): the draft as it was,
-  /// with its buildings' blueprints; a control group's number and the units it held.
+  /// The last gesture that ordered, which the undo's button takes back: its number (0: none), whether the button asked
+  /// for its undo, which comes once the sim took the gesture and no clicks run, its units as it began with what its
+  /// orders did to their queues, whether it ordered units it knew no queue of, the units its Guards went to and the
+  /// upgrades FAF ordered for them; the watches it holds (the tap ladder's attack-move joins the move's) and the groups
+  /// their orders took units from, where an undo that takes all of it back puts them again
+  /// (moho::griff::groups::Book::Undone). One level: the next gesture's replaces it, and any other order ends it. A
+  /// record of Griff's own holds what its gesture threw away instead (`kept`): the draft as it was, with its buildings'
+  /// blueprints; a control group's number and the units it held.
   struct Record
   {
     int number = 0;
@@ -2637,22 +2638,8 @@ namespace
 
   // --- The watch over a gesture's orders -----------------------------------------------------------------------------
 
-  /// Whether a gesture's undo saves the player work (moho::griff::undo::SavesWork): the draft's tick does, and an order
-  /// that replaced a queue of one of its units that held a building or two orders or more, as the gesture began.
-  [[nodiscard]] bool SavesWork(
-    const bool tick,
-    const std::unordered_map<int, Stored>& stored
-  )
-  {
-    return tick || std::any_of(stored.begin(), stored.end(), [](const auto& item) {
-      const Stored& kept = item.second;
-      return (kept.own.replaced && moho::griff::undo::SavesWork(kept.own.before)) ||
-        (kept.route.replaced && moho::griff::undo::SavesWork(kept.route.before));
-    });
-  }
-
-  /// The watched gesture is over: if it ordered, and its undo saves work, it is the record the undo's button takes back
-  /// from now on, one level, and the touch layer hears of it (kSaidOrdered).
+  /// The watched gesture is over: if it ordered, it is the record the undo's button takes back from now on, one level,
+  /// and the touch layer hears of it (kSaidOrdered).
   void EndWatch()
   {
     if (gWatch.number == 0) {
@@ -2664,10 +2651,6 @@ namespace
       return;
     }
     const bool joined = watch.joins && OrdersRecorded();
-    if (!joined && !SavesWork(watch.tick, watch.stored)) {
-      EndRecord();
-      return;
-    }
     if (!joined) {
       DropRecord();
       gRecord.number = ++gRecords;
@@ -4927,8 +4910,7 @@ namespace
       }
       clicks.appendAll = plus != 0;
       clicks.finish = &FinishCommit;
-      // The builders CommitBegin selected are the tick's units: their queues as they are now, for its undo, which the
-      // tick always offers.
+      // The builders CommitBegin selected are the tick's units: their queues as they are now, for its undo.
       gCommitWatch = WatchOrders(false);
       gWatch.tick = gCommitWatch != 0;
       StartClicks(std::move(clicks));

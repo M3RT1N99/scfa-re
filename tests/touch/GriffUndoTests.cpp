@@ -1635,29 +1635,6 @@ TEST(
   EXPECT_EQ(AimedClick(Landing::kHover, 640, 300, 640, 300), Aim::kAtAim);
 }
 
-// Griff offers the undo only where it saves the player work: a replaced queue that held a building to give back, or two
-// orders or more that come back. Idle units, one move, one assist, an attack-move (its script and its AggressiveMove
-// are one order) and a factory's own builds, which no click brings back, offer none.
-TEST(
-  GriffUndo,
-  SavesWorkOnlyForABuildingOrTwoOrdersThatComeBack
-)
-{
-  using moho::griff::undo::SavesWork;
-  EXPECT_FALSE(SavesWork({}));
-  EXPECT_FALSE(SavesWork({Order(3, "Move", 10, 10)}));
-  EXPECT_FALSE(SavesWork({On(Order(3, "Guard", 10, 10), 40)}));
-  EXPECT_FALSE(SavesWork({AttackMoveScript(3, 30, 30), Order(kSimId, "AggressiveMove", 30, 30)}));
-  EXPECT_FALSE(
-    SavesWork({Named(Order(3, "BuildFactory", 0, 0), "uel0105"), Named(Order(4, "BuildFactory", 0, 0), "uel0105")})
-  );
-  EXPECT_FALSE(SavesWork({Order(3, "Move", 10, 10), Order(4, "Stop", 0, 0)}));
-  EXPECT_TRUE(SavesWork({Named(Order(3, "BuildMobile", 10, 10), "ueb1101")}));
-  EXPECT_TRUE(SavesWork({Order(3, "Move", 10, 10), Order(4, "Move", 20, 20)}));
-  EXPECT_TRUE(SavesWork({Order(3, "Patrol", 10, 10), Order(4, "Patrol", 20, 20)}));
-  EXPECT_TRUE(SavesWork({On(Order(3, "Reclaim", 10, 10), 51), On(Order(4, "Reclaim", 12, 10), 52)}));
-}
-
 // A draft the cross or two fingers' tap dropped is a record of Griff's own, which orders nothing: offered from two
 // plans on, as one plan comes back by a tap.
 TEST(
