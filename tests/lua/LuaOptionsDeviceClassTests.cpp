@@ -35,6 +35,14 @@ namespace
           GetFromCurrentProfile = function(field) return profile and Copy(profile[field]) end,
           SetToCurrentProfile = function(field, data) if profile then profile[field] = Copy(data) end end,
         }
+        -- What applies the options, the start arguments, and what one Lua state leaves the next.
+        function SetCurrent(wanted) Prefs.SetToCurrentProfile('options', wanted) end
+        applied = 0
+        function Apply() applied = applied + 1 end
+        arguments, frontEnd = {}, {}
+        function HasCommandLineArg(name) return arguments[name] end
+        function GetFrontEndData(key) return frontEnd[key] end
+        function SetFrontEndData(key, value) frontEnd[key] = value end
         -- FAF's optionslogic.lua: the options, their items by key, and GetCurrent, which stores missing defaults.
         local options = {
           video = { items = {
@@ -70,14 +78,7 @@ namespace
           return current
         end
         function SetValue() end
-        function SetCustomData() end
-        function SetCurrent(wanted) Prefs.SetToCurrentProfile('options', wanted) end
-        applied = 0
-        function Apply() applied = applied + 1 end
-        arguments, frontEnd = {}, {}
-        function HasCommandLineArg(name) return arguments[name] end
-        function GetFrontEndData(key) return frontEnd[key] end
-        function SetFrontEndData(key, value) frontEnd[key] = value end
+        function SetCustomData(key, custom, default) optionItemMap[key].default = default end
         -- The engine (RenderFeatures.cpp): two registered entries and the options that start by the class.
         api, class, olderProfile = 'vulkan', 'low', 'medium'
         local starting = {
@@ -156,6 +157,18 @@ namespace
     Run("class = 'low' api = 'vulkan' profile = {} GetCurrent()");
     Run("profile.options.fidelity = 2 class = 'lowest' api = 'd3d12'");
     EXPECT_EQ(Str("return Held()"), "0 fps60 false false 2");
+  }
+
+  // The engine sets the entry up itself before the options are read, with one default for every device
+  // (SetupFidelitySettings).
+  TEST_F(
+    LuaOptionsDeviceClass,
+    TheEnginesOwnDefaultGivesWayToTheClasses
+  )
+  {
+    Run("class = 'lowest' SetCustomData('fidelity', {}, 1)");
+    EXPECT_EQ(Num("return optionItemMap.fidelity.default"), 0.0);
+    EXPECT_EQ(Str("return Held()"), "0 fps60 false false 0");
   }
 
   // "Reset to defaults" reads the items' defaults.
