@@ -531,6 +531,7 @@ namespace scfa::gal
     // have their own places, so that they never keep a draw's from starting.
     PipelineList mPipelineList;
     PipelineBuildWatch mBuildWatch;
+    std::mutex mOneBuild; // kOnePipelineAtATime
     std::chrono::steady_clock::time_point mBuildsWatched{};
     std::int32_t mListFidelity = -1; // what mPipelineList was sorted for
     std::unordered_map<std::string, std::future<VkPipeline>> mListedPipelines;

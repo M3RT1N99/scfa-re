@@ -4843,6 +4843,10 @@ namespace scfa::gal
   )
   {
     return std::async(std::launch::async, [job = std::move(job), device = mDevice, cache = mPipelineCache, this] {
+      std::unique_lock<std::mutex> alone(mOneBuild, std::defer_lock);
+      if (kOnePipelineAtATime) {
+        alone.lock();
+      }
       return job->Build(device, cache, mBuildWatch, mSlowestBuildMs);
     });
   }
@@ -4932,8 +4936,7 @@ namespace scfa::gal
       }
     }
     // The game keeps a processor for itself and one for its sound and the system.
-    static const std::size_t atOnce =
-      kOnePipelineAtATime ? 1U : std::clamp(std::thread::hardware_concurrency(), 4U, 10U) - 2U;
+    static const std::size_t atOnce = std::clamp(std::thread::hardware_concurrency(), 4U, 10U) - 2U;
     constexpr int kLooksPerFrame = 16; // past the ones whose shaders aren't there yet, or of another fidelity
     for (int look = 0; look < kLooksPerFrame && mListedPipelines.size() < atOnce; ++look) {
       const ListedPipeline* const listed = mPipelineList.Next();

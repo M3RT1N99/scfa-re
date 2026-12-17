@@ -26,13 +26,13 @@ namespace scfa::gal
   inline bool gAsyncPipelines = true;
 
   /**
-   * One pipeline builds at a time in the background: on a phone, whose driver may need the memory of several for one,
-   * and where PipelineBuildWatch.h can then tell which one it was.
+   * The background builds run one after the other: on a phone, whose driver may need the memory of several for one, and
+   * where PipelineBuildWatch.h can then tell which one it was.
    */
   inline constexpr bool kOnePipelineAtATime = SCFA_PLATFORM_ANDROID != 0;
 
   /** Pipelines building at once at most; a draw that finds them all busy is skipped and asks again next frame. */
-  inline constexpr unsigned kMaxPendingPipelines = kOnePipelineAtATime ? 1U : 4U;
+  inline constexpr unsigned kMaxPendingPipelines = 4U;
 
   /** How many PipelineDeferScope are open (render thread only). */
   inline int gPipelineDeferDepth = 0;
@@ -61,7 +61,7 @@ namespace scfa::gal
   inline std::int64_t gPipelineSettleSpentUs = 0; // this frame (render thread)
 
   /** Pipelines building at once while settling: the draws past the budget get theirs a few frames sooner. */
-  inline constexpr unsigned kMaxPendingPipelinesSettling = kOnePipelineAtATime ? 1U : 16U;
+  inline constexpr unsigned kMaxPendingPipelinesSettling = 16U;
 
   /** The world's pipelines were all replaced (an effect created, the world frame's format changed). */
   inline void SettlePipelines() noexcept
