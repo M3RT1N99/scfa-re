@@ -230,7 +230,7 @@ final class PcShare {
                 throw e; // FileNotFoundException: the phone's storage won't take the file
             } catch (IOException e) {
                 if (SystemClock.elapsedRealtime() - heard.get() >= PATIENCE_MS) {
-                    throw e;
+                    throw new IOException("the computer no longer answers", e);
                 }
                 if (out.length() > before) {
                     attempt = 0;
