@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <string>
@@ -27,7 +28,10 @@ namespace scfa::gal
     Never,       // and again
   };
 
-  /** The record of one device's builds (any thread). Pipelines are told by their lines (PipelineList.h). */
+  /**
+   * The record of one device's builds (any thread). Pipelines are told by their lines (PipelineList.h); a failure
+   * counts for every pipeline with the same shaders, as those are what the driver's compiler works on.
+   */
   class PipelineBuildWatch
   {
   public:
@@ -68,6 +72,6 @@ namespace scfa::gal
     std::string mPath;
     std::string mDriver;
     std::map<std::string, Build> mBuilding;
-    std::map<std::string, std::uint32_t> mFailed; // how often
+    std::map<std::string, std::uint32_t, std::less<>> mFailed; // how often, by the line's shaders
   };
 } // namespace scfa::gal

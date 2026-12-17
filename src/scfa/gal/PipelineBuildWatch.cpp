@@ -25,6 +25,18 @@ namespace scfa::gal
     {
       return line.starts_with(mark) ? line.substr(mark.size()) : std::string_view{};
     }
+
+    /** The line's first five words: the effect and its shaders. */
+    std::string_view ShadersOf(
+      const std::string_view line
+    )
+    {
+      std::size_t end = 0U;
+      for (int word = 0; word < 5 && end != std::string_view::npos; ++word) {
+        end = line.find(' ', (word == 0) ? 0U : end + 1U);
+      }
+      return line.substr(0U, end);
+    }
   } // namespace
 
   std::vector<std::string> PipelineBuildWatch::Open(
@@ -45,7 +57,7 @@ namespace scfa::gal
     }
     while (std::getline(file, line)) {
       if (const std::string_view pipeline = After(line, kBuilding); !pipeline.empty()) {
-        ++mFailed[std::string(pipeline)];
+        ++mFailed[std::string(ShadersOf(pipeline))];
         endedIn.emplace_back(pipeline);
       } else if (std::string_view failed = After(line, kFailed); !failed.empty()) {
         std::uint32_t times = 0U;
@@ -68,7 +80,7 @@ namespace scfa::gal
   ) const
   {
     const std::lock_guard<std::mutex> lock(mMutex);
-    const auto found = mFailed.find(line);
+    const auto found = mFailed.find(ShadersOf(line));
     if (found == mFailed.end()) {
       return PipelineBuildWay::Normal;
     }
@@ -106,7 +118,7 @@ namespace scfa::gal
       }
       building->second.blamed = true;
     }
-    ++mFailed[line];
+    ++mFailed[std::string(ShadersOf(line))];
     Write();
   }
 
@@ -123,7 +135,7 @@ namespace scfa::gal
       return {};
     }
     build.blamed = true;
-    ++mFailed[line];
+    ++mFailed[std::string(ShadersOf(line))];
     Write();
     return line;
   }

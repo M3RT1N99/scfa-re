@@ -87,6 +87,19 @@ TEST_F(
 
 TEST_F(
   PipelineBuildWatchTest,
+  TheSameShadersCountTogether
+)
+{
+  RunThatEndsIn(kTree);
+  PipelineBuildWatch next;
+  next.Open(mPath, "driver 1");
+  EXPECT_EQ(next.WayFor("mesh.fx VertexNormalVS() NormalMappedPS(true) - - 24 44 1"), PipelineBuildWay::Unoptimized);
+  EXPECT_EQ(next.WayFor("mesh.fx VertexNormalVS() NormalMappedPS(false) - - 23 0"), PipelineBuildWay::Normal);
+  EXPECT_EQ(next.WayFor("mesh.fx VertexNormalVS()"), PipelineBuildWay::Normal);
+}
+
+TEST_F(
+  PipelineBuildWatchTest,
   AnotherDriverStartsAnew
 )
 {
