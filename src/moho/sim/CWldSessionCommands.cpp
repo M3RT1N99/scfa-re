@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. Source-available; see LICENSE.
 #include "moho/sim/CWldSessionPrivate.h"
 #include "moho/sim/PlannedFactoryProxy.h"
+#include "moho/sim/ScriptOrderRoute.h"
 
 #include <utility>
 
@@ -1423,6 +1424,23 @@ namespace moho
       }
     }
 
+    /**
+     * A move or an attack-move of factories is their rally point: the ground at the cursor, whatever stands there. The
+     * right button's order and the orders panel's attack-move both end here.
+     */
+    template <typename TFactories>
+    void IssueRallyPoint(
+      const TFactories& factories,
+      const EUnitCommandType moveCommand,
+      const moho::math::Vector3f& dragWorldPos,
+      const bool clearQueue
+    )
+    {
+      SSTICommandIssueData commandData(moveCommand);
+      SetGroundTarget(commandData, dragWorldPos);
+      ISSUE_FactoryCommand(factories, commandData, clearQueue);
+    }
+
     /** Splits the selection into rally-point holders and everything else. */
     void IssueMoveOrderForDrag(
       CommandModeData& commandMode,
@@ -1476,9 +1494,7 @@ namespace moho
       }
 
       if (!rallyPointUnits.Empty()) {
-        SSTICommandIssueData rallyCommandData(moveCommand);
-        SetGroundTarget(rallyCommandData, dragWorldPos);
-        ISSUE_FactoryCommand(rallyPointUnits, rallyCommandData, clearQueue);
+        IssueRallyPoint(rallyPointUnits, moveCommand, dragWorldPos, clearQueue);
       }
     }
 
@@ -1797,7 +1813,8 @@ namespace moho
 
     /**
      * Hands the pending script command to `/lua/user/UserScriptCommand.lua:VerifyScriptCommand` and, when the script
-     * sets `UserValidated`, re-issues it to exactly the units the script listed in `AuthorizedUnits`.
+     * sets `UserValidated`, re-issues it to exactly the units the script listed in `AuthorizedUnits`. Factories alone
+     * get their rally point from an attack-move (`RouteScriptOrder`).
      */
     void IssueScriptCommandForDrag(
       WeakSet<UserEntity>& selection,
@@ -1829,8 +1846,23 @@ namespace moho
         }
       }
 
-      verifyResult.SetNil("AuthorizedUnits");
-      ISSUE_Command(authorizedUnits, commandData, clearQueue);
+      const fa::string structureCategory("STRUCTURE");
+      const fa::string rallyPointCategory("RALLYPOINT");
+      const auto isRallyFactory = [&](const UserUnit* const unit) {
+        return unit != nullptr && unit->IsInCategory(structureCategory) && unit->IsInCategory(rallyPointCategory);
+      };
+      const auto issueRallyPoint = [&](const scfa::fastvector<UserUnit*>& factories) {
+        IssueRallyPoint(factories, EUnitCommandType::UNITCOMMAND_AggressiveMove, dragWorldPos, clearQueue);
+      };
+      const auto issueScript = [&](const scfa::fastvector<UserUnit*>& units) {
+        verifyResult.SetNil("AuthorizedUnits");
+        ISSUE_Command(units, commandData, clearQueue);
+      };
+
+      const LuaPlus::LuaObject taskName = verifyResult["TaskName"];
+      RouteScriptOrder(
+        taskName.IsString() ? taskName.GetString() : "", authorizedUnits, isRallyFactory, issueRallyPoint, issueScript
+      );
     }
 
     /**

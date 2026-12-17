@@ -820,6 +820,8 @@ _scfa_linux_portable_test(scfa_shadow_fit_tests shadow_stable_fit tests/render/S
 _scfa_linux_portable_test(scfa_adapter_pick_tests adapter_pick tests/gal/AdapterPickTests.cpp)
 # The /NUMA node search with the CPU counts large Linux hosts report (issue #639).
 _scfa_linux_portable_test(scfa_numa_node_search_tests numa_node_search tests/sim/NumaNodeSearchTests.cpp)
+# Which units an order of FAF's orders panel goes to: factories alone get an attack-move as their rally point.
+_scfa_linux_portable_test(scfa_script_order_route_tests script_order_route tests/sim/ScriptOrderRouteTests.cpp)
 _scfa_linux_portable_test(scfa_visual_preset_tests visual_preset
   tests/render/VisualPresetTests.cpp src/moho/render/VisualPreset.cpp)
 _scfa_linux_portable_test(scfa_device_class_tests device_class
