@@ -55,6 +55,7 @@
 #include "moho/app/OnlineLauncher.h"
 #include "moho/app/SteamStatus.h"
 #include "moho/app/WinApp.h"
+#include "moho/core/PaceLog.h"
 #include "moho/core/ThreadPlacement.h"
 #include "moho/math/MathReflection.h"
 #include "moho/render/RCamManager.h"
@@ -69,6 +70,7 @@
 #include "moho/task/CTaskThread.h"
 #include "moho/ui/IUIManager.h"
 #include "moho/ui/UiWorldShapes.h"
+#include "platform/Power.h"
 #include "platform/Window.h"
 #if SCFA_SERVER_MODE
 #include "remote/client/OracleGolden.h"
@@ -1526,6 +1528,14 @@ void CScApp::Main()
   }
 
   scfa::diag::FrameSamplerMark(); // debugging aid, off unless SCFA_FRAME_SAMPLER is set
+  // Added in our engine implementation (moho/core/PaceLog.h)
+  if (const std::string pace = moho::PACE_Frame(moho::WLD_GetActiveSession() != nullptr, frameSeconds); !pace.empty()) {
+#if SCFA_PLATFORM_ANDROID // a phone that gets hot slows itself down
+    scfa::Logf("Pace: %s; the phone's heat is %d of 6", pace.c_str(), platform::power::Heat());
+#else
+    scfa::Logf("Pace: %s", pace.c_str());
+#endif
+  }
   // Added in our engine implementation (wld_FrameClock): the clock may follow real time, in network
   // sessions only with wld_FrameClockNetwork. With wld_FrameClockOpening it then drops the session's
   // opening frames (its long first frame of play) from the window once its first tick is on screen;

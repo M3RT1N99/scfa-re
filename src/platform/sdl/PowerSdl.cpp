@@ -7,8 +7,10 @@
 
 #include <SDL3/SDL_power.h>
 
-#if SCFA_PLATFORM_ANDROID // its game modes
+#if SCFA_PLATFORM_ANDROID // its game modes and its heat
 #include <chrono>
+
+#include <android/thermal.h>
 
 #include "platform/posix/AndroidActivity.h"
 #include "scfa/core/utils/Logging.h"
@@ -51,6 +53,12 @@ namespace platform::power
       }
     }
     return mode == kBatterySaver;
+  }
+
+  int Heat() noexcept
+  {
+    static AThermalManager* const manager = AThermal_acquireManager();
+    return manager != nullptr ? static_cast<int>(AThermal_getCurrentThermalStatus(manager)) : -1;
   }
 #endif
 } // namespace platform::power
