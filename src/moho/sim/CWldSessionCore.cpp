@@ -4,6 +4,8 @@
 #include "moho/sim/SimDriver.h"
 #include "moho/sim/SimKeyframe.h"
 #include "moho/sim/CWldSessionPrivate.h"
+
+#include "moho/core/PaceLog.h"
 #include "moho/ui/CUIWorldMesh.h"
 #include "moho/sim/CBackgroundTaskControl.h"
 #include "moho/sim/CWldMap.h"
@@ -1441,6 +1443,7 @@ namespace moho
   )
   {
     const CTimeBarSection beatSection("Sync");
+    const CPaceBeat pace; // Added in our engine implementation
 
     RCamManager* const cameraManager = CAM_GetManager();
     CameraImpl* const worldCamera = cameraManager->GetCamera("WorldCamera");

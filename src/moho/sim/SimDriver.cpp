@@ -5,6 +5,7 @@
 #include "moho/sim/ReplayTimeline.h"
 #include "scfa/core/profiling/Profiler.h"
 #include "platform/Interlocked.h"
+#include "moho/core/PaceLog.h"
 #include "moho/core/ThreadPlacement.h"
 #include "legacy/math/X87Math.h"
 #include "platform/X87Precision.h"
@@ -1074,6 +1075,7 @@ void CSimDriver::ExecuteDispatchStepLocked(
 
   const float dispatchDurationMs = static_cast<float>(dispatchTimer.ElapsedMilliseconds());
   mSimSpeedSamples.Append(dispatchDurationMs);
+  PACE_SimTick(dispatchDurationMs); // Added in our engine implementation
 
   const float medianDispatchMs = mSimSpeedSamples.Median();
   if (!(medianDispatchMs > 0.0f)) {

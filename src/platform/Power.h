@@ -31,4 +31,12 @@ namespace platform::power
     return false;
   }
 #endif
+
+#if SCFA_PLATFORM_ANDROID // no other system says it
+  /**
+   * How hot the phone is, as Android tells its apps: from 0, not at all, to 6, about to switch itself off. From 2 on it
+   * slows the processor down. Negative when it doesn't say.
+   */
+  [[nodiscard]] int Heat() noexcept;
+#endif
 } // namespace platform::power

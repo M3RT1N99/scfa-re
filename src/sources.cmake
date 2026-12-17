@@ -411,6 +411,7 @@ set(SCFA_ENGINE_SOURCES
   moho/containers/SCoordsVec2TypeInfo.cpp
   moho/core/PartSlab.cpp
   moho/core/Thread.cpp
+  moho/core/PaceLog.cpp
   moho/core/ThreadPlacement.cpp
   moho/core/CpuBudget.cpp
   moho/math/GridPos.cpp

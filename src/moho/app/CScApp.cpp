@@ -55,6 +55,7 @@
 #include "moho/app/OnlineLauncher.h"
 #include "moho/app/SteamStatus.h"
 #include "moho/app/WinApp.h"
+#include "moho/core/PaceLog.h"
 #include "moho/core/ThreadPlacement.h"
 #include "moho/math/MathReflection.h"
 #include "moho/render/RCamManager.h"
@@ -69,6 +70,7 @@
 #include "moho/task/CTaskThread.h"
 #include "moho/ui/IUIManager.h"
 #include "moho/ui/UiWorldShapes.h"
+#include "platform/Power.h"
 #include "platform/Window.h"
 #if SCFA_SERVER_MODE
 #include "remote/client/OracleGolden.h"
@@ -1531,6 +1533,29 @@ void CScApp::Main()
   moho::KeepToFastCores();
 #endif
 
+  // Added in our engine implementation (moho/core/PaceLog.h)
+  const std::string pace = moho::PACE_Frame(moho::WLD_GetActiveSession() != nullptr, frameSeconds);
+  if (!pace.empty()) {
+#if SCFA_PLATFORM_ANDROID // a phone that gets hot slows itself down
+    scfa::Logf("Pace: %s; the phone's heat is %d of 6", pace.c_str(), platform::power::Heat());
+#else
+    scfa::Logf("Pace: %s", pace.c_str());
+#endif
+  }
+#if SCFA_PLATFORM_ANDROID // the test app alone: a replay's minutes take turns, so that its log compares the cores
+  {
+    static bool sFast = true;
+    const moho::CWldSession* const watched = moho::WLD_GetActiveSession();
+    const bool replay = watched != nullptr && watched->IsReplay;
+    const bool fast = !replay || (pace.empty() ? sFast : !sFast);
+    if (fast != sFast) {
+      sFast = fast;
+      moho::CON_Execute(fast ? "sys_FastCores 1" : "sys_FastCores 0");
+      moho::CON_Execute(fast ? "sim_Workers 2" : "sim_Workers 4");
+      scfa::Logf("CoresTest: from now on %s", fast ? "the fast cores, 2 sim workers" : "all cores, 4 sim workers");
+    }
+  }
+#endif
   // Added in our engine implementation (wld_FrameClock): the clock may follow real time, in network
   // sessions only with wld_FrameClockNetwork. With wld_FrameClockOpening it then drops the session's
   // opening frames (its long first frame of play) from the window once its first tick is on screen;
