@@ -25,14 +25,14 @@
     <string name="unpack_failed">Unpacking failed: %1$s</string>
     <string name="download_failed">Download failed: %1$s</string>
     <string name="from_computer">From a computer</string>
-    <string name="from_computer_hint">Both kinds over Wi-Fi: in the game on the computer, Options, Share to phone</string>
+    <string name="from_computer_hint">Both kinds over Wi-Fi: start scfa-re on the computer (github.com/Draiget/scfa-re), there Options, Share to phone</string>
     <string name="from_computer_button">From computer</string>
     <string name="receiving">Receiving… %1$d %%</string>
     <string name="receive_failed">Receiving failed: %1$s</string>
     <string name="wrong_pin">wrong PIN, enter the one the computer shows</string>
     <string name="no_answer">%1$s doesn\'t answer: is the game sharing, and the phone on its network?</string>
     <string name="share_title">Game files from a computer</string>
-    <string name="share_looking">Computers that share on this network show here. If none does, enter the address the computer shows.</string>
+    <string name="share_looking">Computers that share on this network show here: start scfa-re on the computer, there Options, Share to phone. If none shows, enter the address the computer gives.</string>
     <string name="share_found">%1$s (%2$s)</string>
     <string name="share_address">The address the computer shows, with its port</string>
     <string name="share_pin">PIN</string>
