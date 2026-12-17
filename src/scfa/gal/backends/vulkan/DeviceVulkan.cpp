@@ -702,6 +702,7 @@ namespace scfa::gal
     // comes before the others.
     std::vector<AdapterCandidate> candidates;
     std::vector<std::uint32_t> families;
+    std::string cards; // for the player, when none can draw
     for (const VkPhysicalDevice device : mPhysicalDevices) {
       VkPhysicalDeviceProperties properties{};
       Vk().vkGetPhysicalDeviceProperties(device, &properties);
@@ -738,6 +739,23 @@ namespace scfa::gal
         canDraw ? "can draw to the game's window"
                 : "can't draw to the game's window (needs Vulkan 1.3 and present support)"
       );
+      if (properties.apiVersion < VK_API_VERSION_1_3) {
+        // Which parts of 1.3 the driver has all the same.
+        std::uint32_t count = 0U;
+        Vk().vkEnumerateDeviceExtensionProperties(device, nullptr, &count, nullptr);
+        std::vector<VkExtensionProperties> extensions(count);
+        Vk().vkEnumerateDeviceExtensionProperties(device, nullptr, &count, extensions.data());
+        std::string names;
+        for (const VkExtensionProperties& extension : extensions) {
+          names.append(" ").append(extension.extensionName);
+        }
+        scfa::Logf(
+          "Vulkan: '%s', driver 0x%08X, has%s", properties.deviceName, properties.driverVersion, names.c_str()
+        );
+      }
+      cards.append(cards.empty() ? "" : ", ").append(properties.deviceName).append(" has Vulkan ");
+      cards.append(std::to_string(VK_API_VERSION_MAJOR(properties.apiVersion))).append(".");
+      cards.append(std::to_string(VK_API_VERSION_MINOR(properties.apiVersion)));
       candidates.push_back(
         AdapterCandidate{properties.deviceName, properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, canDraw}
       );
@@ -764,7 +782,11 @@ namespace scfa::gal
       }
     }
     if (mPhysical == VK_NULL_HANDLE) {
-      ThrowError("DeviceVulkan.cpp", __LINE__, "no Vulkan 1.3 device can draw to the window");
+      ThrowError(
+        "DeviceVulkan.cpp",
+        __LINE__,
+        ("no graphics card can draw to the game's window with Vulkan 1.3: " + cards).c_str()
+      );
     }
     Vk().vkGetPhysicalDeviceProperties(mPhysical, &mProperties);
 
