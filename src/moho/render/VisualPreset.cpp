@@ -12,10 +12,11 @@ namespace moho::render
   namespace
   {
     // The features the presets set, with the state key of Original and of Balanced. Enhanced leaves each at the
-    // default it registers for the running API. Balanced keeps what costs little (anti-aliasing, sharpening, the
-    // grade, 4x texture filtering, the half-size water reflection, shadows that stop at hills) and turns off what costs
-    // the most on a weak card: ambient occlusion, the wave simulation, the water's screen-space reflections and detail,
-    // the near shadow cascades, soft particles and the opt-in effects.
+    // default it registers for the running API. Balanced stays as close to the shipped look as it can and keeps only
+    // what makes that look cleaner without changing it (anti-aliasing, sharpening, 4x texture filtering, the half-size
+    // water reflection, shadows that stop at hills); it turns off what changes the look or costs the most: the colour
+    // grade, ambient occlusion, the wave simulation, the water's screen-space reflections, caustics and detail, the
+    // near shadow cascades, soft particles and the opt-in effects.
     struct PresetChoice
     {
       std::string_view key;
@@ -28,13 +29,13 @@ namespace moho::render
       {"water_sim", "0", "0"},
       {"water_quality", "0", "1"},
       {"water_reflections", "0", "0"},
-      {"water_caustics", "0", "1"},
+      {"water_caustics", "0", "0"},
       {"water_detail", "0", "0"},
       {"shadow_cascades", "0", "0"},
       {"shadow_filtering", "off", "low"},
       {"fxaa_on", "0", "1"},
       {"sharpen_level", "0", "1"},
-      {"grade_on", "0", "1"},
+      {"grade_on", "0", "0"},
       {"texture_anisotropy", "0", "1"},
       {"soft_particles", "off", "off"},
       {"taa", "0", "0"},

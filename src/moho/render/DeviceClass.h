@@ -8,7 +8,7 @@
 // VisualPreset.h judges the graphics card and decides this engine's own graphics additions by it. The class judges the
 // whole device and covers the other options too that make a game fast or slow:
 //
-//   High    every computer the rules below don't name: the Enhanced preset and the game's own defaults.
+//   High    every computer the rules below don't name: the Balanced preset and the game's own defaults.
 //   Medium  a weak graphics card or a laptop (GpuVerdict): the Balanced preset and the game's own defaults.
 //   Low     a phone or tablet, or integrated graphics beside few processors or little memory: the Balanced preset, at
 //           most about 1.5 million pixels of world and 60 frames a second, and nothing moving behind the launcher. A

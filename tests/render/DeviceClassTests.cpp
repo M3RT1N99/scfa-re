@@ -156,12 +156,12 @@ namespace
 
   TEST(
     DeviceClass,
-    OnlyTheHighClassStartsOnEnhanced
+    EveryClassStartsOnBalanced
   )
   {
     EXPECT_EQ(StartingPreset(DeviceClass::Low), VisualPreset::Balanced);
     EXPECT_EQ(StartingPreset(DeviceClass::Medium), VisualPreset::Balanced);
-    EXPECT_EQ(StartingPreset(DeviceClass::High), VisualPreset::Enhanced);
+    EXPECT_EQ(StartingPreset(DeviceClass::High), VisualPreset::Balanced);
   }
 
   TEST(

@@ -1,0 +1,43 @@
+name: FAF game version
+
+# FAF's game version (FAForever/fa mod_info.lua on develop and the deploy branches) must lie in the range the engine
+# supports (src/moho/sim/FafGameVersionNumber.h); a newer one means the engine refuses replays of those games. Reads
+# files and builds nothing. Check locally: python .github/scripts/faf_game_version.py
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  push:
+    branches: [master]
+    paths: &paths
+      - "src/moho/sim/FafGameVersionNumber.h"
+      - ".github/workflows/faf-game-version.yml"
+      - ".github/scripts/faf_game_version.py"
+      - ".github/scripts/test_faf_game_version.py"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: faf-game-version-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  faf-game-version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: |
+          python -m unittest discover -s .github/scripts -p "test_faf_game_version.py"
+          python .github/scripts/faf_game_version.py

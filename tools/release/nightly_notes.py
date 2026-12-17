@@ -114,8 +114,14 @@ def main():
         sums = f.read().strip()
 
     if os.environ.get("RELEASE") == "true":
-        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "changelog", tag + ".md"), encoding="utf-8") as f:
-            changelog = f.read().strip()
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "changelog", tag + ".md")
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                changelog = f.read().strip()
+        else:
+            # Started with auto_changelog and no changelog committed: the draft from the Player-Note lines.
+            import changelog_draft
+            changelog = changelog_draft.draft(sha, changelog_draft.previous_release(sha)).strip()
         lines = ["Release %s, built from master at [`%s`](%s/commit/%s)." % (tag, sha[:7], REPO, sha), "",
                  changelog, "", "## Checks", "", parity_line(), ""]
     else:

@@ -313,6 +313,7 @@ end
 
 -- Queue editing from the game view (ui_QueueReorder, ui_QueueTakeFirstKeepsRest): client-only,
 -- sent as ordinary orders. Older executables have neither command, so neither option is shown.
+-- Queue editing is off unless the player turns it on, so the game plays like the original by default.
 do
     local function Supported(command)
         local kind = type(ConTextMatches)
@@ -331,17 +332,17 @@ do
         return false
     end
 
-    local function Toggle(command, key, title, tip)
+    local function Toggle(command, key, title, tip, default)
         return {
             title = title,
             key = key,
             type = 'toggle',
-            default = 1,
+            default = default,
             tip = tip,
             set = function(key, value, startup)
-                -- A missing or malformed preference takes the default (on).
+                -- A missing or malformed preference takes the default.
                 if value ~= 0 and value ~= 1 then
-                    value = 1
+                    value = default
                 end
                 ConExecute(command .. " " .. tostring(value))
             end,
@@ -361,13 +362,13 @@ do
             table.insert(entries, Toggle('ui_QueueReorder', 'queue_reorder', "Queue Editing",
                 "Hold Shift and Alt and right-click a queued order to make the selected units do it first. " ..
                 "Hold Alt when you drop a dragged order on another one to move it there in the queue. " ..
-                "Off while Alt forces attack-move."))
+                "Off while Alt forces attack-move.", 0))
         end
         if Supported('ui_QueueTakeFirstKeepsRest') and not HasOptionKey(gameplay.items, 'queue_take_first_keeps_rest') then
             table.insert(entries, Toggle('ui_QueueTakeFirstKeepsRest', 'queue_take_first_keeps_rest',
                 "Queue Editing: Keep Earlier Orders",
                 "On: an order done first goes to the front and the units keep the orders that were before it. " ..
-                "Off: those units drop the orders that were before it."))
+                "Off: those units drop the orders that were before it.", 1))
         end
 
         local position = table.getn(gameplay.items) + 1

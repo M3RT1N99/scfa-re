@@ -18,6 +18,7 @@ Every release also carries `release.json` ([release_manifest.py](release_manifes
 
 | Field | What |
 |---|---|
+| `channel` | `nightly` for a nightly, `release` for a release, or `faf-develop` for a release started with `faf_develop` ticked: the one chosen for FAF Develop, which FAF's deploy job requires. A nightly can't be marked |
 | `faf_game_versions.tested` | the game version this release's own parity run played (the parity plan's `game_version`, from its corpus), with that run's counts under `parity` |
 | `faf_game_versions.replay_checked` | the game versions this commit's replay checks cover: one per corpus in [tools/parity-data/corpus](../parity-data/corpus). The exe has the same list built in (`GetEngineInfo().TestedGameVersions`, the version resource's `FafTestedGameVersions`, the log's second line) |
 | `faf_game_versions.oldest`, `latest` | the game versions whose engine patches the engine carries (`src/moho/sim/FafGameVersionNumber.h`) |
@@ -51,6 +52,16 @@ Started by hand, the workflow builds the commit and writes the notes as artifact
 ## Releases
 
 A release is started by hand like a nightly, with `release` ticked as well: its tag is the month's next number without `-nightly` (`2026.11.014`), its title `2026.11.014 x64\Linux`. Before starting it, commit its changelog to master as `tools/release/changelog/<tag>.md`: what changed since the previous nightly or release, written for players and testers, grouped by what they notice. The notes put it on top, then the parity run, then every commit as a nightly lists them; the `plan` job stops when the file is missing. The number is counted when the run starts, so name the file after the number the next nightly would take.
+
+### A release in three steps
+
+The changelog is drafted from the commits, so a release needs only a read-through:
+
+1. **Draft:** `python tools/release/changelog_draft.py` writes `tools/release/changelog/<next tag>.md` from the `Player-Note:` lines since the previous release, under the headings players read (Speed, Gameplay, Interface, Launcher, Replays, Graphics, Sound, Network, Crash and desync reports, Linux, macOS and Android, Other changes; `HEADINGS` in [changelog_draft.py](changelog_draft.py) maps commit scopes to them). `--print` shows it without writing; a repeated note is listed once and `Player-Note: none` is left out.
+2. **Read and edit** the draft: merge notes that say the same thing, move a note to a better heading, put the biggest change first. Commit it to master.
+3. **Start** Nightly release with `release` and `publish` ticked (`gh workflow run nightly-release.yml -f ref=master -f release=true -f publish=true`, optionally `-f parity_run=<run id>`).
+
+For a fast release with no read-through, tick `auto_changelog` as well and skip steps 1 and 2: the notes then use the same draft, made in the run. The launcher shows a release's notes in "What's new", so the draft is what players read.
 
 Nightly tags and releases stay until someone deletes them; nothing removes old ones.
 

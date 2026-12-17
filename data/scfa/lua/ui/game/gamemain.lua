@@ -91,8 +91,8 @@ local function QueueReorderYieldsAlt()
         LOG('Queue editing is off: Alt forces attack-move in this profile')
     else
         -- The switch lasts for the process: a game after the Alt option went off follows the queue
-        -- editing option again.
-        ConExecute('ui_QueueReorder ' .. ((options.queue_reorder == 0) and '0' or '1'))
+        -- editing option again. A profile that never set the option keeps queue editing off.
+        ConExecute('ui_QueueReorder ' .. ((options.queue_reorder == 1) and '1' or '0'))
     end
 end
 

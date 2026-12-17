@@ -15,7 +15,7 @@
 
 namespace moho
 {
-  bool ui_QueueReorder = true;
+  bool ui_QueueReorder = false;
   bool ui_QueueTakeFirstKeepsRest = true;
 
   namespace

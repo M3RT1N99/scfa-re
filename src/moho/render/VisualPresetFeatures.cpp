@@ -43,9 +43,9 @@ namespace moho::render
         feature.key = "scfa_visual_preset";
         feature.title = "Visual preset";
         feature.tip = "Sets this engine's graphics additions together. Original: the shipped look, every addition "
-                      "off. Balanced: the cheap ones (anti-aliasing, sharpening, texture filtering, light water "
-                      "reflections); for laptops and integrated graphics, where the game starts on it. Enhanced: all "
-                      "of them at their defaults. Custom: changed one by one.";
+                      "off. Balanced: the shipped look made cleaner (anti-aliasing, sharpening, texture filtering, "
+                      "filtered shadows, light water reflections); the game starts on it. Enhanced: all of them at "
+                      "their defaults. Custom: changed one by one.";
         feature.after = "graphics_api";
         feature.visualPreset = true;
         feature.states = {

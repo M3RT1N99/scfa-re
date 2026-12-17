@@ -1,6 +1,6 @@
 """Writes a release's release.json: what the game's updater and scfa-re-setup read to pick, check and install a release.
 
-usage: TAG=... SHA=... [PARITY_RUN=...] release_manifest.py --out zips/release.json
+usage: TAG=... SHA=... [PARITY_RUN=...] [CHANNEL=faf-develop] release_manifest.py --out zips/release.json
 
 Reads zips/SHA256SUMS.txt (every file of the release with its SHA-256), the parity run's report when it was downloaded
 (report/report.json), the parity corpora in tools/parity-data/corpus (the FAF game versions this commit's replay checks
@@ -64,7 +64,25 @@ def patched_range(root):
     return numbers[0], numbers[1]
 
 
-def build(tag, sha, sums, folder, report, run, root):
+# Channels a release can be marked with instead of plain "release" (CHANNEL in the environment). "faf-develop": the
+# release chosen for FAF Develop; FAF's deploy job refuses a release without it.
+MARKED_CHANNELS = ("faf-develop",)
+
+
+def release_channel(tag, marked):
+    """The release.json channel: nightly for a nightly tag, else `marked` when given, else release."""
+    if "-nightly" in tag:
+        if marked:
+            sys.exit(f"release_manifest: {tag} is a nightly; only a release can be marked '{marked}'")
+        return "nightly"
+    if marked:
+        if marked not in MARKED_CHANNELS:
+            sys.exit(f"release_manifest: unknown channel '{marked}' (known: {', '.join(MARKED_CHANNELS)})")
+        return marked
+    return "release"
+
+
+def build(tag, sha, sums, folder, report, run, root, marked=""):
     files = {}
     for name, digest in sorted(sums.items()):
         entry = {"sha256": digest}
@@ -89,7 +107,7 @@ def build(tag, sha, sums, folder, report, run, root):
         "schema": 1,
         "tag": tag,
         "commit": sha,
-        "channel": "nightly" if "-nightly" in tag else "release",
+        "channel": release_channel(tag, marked),
         "written": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "faf_game_versions": {
             # The versions this release's own parity run played, with its counts.
@@ -119,14 +137,14 @@ def main():
             report = json.load(f)
     manifest = build(os.environ["TAG"], os.environ["SHA"], read_sums(args.sums),
                      os.path.dirname(os.path.abspath(args.sums)), report, os.environ.get("PARITY_RUN"),
-                     args.root)
+                     args.root, os.environ.get("CHANNEL", "").strip())
     with open(args.out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, indent=1, sort_keys=True)
         f.write("\n")
     versions = manifest["faf_game_versions"]
-    print("release.json: %s, %d files, tested on %s, replay checks %s, patches %d-%d" % (
-        manifest["tag"], len(manifest["files"]), versions["tested"] or "none", versions["replay_checked"],
-        versions["oldest"], versions["latest"]))
+    print("release.json: %s (%s), %d files, tested on %s, replay checks %s, patches %d-%d" % (
+        manifest["tag"], manifest["channel"], len(manifest["files"]), versions["tested"] or "none",
+        versions["replay_checked"], versions["oldest"], versions["latest"]))
 
 
 if __name__ == "__main__":

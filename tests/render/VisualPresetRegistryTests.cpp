@@ -52,7 +52,14 @@ namespace
   )
   {
     for (const char* const key :
-         {"ambient_occlusion", "water_sim", "water_reflections", "water_detail", "shadow_cascades", "soft_particles"}) {
+         {"ambient_occlusion",
+          "grade_on",
+          "water_caustics",
+          "water_sim",
+          "water_reflections",
+          "water_detail",
+          "shadow_cascades",
+          "soft_particles"}) {
       const moho::render::Feature* const feature = FindFeature(key);
       ASSERT_NE(feature, nullptr) << key;
       ASSERT_TRUE(Supported(*feature, Api::D3D12)) << key;

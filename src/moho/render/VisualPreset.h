@@ -5,11 +5,11 @@
 // Added in our engine implementation (issue #553): the visual presets of Options > Video and the class of the graphics
 // card.
 //
-// The engine decides what a new profile starts with. A weak graphics card (one that shares the system's memory, or has
-// less than 2.5 GiB of its own) and any computer with a battery (a laptop: its graphics card is the mobile version and
-// often runs on battery power; a desktop on a USB UPS reports one too) start on Balanced: the render additions that
-// cost the most are off, the cheap ones stay. Every other card starts on Enhanced, the defaults each feature registers.
-// Original turns every addition off.
+// The engine decides what a new profile starts with: Balanced on every graphics card, as close to the shipped look as
+// it can be, with only what makes that look cleaner without changing it. Enhanced, the defaults each feature
+// registers, is the player's choice. Original turns every addition off. The class of the card (a weak one shares the
+// system's memory or has less than 2.5 GiB of its own; a computer with a battery is a laptop) still decides the other
+// starting options (DeviceClass.cpp).
 //
 // This file holds only the decisions, with no device and no Lua, so tests can check them on any platform. The render
 // feature registry (RenderFeatures.cpp) applies them to its entries and hands the results to the options screen.

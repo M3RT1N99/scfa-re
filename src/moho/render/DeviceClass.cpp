@@ -115,10 +115,11 @@ namespace moho::render
   }
 
   VisualPreset StartingPreset(
-    const DeviceClass deviceClass
+    const DeviceClass /*deviceClass*/
   ) noexcept
   {
-    return deviceClass == DeviceClass::High ? VisualPreset::Enhanced : VisualPreset::Balanced;
+    // Every class starts close to the shipped look; Enhanced is the player's choice (issue #702).
+    return VisualPreset::Balanced;
   }
 
   const char* StartingStateKey(

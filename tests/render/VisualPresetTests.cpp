@@ -103,6 +103,8 @@ namespace
   {
     for (const char* const costly :
          {"ambient_occlusion",
+          "grade_on",
+          "water_caustics",
           "water_sim",
           "water_reflections",
           "water_detail",

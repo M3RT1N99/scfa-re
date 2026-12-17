@@ -843,6 +843,9 @@ _scfa_linux_portable_test(scfa_spirv_reflect_tests spirv_reflect
 # ren_PipelineList's lines and the player's file (scfa/gal/PipelineList.h).
 _scfa_linux_portable_test(scfa_pipeline_list_tests pipeline_list
   tests/gal/PipelineListTests.cpp src/scfa/gal/PipelineList.cpp)
+# What a driver did with the pipelines it was given (scfa/gal/PipelineBuildWatch.h).
+_scfa_linux_portable_test(scfa_pipeline_build_watch_tests pipeline_build_watch
+  tests/gal/PipelineBuildWatchTests.cpp src/scfa/gal/PipelineBuildWatch.cpp)
 _scfa_linux_portable_test(scfa_sfd_parser_tests sfd_header_parser
   tests/movie/SfdHeaderParserTests.cpp src/moho/movie/sfd/SfdHeaderParser.cpp)
 _scfa_linux_portable_test(scfa_vulkan_surface_lifecycle_tests vulkan_surface_lifecycle
