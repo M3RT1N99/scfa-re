@@ -26,6 +26,7 @@
 #include "EffectParameters.h"
 #include "ModernHlsl.h"
 #include "ShaderCompiler.h"
+#include "ShaderJobQueue.h"
 #include <memory>
 #include "scfa/gal/Effect.hpp"
 #include "scfa/gal/EffectContext.hpp"
@@ -41,6 +42,7 @@ namespace scfa::gal::effects
   {
     bool attempted = false;
     bool preparing = false; // a thread is reading or compiling it (EffectProgram::Prepare)
+    bool awaited = false;   // EffectProgram::PrepareSoon has asked for it
     bool succeeded = false;
     std::vector<std::uint8_t> code;
     std::vector<ShaderInput> inputs; // vertex shaders, DXIL only
@@ -132,6 +134,12 @@ namespace scfa::gal::effects
      */
     static void PrepareInBackground(const std::shared_ptr<EffectProgram>& program);
 
+    /**
+     * Added in our engine implementation (ren_PipelineList): a listed pipeline waits for this entry of `program`, so
+     * the workers compile it before those nothing has asked for. Only the first call for an entry does anything.
+     */
+    static void PrepareSoon(const std::shared_ptr<EffectProgram>& program, std::uint32_t entry);
+
     /** Index of a parameter, or -1. */
     [[nodiscard]] std::int32_t FindParameter(std::string_view name) const noexcept;
 
@@ -156,6 +164,9 @@ namespace scfa::gal::effects
     };
 
     [[nodiscard]] std::uint64_t EntryKey(std::uint32_t entry) const;
+
+    /** The shader workers compile `entry` of `program` when it is `turn`'s, if nothing has prepared it by then. */
+    static void CompileInBackground(const std::weak_ptr<EffectProgram>& program, std::uint32_t entry, ShaderTurn turn);
 
     /** Marks `entry` preparing when nothing has prepared it or is preparing it yet. */
     [[nodiscard]] bool Claim(std::uint32_t entry);

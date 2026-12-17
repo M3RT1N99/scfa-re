@@ -13,6 +13,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -21,6 +22,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "GalTestSupport.h"
@@ -629,6 +631,16 @@ TEST(
   // Every entry, for SPIR-V too; the keys differ by target.
   const std::shared_ptr<EffectProgram> spirv =
     std::make_shared<EffectProgram>("tests/draw.fx", scfa_gal_tests::kDrawEffect, ShaderTarget::Spirv);
+  // A listed pipeline waits for one (ren_PipelineList): the workers compile it, no draw has to need it.
+  const std::uint32_t last = static_cast<std::uint32_t>(spirv->Modern().entries.size()) - 1U;
+  ASSERT_EQ(spirv->PreparedShader(last), nullptr);
+  EffectProgram::PrepareSoon(spirv, last);
+  for (int waits = 0; spirv->PreparedShader(last) == nullptr && waits < 3000; ++waits) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  ASSERT_NE(spirv->PreparedShader(last), nullptr);
+  EXPECT_TRUE(spirv->PreparedShader(last)->succeeded);
+
   spirv->CompileAll();
   for (std::uint32_t entry = 0U; entry < spirv->Modern().entries.size(); ++entry) {
     EXPECT_TRUE(spirv->Shader(entry).succeeded) << entry;
