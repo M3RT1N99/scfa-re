@@ -17,10 +17,7 @@ namespace
   protected:
     void SetUp() override
     {
-      const std::string path = std::string(SCFA_LAUNCHER_LUA_DIR) + "/../uiscale.lua";
-      std::ifstream in(path, std::ios::binary);
-      ASSERT_TRUE(in.good()) << path;
-      module.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+      module = TextOf("/../uiscale.lua");
       Run(R"(
         profile = 1
         options = { ui_scale = 1.25, ui_scale_auto = false }
@@ -52,6 +49,7 @@ namespace
           elseif path == '/lua/maui/layouthelpers.lua' then
             return {
               GetPixelScaleFactor = function() return layout end,
+              ScaleNumber = function(number) return math.floor(number * layout) end,
               SetPixelScaleFactor = function(value) layout = value end,
             }
           elseif path == '/lua/ui/dialogs/hotstats.lua' then
@@ -61,6 +59,16 @@ namespace
         end
       )");
       Start();
+    }
+
+    /** The Lua file at `path` from the launcher's folder. */
+    static std::string TextOf(
+      const std::string& path
+    )
+    {
+      std::ifstream in(SCFA_LAUNCHER_LUA_DIR + path, std::ios::binary);
+      EXPECT_TRUE(in.good()) << path;
+      return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
     }
 
     /** Loads the module anew, as the game's start does. */
@@ -83,6 +91,21 @@ namespace
     end
     Window(2316, 1080, 2.8125)
     options = {}
+  )";
+
+  constexpr const char* kControls = R"(
+    -- A control with a computed width of 100 units, as FAF's LayoutHelpers make it: slot 4 is the function.
+    function Control(children)
+      local width = { [4] = function() return 100 * layout end }
+      function width:SetFunction(compute) self[4] = compute end
+      local control = { Width = width, children = children or {} }
+      function control:ApplyFunction(call)
+        call(self)
+        for _, child in self.children do child:ApplyFunction(call) end
+      end
+      return control
+    end
+    function Width(control) return rawget(control, 'Width')[4]() end
   )";
 
   TEST_F(
@@ -217,20 +240,7 @@ namespace
   )
   {
     Run(kPhone);
-    Run(R"(
-      -- A control with a computed width of 100 units, as FAF's LayoutHelpers make it: slot 4 is the function.
-      function Control(children)
-        local width = { [4] = function() return 100 * layout end }
-        function width:SetFunction(compute) self[4] = compute end
-        local control = { Width = width, children = children or {} }
-        function control:ApplyFunction(call)
-          call(self)
-          for _, child in self.children do child:ApplyFunction(call) end
-        end
-        return control
-      end
-      function Width(control) return rawget(control, 'Width')[4]() end
-    )");
+    Run(kControls);
     Start();
     Run("button = Control() dialog = Fitted(800, 600, function() built = layout return Control({ button }) end)");
     EXPECT_FLOAT_EQ(Num("return built"), 1.8);
@@ -249,6 +259,72 @@ namespace
     Run("AddFitted(roomy, function() table.insert(roomy.children, Control()) end)");
     EXPECT_EQ(Num("return Width(roomy)"), 200);
     EXPECT_EQ(Num("return Width(roomy.children[1])"), 200);
+  }
+
+  // The orders panel has one grid for the whole match. Its items kept the old scale's size, so at a smaller one the
+  // second row, Overcharge among it, no longer fitted.
+  TEST_F(
+    LuaUiScale,
+    AGridShowsAsManyItemsAtASmallerScale
+  )
+  {
+    Run(kControls);
+    Run("options.ui_scale = 1.5 BeginScreen(false)");
+    // What FAF's grid.lua does with the items' size, and the hook after it.
+    Run(R"(
+      ScaleNumber = import('/lua/maui/layouthelpers.lua').ScaleNumber
+      Grid = {
+        __init = function(self, parent, width, height)
+          self._itemWidth, self._itemHeight = ScaleNumber(width), ScaleNumber(height)
+        end,
+        EndBatch = function(self) self.shown = math.floor(Width(self) / self._itemWidth) end,
+      }
+    )");
+    Run(TextOf("/../../../../lua/maui/grid.lua"));
+    Run(R"(
+      grid = Control()
+      for name, method in Grid do grid[name] = method end
+      grid:__init(nil, 50, 50)
+      grid:EndBatch()
+    )");
+    EXPECT_EQ(Num("return grid.shown"), 2);
+
+    Run("function GetNumRootFrames() return 1 end function GetFrame() return Control({ grid }) end");
+    Run("options.ui_scale = 1.25 Apply(1.25)");
+    EXPECT_EQ(Num("return layout"), 1.25);
+    EXPECT_EQ(Num("return grid._itemWidth"), 62);
+    EXPECT_EQ(Num("return grid.shown"), 2);
+  }
+
+  // FAF's orders panel hides itself in the five frames after a layout pass, and units selected by then left it hidden.
+  TEST_F(
+    LuaUiScale,
+    TheSelectionComesBackOnceTheLastLayoutPassShowsTheOrders
+  )
+  {
+    Run(R"(
+      unit = { IsDead = function() return false end }
+      selection, selects = { unit }, 0
+      function GetSelectedUnits() return selection end
+      function SelectUnits(units)
+        selection = units
+        if units then selects = selects + 1 end
+      end
+      function WaitFrames(frames) waited = frames end
+      KeepSelection(function() during = selection end)
+      KeepSelection(function() end) -- a resize that changes the scale as well
+      threads[1]()
+    )");
+    EXPECT_EQ(Num("return during and 1 or 0"), 0);
+    EXPECT_EQ(Num("return selects"), 0);
+    Run("threads[2]()");
+    EXPECT_EQ(Num("return selects"), 1);
+    EXPECT_EQ(Num("return selection[1] == unit and 1 or 0"), 1);
+    EXPECT_GT(Num("return waited"), 5);
+
+    // What the player selected in the meantime stays.
+    Run("KeepSelection(function() end) other = {} selection = { other } threads[3]()");
+    EXPECT_EQ(Num("return selection[1] == other and 1 or 0"), 1);
   }
 
   TEST_F(

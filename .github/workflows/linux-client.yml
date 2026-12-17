@@ -20,6 +20,7 @@ on:
       - "data/scfa/modules/lua/ui/launcher/**" # scfa_lua_tests runs the launcher's update Lua
       - "data/scfa/modules/lua/ui/room/**" # and the lobby room view's
       - "data/scfa/modules/lua/ui/uiscale.lua" # and the interface scale's
+      - "data/scfa/lua/maui/grid.lua" # with this hook
       - "data/scfa/modules/lua/ui/windowedmenu.lua" # and Windowed Menu & Lobby's
       - "data/scfa/lua/ui/game/buildmodedata.lua" # and this engine hook
       - "data/scfa/lua/userInit.lua" # and the preferences move in this one
