@@ -12,8 +12,9 @@ namespace scfa::gal
 {
   namespace
   {
-    // The file's lines: the driver first, then the pipelines, each behind its mark.
-    constexpr std::string_view kDriver = "driver ";
+    // The file's lines: the driver first, then the pipelines, each behind its mark. A file that begins with "driver "
+    // told the shaders by their names and is not read.
+    constexpr std::string_view kDriver = "shaders by code, driver ";
     constexpr std::string_view kBuilding = "building ";
     constexpr std::string_view kFailed = "failed ";
 
@@ -26,16 +27,12 @@ namespace scfa::gal
       return line.starts_with(mark) ? line.substr(mark.size()) : std::string_view{};
     }
 
-    /** The line's first five words: the effect and its shaders. */
+    /** The line's first word: its shaders' code. */
     std::string_view ShadersOf(
       const std::string_view line
     )
     {
-      std::size_t end = 0U;
-      for (int word = 0; word < 5 && end != std::string_view::npos; ++word) {
-        end = line.find(' ', (word == 0) ? 0U : end + 1U);
-      }
-      return line.substr(0U, end);
+      return line.substr(0U, line.find(' '));
     }
   } // namespace
 
@@ -102,7 +99,17 @@ namespace scfa::gal
   )
   {
     const std::lock_guard<std::mutex> lock(mMutex);
-    mBuilding.erase(line);
+    const auto building = mBuilding.find(line);
+    if (building == mBuilding.end()) {
+      return;
+    }
+    if (building->second.forMemory) {
+      const auto failed = mFailed.find(ShadersOf(line));
+      if (--failed->second == 0U) {
+        mFailed.erase(failed);
+      }
+    }
+    mBuilding.erase(building);
     Write();
   }
 
@@ -114,7 +121,8 @@ namespace scfa::gal
     const auto building = mBuilding.find(line);
     if (building != mBuilding.end()) {
       if (building->second.blamed) {
-        return; // for its memory already
+        building->second.forMemory = false; // counted for that already
+        return;
       }
       building->second.blamed = true;
     }
@@ -135,6 +143,7 @@ namespace scfa::gal
       return {};
     }
     build.blamed = true;
+    build.forMemory = true;
     ++mFailed[std::string(ShadersOf(line))];
     Write();
     return line;
