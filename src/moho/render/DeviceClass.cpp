@@ -114,6 +114,13 @@ namespace moho::render
     return device.handheld ? DeviceClass::Medium : ClassifyDevice(device, gpu, gpuVerdict, -1).deviceClass;
   }
 
+  bool SetsUpRayTracing(
+    const DeviceClass deviceClass
+  ) noexcept
+  {
+    return deviceClass != DeviceClass::Low;
+  }
+
   VisualPreset StartingPreset(
     const DeviceClass /*deviceClass*/
   ) noexcept

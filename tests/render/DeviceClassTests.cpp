@@ -18,6 +18,7 @@ using moho::render::DeviceFacts;
 using moho::render::DeviceVerdict;
 using moho::render::GpuFacts;
 using moho::render::InVisualPresets;
+using moho::render::SetsUpRayTracing;
 using moho::render::StartingOptionCount;
 using moho::render::StartingOptionKey;
 using moho::render::StartingPreset;
@@ -76,6 +77,20 @@ namespace
     Device unknown; // before its graphics driver answers
     unknown.facts.handheld = true;
     EXPECT_EQ(Classify(unknown).deviceClass, DeviceClass::Low);
+  }
+
+  TEST(
+    DeviceClass,
+    OnlyTheLowClassGoesWithoutRayTracing
+  )
+  {
+    // Asked before the graphics card is known: a phone is Low by then, a computer isn't.
+    Device phone;
+    phone.facts.handheld = true;
+    EXPECT_FALSE(SetsUpRayTracing(Classify(phone).deviceClass));
+    EXPECT_TRUE(SetsUpRayTracing(Classify(phone, static_cast<int>(DeviceClass::Medium)).deviceClass)); // /deviceclass
+    EXPECT_TRUE(SetsUpRayTracing(Classify(Device{}).deviceClass));
+    EXPECT_TRUE(SetsUpRayTracing(DeviceClass::High));
   }
 
   TEST(
