@@ -12,7 +12,7 @@
 -- "Match in-game UI to display scale" (ui_scale_auto): ui_scale follows the nearest step for the display the game
 -- window is on (Windows' Scale setting: 150 % gives 1.5), at startup and whenever it changes (the engine calls
 -- uimain.lua's OnDisplayScaleChanged). It starts on for players whose `ui_scale` is unset or 100 %, and goes off when
--- the player picks another scale by hand.
+-- the player picks another scale by hand. On a touch screen it follows at two thirds (MatchScale).
 --
 -- The window can be too small for the HUD at the chosen scale (1280x720 at UI Scale 2: the economy panel, the
 -- top-centre tabs and the score panel overlap, and the HUD fills the top third). The layout then uses the largest
@@ -27,7 +27,8 @@ local Prefs = import('/lua/user/prefs.lua')
 --- there): a phone's 1080 or 1440 lines are 65 to 75 mm of glass and its system's scale is 2.5 to 4, so at 200 % the
 --- HUD and the launcher would be smaller the sharper the phone (issue #667).
 Steps = { 0.8, 1.0, 1.25, 1.5, 1.75, 2.0 }
-if rawget(_G, 'Touch_Screen') and Touch_Screen() then
+local onTouch = rawget(_G, 'Touch_Screen') and Touch_Screen()
+if onTouch then
     for _, step in { 2.25, 2.5, 3.0, 3.5, 4.0 } do
         table.insert(Steps, step)
     end
@@ -58,6 +59,14 @@ function DisplayScale()
         return scale
     end
     return nil
+end
+
+--- The match's step for a display of the scale `display`. A touch screen is held in the hands and its glass is small:
+--- at its system's scale, made for reading, FAF's panels left a phone's map a strip in the middle. At two thirds of it
+--- a build button is still 6 mm, as wide as a fingertip's touch.
+local TOUCH_MATCH = 2 / 3
+local function MatchScale(display)
+    return Nearest(onTouch and display * TOUCH_MATCH or display)
 end
 
 local function Options()
@@ -174,7 +183,18 @@ local function GameScale()
         return scale
     end
     local display = DisplayScale()
-    return display and Nearest(display) or 1
+    return display and MatchScale(display) or 1
+end
+
+--- The menus' scale: the profile's `menu_scale`; before it has one the display's where the match follows it, else the
+--- match's. The profile is a file the player can edit: anything but a number counts as unset.
+local function MenuScale()
+    local scale = tonumber(Options().menu_scale)
+    if scale then
+        return scale
+    end
+    local display = FollowsDisplay() and DisplayScale()
+    return display and Nearest(display) or GameScale()
 end
 
 local function ScreenScale(gameScale)
@@ -182,10 +202,8 @@ local function ScreenScale(gameScale)
         local scale = Effective(gameScale)
         return inScore and ScoreScale(scale) or scale, 1
     end
-    local options = Options()
-    -- The profile is a file the player can edit: anything but a number counts as unset.
-    local scale = Effective(tonumber(options.menu_scale) or gameScale)
-    local text = tonumber(options.menu_text_scale) or 0
+    local scale = Effective(MenuScale())
+    local text = tonumber(Options().menu_text_scale) or 0
     -- Percentages are absolute. Keep text within the fixed-height menu rows.
     return scale, text > 0 and math.min(text / scale, 1.5) or 1
 end
@@ -201,11 +219,11 @@ function Seed()
     if FollowsDisplay() then
         local display = DisplayScale()
         if display then
-            SetOption('ui_scale', Nearest(display))
+            SetOption('ui_scale', MatchScale(display))
         end
     end
     if options.menu_scale == nil then
-        SetOption('menu_scale', GameScale())
+        SetOption('menu_scale', MenuScale())
     end
 end
 
@@ -520,7 +538,7 @@ function OnChosen(scale)
         WaitSeconds(0)
         if FollowsDisplay() then
             local display = DisplayScale()
-            if display and Nearest(display) ~= scale then
+            if display and MatchScale(display) ~= scale then
                 SetOption('ui_scale_auto', false)
             end
         end
@@ -537,7 +555,7 @@ function OnFollowChosen(follow)
             SetOption('ui_scale_auto', true)
             local display = DisplayScale()
             if display then
-                local scale = Nearest(display)
+                local scale = MatchScale(display)
                 SetOption('ui_scale', scale)
                 Apply(scale)
             end
@@ -556,7 +574,7 @@ function OnDisplayScaleChanged(display)
     if not FollowsDisplay() then
         return
     end
-    local scale = Nearest(display)
+    local scale = MatchScale(display)
     SetOption('ui_scale', scale)
     Apply(scale)
 end
