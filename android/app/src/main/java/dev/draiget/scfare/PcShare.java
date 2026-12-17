@@ -1,8 +1,10 @@
 package dev.draiget.scfare;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
+import android.os.SystemClock;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -10,6 +12,7 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -36,6 +39,7 @@ import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -54,7 +58,10 @@ final class PcShare {
     private static final String GROUP = "224.0.0.167";
     /** A computer not heard from for this long has stopped sharing or left the network. */
     private static final long GONE_MS = 5_000;
-    private static final long[] RETRY_MS = {1_000, 3_000, 10_000};
+    /** The pauses between the tries at a file; the last one repeats. */
+    private static final long[] RETRY_MS = {1_000, 3_000, 5_000};
+    /** A transfer gives up once nothing has come in for this long: a phone that lost its Wi-Fi finds back sooner. */
+    private static final long PATIENCE_MS = 120_000;
     /** Files taken at once: most of the game's are small, so the network would idle while the next one is asked for. */
     private static final int AT_ONCE = 4;
     private static final Pattern IPV4 = Pattern.compile("(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})");
@@ -166,19 +173,22 @@ final class PcShare {
 
     /**
      * `files`, AT_ONCE of them at a time, each to where `place` puts it; `progress` hears the bytes of all of them that
-     * are in, from one thread at a time. The first that can't be had ends the others, and says why.
+     * are in, from one thread at a time. A dropped connection is tried again from where it stopped, as long as anything
+     * came in lately. The first file that can't be had ends the others, and says why.
      */
     static void fetch(Offer offer, List<Shared> files, Function<Shared, File> place, FafFiles.Bytes progress,
                       AtomicBoolean cancelled) throws IOException {
         Queue<Shared> left = new ConcurrentLinkedQueue<>(files);
         AtomicReference<IOException> failure = new AtomicReference<>();
         BooleanSupplier stopped = () -> cancelled.get() || failure.get() != null;
+        AtomicLong heard = new AtomicLong(SystemClock.elapsedRealtime());
         long[] all = {0};
         Runnable taker = () -> {
             try {
                 for (Shared file; (file = left.poll()) != null; ) {
                     long[] counted = {0};
-                    fetch(offer, file, place.apply(file), bytes -> {
+                    fetch(offer, file, place.apply(file), heard, bytes -> {
+                        heard.set(SystemClock.elapsedRealtime());
                         synchronized (all) {
                             all[0] += bytes - counted[0];
                             counted[0] = bytes;
@@ -188,6 +198,8 @@ final class PcShare {
                 }
             } catch (IOException e) {
                 failure.compareAndSet(null, e);
+            } catch (RuntimeException | Error e) {
+                failure.compareAndSet(null, new IOException(e.toString(), e));
             }
         };
         CompletableFuture<?>[] takers = new CompletableFuture<?>[AT_ONCE];
@@ -199,46 +211,63 @@ final class PcShare {
     }
 
     /**
-     * `file` into `out` from where an earlier try left it (a Range request), tried again after a dropped connection;
-     * `progress` hears the bytes of the file that are in.
+     * `file` into `out` from where an earlier try left it (a Range request), tried again after a dropped connection
+     * until none of the transfer's files got anything for PATIENCE_MS (`heard` is when one last did); `progress` hears
+     * the bytes of the file that are in.
      */
-    private static void fetch(Offer offer, Shared file, File out, FafFiles.Bytes progress, BooleanSupplier stopped)
-        throws IOException {
+    private static void fetch(Offer offer, Shared file, File out, AtomicLong heard, FafFiles.Bytes progress,
+                              BooleanSupplier stopped) throws IOException {
         if (out.length() > file.size) {
             out.delete(); // not this file's start
         }
         GameFiles.makeFolder(out.getParentFile());
         for (int attempt = 0; ; attempt++) {
+            long before = out.length();
             try {
                 fetchOnce(offer.url(file), file.size, out, progress, stopped);
                 return;
-            } catch (Status | Cancelled e) {
-                throw e;
+            } catch (Final | FileNotFoundException e) {
+                throw e; // FileNotFoundException: the phone's storage won't take the file
             } catch (IOException e) {
-                if (attempt >= RETRY_MS.length) {
-                    throw e;
+                if (SystemClock.elapsedRealtime() - heard.get() >= PATIENCE_MS) {
+                    throw new IOException("the computer no longer answers", e);
                 }
-                try {
-                    Thread.sleep(RETRY_MS[attempt]);
-                } catch (InterruptedException stop) {
-                    Thread.currentThread().interrupt();
-                    throw e;
+                if (out.length() > before) {
+                    attempt = 0;
                 }
+                pause(RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)], stopped);
             }
         }
     }
 
-    /** An answer that isn't the file: final, as the share ended or never had it. */
-    private static final class Status extends IOException {
-        Status(int status) {
-            super(status == HttpURLConnection.HTTP_FORBIDDEN ? "the computer stopped sharing"
-                : "HTTP " + status + " from the computer");
+    /** Waits `ms`, or until `stopped` ends it. */
+    static void pause(long ms, BooleanSupplier stopped) throws Cancelled {
+        for (long end = SystemClock.elapsedRealtime() + ms; SystemClock.elapsedRealtime() < end; ) {
+            if (stopped.getAsBoolean()) {
+                throw new Cancelled();
+            }
+            SystemClock.sleep(50);
         }
     }
 
-    static final class Cancelled extends IOException {
+    /** A failure that another try wouldn't mend. */
+    private static class Final extends IOException {
+        Final(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    /** An answer that isn't the file: the share ended or never had it. */
+    private static final class Status extends Final {
+        Status(int status) {
+            super(status == HttpURLConnection.HTTP_FORBIDDEN ? "the computer stopped sharing"
+                : "HTTP " + status + " from the computer", null);
+        }
+    }
+
+    static final class Cancelled extends Final {
         Cancelled() {
-            super("cancelled");
+            super("cancelled", null);
         }
     }
 
@@ -255,7 +284,7 @@ final class PcShare {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         try {
             connection.setConnectTimeout(10_000);
-            connection.setReadTimeout(30_000);
+            connection.setReadTimeout(15_000);
             if (from > 0) {
                 connection.setRequestProperty("Range", "bytes=" + from + "-");
             }
@@ -275,7 +304,11 @@ final class PcShare {
                     if (stopped.getAsBoolean()) {
                         throw new Cancelled();
                     }
-                    to.write(buffer, 0, read);
+                    try {
+                        to.write(buffer, 0, read);
+                    } catch (IOException e) {
+                        throw new Final(e.getMessage(), e); // the phone's storage, full for one
+                    }
                     got += read;
                     progress.downloaded(start + got);
                 }
@@ -295,6 +328,42 @@ final class PcShare {
             out.write(buffer, 0, read);
         }
         return out.toByteArray();
+    }
+
+    /** The computer of a transfer that didn't end: it failed, or the app was closed during it. */
+    static final class Unfinished {
+        private static final String HOST = "host";
+        private static final String PORT = "port";
+        private static final String PIN = "pin";
+
+        final String host;
+        final int port;
+        final String pin;
+
+        private Unfinished(String host, int port, String pin) {
+            this.host = host;
+            this.port = port;
+            this.pin = pin;
+        }
+
+        private static SharedPreferences kept(Context context) {
+            return context.getSharedPreferences("unfinished_share", Context.MODE_PRIVATE);
+        }
+
+        /** Null when there is none. */
+        static Unfinished get(Context context) {
+            SharedPreferences kept = kept(context);
+            String host = kept.getString(HOST, null);
+            return host == null ? null : new Unfinished(host, kept.getInt(PORT, 0), kept.getString(PIN, ""));
+        }
+
+        static void keep(Context context, String host, int port, String pin) {
+            kept(context).edit().putString(HOST, host).putInt(PORT, port).putString(PIN, pin).apply();
+        }
+
+        static void forget(Context context) {
+            kept(context).edit().clear().apply();
+        }
     }
 
     /** The computer a link from its page names (scfare://share?host=&port=&pin=&name=), or null. */
