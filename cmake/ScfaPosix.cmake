@@ -791,6 +791,13 @@ set_target_properties(scfa_jobstream_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME jobstream COMMAND scfa_jobstream_tests)
 set_tests_properties(jobstream PROPERTIES LABELS "Sim")
 
+# Path cluster builds whose boundary contacts outgrow the node list's inline storage.
+add_executable(scfa_cluster_build_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/ClusterBuildTests.cpp")
+target_link_libraries(scfa_cluster_build_tests PRIVATE scfa_sim gtest_main)
+set_target_properties(scfa_cluster_build_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME cluster_build COMMAND scfa_cluster_build_tests)
+set_tests_properties(cluster_build PROPERTIES TIMEOUT 30 LABELS "Sim")
+
 # Same-walk retries for attached entities: a parked parent ends the child's retries at once (issue #672).
 add_executable(scfa_task_stage_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/sim/TaskStageTests.cpp")
 target_link_libraries(scfa_task_stage_tests PRIVATE scfa_sim gtest_main)

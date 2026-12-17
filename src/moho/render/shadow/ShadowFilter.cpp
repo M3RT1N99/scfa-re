@@ -70,6 +70,7 @@ namespace moho::shadowfilter
 
     float gLightWidth = 0.0f;
     float gLightDepthRange = 0.0f;
+    float gLightBiasRange = 0.0f;
 
     struct FilterVars
     {
@@ -230,11 +231,13 @@ namespace moho::shadowfilter
 
   void SetLightVolume(
     const float width,
-    const float depthRange
+    const float depthRange,
+    const float biasRange
   )
   {
     gLightWidth = width;
     gLightDepthRange = depthRange;
+    gLightBiasRange = biasRange;
   }
 
   void UpdateShaderVars(
@@ -246,7 +249,10 @@ namespace moho::shadowfilter
     // the terrain's margin in depth units: world units over the light volume's depth range
     const float terrainMargin =
       gLightDepthRange > 0.0f ? std::max(ren_ShadowFilterTerrainBias, 0.0f) / gLightDepthRange : 0.002f;
-    float filter2[4] = {ren_ShadowFilterBias, ren_ShadowFilterSlope, terrainMargin, 0.0f};
+    // the constant bias is in depth units too: the same world units however far the light's box reaches
+    const float bias =
+      gLightDepthRange > 0.0f ? ren_ShadowFilterBias * (gLightBiasRange / gLightDepthRange) : ren_ShadowFilterBias;
+    float filter2[4] = {bias, ren_ShadowFilterSlope, terrainMargin, 0.0f};
     if (Active()) {
       const LevelParams& p = ParamsFor(ren_ShadowFilter);
       filter[0] = static_cast<float>(p.taps);

@@ -155,9 +155,9 @@ set_target_properties(scfa_adapter_pick_tests PROPERTIES FOLDER "Tests/Render")
 add_test(NAME adapter_pick COMMAND scfa_adapter_pick_tests)
 set_tests_properties(adapter_pick PROPERTIES LABELS "Render")
 
-# Added in our engine implementation: the stable shadow box (ren_ShadowStable), pure
-# maths with no device.
-add_executable(scfa_shadow_fit_tests EXCLUDE_FROM_ALL render/ShadowStableFitTests.cpp)
+# Added in our engine implementation: the stable shadow box (ren_ShadowStable) and the ground outside the view
+# that shades it (ren_ShadowGround), pure maths with no device.
+add_executable(scfa_shadow_fit_tests EXCLUDE_FROM_ALL render/ShadowStableFitTests.cpp render/ShadowCasterRegionTests.cpp)
 target_include_directories(scfa_shadow_fit_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(scfa_shadow_fit_tests PRIVATE gtest_main)
 set_target_properties(scfa_shadow_fit_tests PROPERTIES FOLDER "Tests/Render")
@@ -536,6 +536,14 @@ target_link_libraries(scfa_water_bodies_map_tests PRIVATE scfa_engine gtest_main
 set_target_properties(scfa_water_bodies_map_tests PROPERTIES FOLDER "Tests/Sim")
 add_test(NAME water_bodies_map COMMAND scfa_water_bodies_map_tests)
 set_tests_properties(water_bodies_map PROPERTIES TIMEOUT 120 LABELS "Sim")
+
+# Added in our engine implementation: path cluster builds whose boundary contacts outgrow the node list's inline
+# storage.
+add_executable(scfa_cluster_build_tests EXCLUDE_FROM_ALL sim/ClusterBuildTests.cpp)
+target_link_libraries(scfa_cluster_build_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_cluster_build_tests PROPERTIES FOLDER "Tests/Sim")
+add_test(NAME cluster_build COMMAND scfa_cluster_build_tests)
+set_tests_properties(cluster_build PROPERTIES TIMEOUT 30 LABELS "Sim")
 
 # Same-walk retries for attached entities.
 add_executable(scfa_task_stage_tests EXCLUDE_FROM_ALL sim/TaskStageTests.cpp)

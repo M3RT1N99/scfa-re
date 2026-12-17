@@ -77,10 +77,13 @@ namespace
     nodes.erase(uniqueEnd, nodes.end());
   }
 
-  /** Finds the level-1 cluster's boundary nodes: walks the four edges of the 9x9 occupation window. */
+  /**
+   * Finds the level-1 cluster's boundary nodes: walks the four edges of the 9x9 occupation window. Takes the inline
+   * vector type: growing past its inline slots through the base `fastvector` would free the inline window.
+   */
   void BuildOccupationEdgeContacts(
     const scfa::HaStar::OccupationData& occupationData,
-    scfa::fastvector<scfa::HaStar::Cluster::Node>& outNodes
+    scfa::fastvector_n<scfa::HaStar::Cluster::Node, 16>& outNodes
   )
   {
     for (std::uint32_t edgeIndex = 0; edgeIndex < 4u; ++edgeIndex) {
