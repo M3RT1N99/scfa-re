@@ -357,7 +357,9 @@ namespace moho
    */
   void CMovie::StartMoviePlaybackFromName()
   {
-    if (mPly == nullptr) {
+    // Added in our engine implementation: a looped film whose decoding failed stays still, or it could fail again on
+    // every frame.
+    if (mPly == nullptr || ::mwPlyGetStat(mPly) == kSofdecStatFailed) {
       return;
     }
 
@@ -441,7 +443,10 @@ namespace moho
    */
   bool CMovie::HasPlaybackFinished()
   {
-    return ::mwPlyGetStat(mPly) == kSofdecStatPlayEnd;
+    // Added in our engine implementation: a film whose decoding failed has ended too. The original waits for an end that
+    // never comes then, and a mission's speaker window stays open with the last picture.
+    const std::int32_t stat = ::mwPlyGetStat(mPly);
+    return stat == kSofdecStatPlayEnd || stat == kSofdecStatFailed;
   }
 
   /**
