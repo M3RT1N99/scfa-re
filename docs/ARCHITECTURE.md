@@ -224,7 +224,7 @@ flowchart TB
     end
     subgraph backends["scfa/gal/backends"]
         b12["Direct3D 12<br/>DXIL via DXC"]
-        bvk["Vulkan 1.3<br/>SPIR-V via DXC"]
+        bvk["Vulkan 1.1+<br/>SPIR-V via DXC"]
         b11["Direct3D 11<br/>Effects 11"]
         b9["Direct3D 9 / 10<br/>as shipped"]
     end

@@ -4,6 +4,8 @@
 
 #include "VulkanLoader.h"
 
+#include "Vulkan11.h"
+
 #if SCFA_PLATFORM_MACOS // MoltenVK's path beside the executable
 #include <filesystem>
 
@@ -72,14 +74,30 @@ namespace scfa::gal::vulkan
   }
 
   bool Functions::LoadDevice(
-    const VkDevice device
+    const VkDevice device,
+    const std::uint32_t version
   )
   {
     bool complete = true;
 #define SCFA_VK_LOAD_DEVICE(name)                                                                                      \
   name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(device, #name));                                             \
   complete = complete && (name != nullptr);
+#define SCFA_VK_LOAD_KHR(name)                                                                                         \
+  name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(device, #name "KHR"));                                       \
+  complete = complete && (name != nullptr);
     SCFA_VK_DEVICE_FUNCTIONS(SCFA_VK_LOAD_DEVICE)
+    if (version >= VK_API_VERSION_1_2) {
+      SCFA_VK_TIMELINE_FUNCTIONS(SCFA_VK_LOAD_DEVICE)
+    } else {
+      SCFA_VK_TIMELINE_FUNCTIONS(SCFA_VK_LOAD_KHR)
+    }
+    if (version >= VK_API_VERSION_1_3) {
+      SCFA_VK_13_FUNCTIONS(SCFA_VK_LOAD_DEVICE)
+    } else {
+      SCFA_VK_BEFORE_13_FUNCTIONS(SCFA_VK_LOAD_DEVICE)
+      StandInForVulkan13(*this, device);
+    }
+#undef SCFA_VK_LOAD_KHR
 #undef SCFA_VK_LOAD_DEVICE
     return complete;
   }

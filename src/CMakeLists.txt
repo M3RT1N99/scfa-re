@@ -167,6 +167,7 @@ set_property(SOURCE scfa/gal/effects/ShaderCompiler.cpp
 
 set_property(SOURCE
     scfa/gal/Device.cpp
+    scfa/gal/backends/vulkan/Vulkan11.cpp
     scfa/gal/backends/vulkan/VulkanLoader.cpp
     scfa/gal/backends/vulkan/VulkanSurface.cpp
     scfa/gal/backends/vulkan/VulkanCore.cpp

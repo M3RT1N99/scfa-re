@@ -127,7 +127,9 @@ namespace scfa::gal::vulkan
       result.format = VK_FORMAT_A1R5G5B5_UNORM_PACK16;
       break;
     case DXGI_FORMAT_B4G4R4A4_UNORM:
-      result.format = VK_FORMAT_A4R4G4B4_UNORM_PACK16;
+      // Every device samples this one; A4R4G4B4, which needs no swizzle, came with Vulkan 1.3 and is optional there.
+      result.format = VK_FORMAT_B4G4R4A4_UNORM_PACK16;
+      result.swizzle = {VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_A, VK_COMPONENT_SWIZZLE_B};
       break;
     case DXGI_FORMAT_A8_UNORM:
       result.format = VK_FORMAT_R8_UNORM;

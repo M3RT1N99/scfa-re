@@ -10,7 +10,7 @@ The engine draws through `scfa::gal`, the GPG abstraction layer. The shipped bin
 | `/D3D10` | Direct3D 10, as shipped | D3DX10 | `src/scfa/gal/backends/d3d10` |
 | `/d3d11` | Direct3D 11 | Effects 11 (FX11), `fx_5_0` | `src/scfa/gal/backends/d3d11` |
 | `/d3d12` | Direct3D 12 | FAF effect layer, DXIL via DXC | `src/scfa/gal/backends/d3d12` |
-| `/vulkan` | Vulkan 1.3 | FAF effect layer, SPIR-V via DXC | `src/scfa/gal/backends/vulkan` |
+| `/vulkan` | Vulkan 1.3, or 1.1 with two extensions | FAF effect layer, SPIR-V via DXC | `src/scfa/gal/backends/vulkan` |
 
 ## Choosing the renderer
 
@@ -134,7 +134,7 @@ Both are optional; without them the game falls back to Direct3D 9.
 
 - **D3DX11:** `/d3d11`, `/d3d12` and `/vulkan` decode textures with D3DX11 (`d3dx11_43.dll`, from the DirectX End-User Runtime of June 2010), as the shipped D3D10 path did with D3DX10. Direct3D 12 and Vulkan run it on a private WARP device (`backends/common/ImageCodec`). Without `d3dx11_43.dll`, Direct3D 12 and Vulkan decode with DirectXTex instead (`backends/common/ImageCodecDirectXTex.cpp`, issue #318): the same formats, sizes and mip counts, and every level a file has byte for byte; the levels D3DX11 builds for a file without them come out within about 30-48 dB of D3DX11's (the two filter and BC-encode differently), and screenshots differ less than two D3DX11 runs of the same scene. Wine's own `d3dx11_43.dll` decodes from version 11.0 on and doesn't save; Direct3D 12 and Vulkan write the DDS files they need themselves when it says so. `/d3d11` doesn't start on Wine 11.0 as it comes: Wine's compiler refuses its built-in effect, and that backend calls D3DX11's save directly.
 - **Direct3D 12** needs Windows 10 (d3d12.dll is loaded at run time).
-- **Vulkan** needs a Vulkan 1.3 driver with dynamic rendering, synchronization2, timeline semaphores and scalar block layout (`$Globals` keeps Direct3D's packing). Without BC textures (phones' GPUs mostly) BC1 to BC3, the game's DXT1 to DXT5, decode on the CPU into R8G8B8A8 images (`backends/common/BlockCompression.cpp`), and other BC formats don't load. It runs windowed or borderless only (no exclusive full screen).
+- **Vulkan** needs a driver with timeline semaphores and scalar block layout (`$Globals` keeps Direct3D's packing), which are part of Vulkan 1.3 and extensions of 1.1 and 1.2. The backend is written for 1.3; on an older driver, as many phones and tablets have, `Vulkan11.cpp` puts render passes and Vulkan 1.0's barriers, submissions and timestamps in the place of dynamic rendering and synchronization2. Without BC textures (phones' GPUs mostly) BC1 to BC3, the game's DXT1 to DXT5, decode on the CPU into R8G8B8A8 images (`backends/common/BlockCompression.cpp`), and other BC formats don't load. It runs windowed or borderless only (no exclusive full screen).
 
 ## Known issues
 
@@ -178,6 +178,7 @@ Reports of crashes on vsync changes and presents on NVIDIA and Intel led to a re
 | `SCFA_IMAGECODEC_DIRECTXTEX=1` | Direct3D 12 and Vulkan: textures decode and encode with DirectXTex even when `d3dx11_43.dll` is installed, the route players without the DirectX runtime take (issue #318) |
 | `SCFA_IMAGECODEC_OWN_DDS=1` | Direct3D 12 and Vulkan: DDS files are always written by the engine, not D3DX11, which exercises on Windows the route Wine takes |
 | `SCFA_GAL_NO_BC=1` | Vulkan: the device is made without BC textures, and BC1 to BC3 textures decode on the CPU, the route a GPU without them takes |
+| `SCFA_GAL_VULKAN_11=1` | Vulkan: the device is used as one with Vulkan 1.1 alone, the route an older driver takes |
 | `SCFA_GAL_DUMP_DIR`, `SCFA_GAL_DUMP_SECONDS` | Writes the back buffer as BMP every N seconds |
 | `SCFA_GAL_DUMP_MS` | With `SCFA_GAL_DUMP_DIR`: an interval in milliseconds instead (clips of a moving effect); the files are then numbered 0, 1, 2, ... |
 | `SCFA_GAL_TRACE_START`, `SCFA_GAL_TRACE_FRAMES` | Logs every gal call of those frames |
