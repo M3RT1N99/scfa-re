@@ -105,8 +105,8 @@ namespace
   bool sAddressSpaceMonitorInitialized = false;
   bool sAddressSpaceMonitorEnabled = false;
 
-  // Added in our engine implementation: why the last graphics device couldn't be made, in words for the player.
-  fa::string sDeviceFailure;
+  // Added in our engine implementation: why no graphics device could be made, a line for each renderer tried.
+  std::string sDeviceFailures;
   scfa::time::Timer sAddressSpaceMonitorTimer{};
 
   void AccumulateClamped(
@@ -1391,9 +1391,7 @@ bool CScApp::Init()
   moho::WLD_HoldDeviceUse(false);
   if (!deviceCreated) {
     // Added in our engine implementation: the original game ended here without a word.
-    moho::WIN_OkBox(
-      "Forged Alliance", scfa::STR_Printf("The game can't start its graphics.\n\n%s", sDeviceFailure.c_str()).c_str()
-    );
+    moho::WIN_OkBox("Forged Alliance", ("The game can't start its graphics.\n" + sDeviceFailures).c_str());
     return false;
   }
 
@@ -2141,8 +2139,8 @@ bool CScApp::CreateDevice()
   }
 
   // Added in our engine implementation (moho::gAppRenderers): the map editor has no
-  // Direct3D 9 or 10 fallback.
-  if (!created && !moho::gAppRenderers.empty()) {
+  // Direct3D 9 or 10 fallback, and neither has another system than Windows.
+  if (!created && (!moho::gAppRenderers.empty() || !SCFA_PLATFORM_WINDOWS)) {
     return false;
   }
 
@@ -2194,7 +2192,7 @@ bool CScApp::CreateAppFrame(
   scfa::gal::DeviceContext& context
 )
 {
-  auto handleFailure = [this](const char* const reason) -> bool {
+  auto handleFailure = [this, &context](const char* const reason, const char* const forPlayer) -> bool {
     moho::WINX_ExitSplash();
     DestroyFrameWindow(frame);
     DestroyFrameWindow(supcomFrame);
@@ -2205,6 +2203,7 @@ bool CScApp::CreateAppFrame(
     if (reason != nullptr && reason[0] != '\0') {
       scfa::Warnf("GAL failure: %s", reason);
     }
+    sDeviceFailures.append("\n").append(DeviceApiLogName(context.mDeviceType)).append(": ").append(forPlayer);
     return false;
   };
 
@@ -2350,14 +2349,11 @@ bool CScApp::CreateAppFrame(
     formatted << "file : " << error.GetFile() << "(" << error.GetLine() << ")\n";
     formatted << "error: " << error.what();
     const std::string text = formatted.str();
-    sDeviceFailure = error.what();
-    return handleFailure(text.c_str());
+    return handleFailure(text.c_str(), error.what());
   } catch (const std::exception& exception) {
-    sDeviceFailure = exception.what();
-    return handleFailure(exception.what());
+    return handleFailure(exception.what(), exception.what());
   } catch (...) {
-    sDeviceFailure = "unknown exception";
-    return handleFailure("unknown exception");
+    return handleFailure("unknown exception", "unknown exception");
   }
 }
 
