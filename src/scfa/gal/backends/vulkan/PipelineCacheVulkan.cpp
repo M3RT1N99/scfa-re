@@ -122,6 +122,7 @@ namespace scfa::gal::vulkan
     mPath.clear();
     mSavedSize = 0U;
     mLastSize = 0U;
+    mLastSaved = std::chrono::steady_clock::now();
     if (!gPipelineDiskCache || StartupFlagDisables()) {
       gPipelineDiskCache = false;
       scfa::Logf("Vulkan: pipeline cache off");
@@ -179,10 +180,12 @@ namespace scfa::gal::vulkan
     if (size != mLastSize) {
       mLastSize = size;
       mLastGrowth = now;
-      return;
     }
-    if (size != mSavedSize && now - mLastGrowth >= kQuietSeconds) {
+    if (size == mSavedSize) {
+      mLastSaved = now;
+    } else if (now - mLastGrowth >= kQuietSeconds || now - mLastSaved >= kLongestUnsaved) {
       Save(device, cache, true);
+      mLastSaved = now;
     }
   }
 
