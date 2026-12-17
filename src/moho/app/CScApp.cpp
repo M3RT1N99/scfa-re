@@ -104,6 +104,9 @@ namespace
 
   bool sAddressSpaceMonitorInitialized = false;
   bool sAddressSpaceMonitorEnabled = false;
+
+  // Added in our engine implementation: why the last graphics device couldn't be made, in words for the player.
+  fa::string sDeviceFailure;
   scfa::time::Timer sAddressSpaceMonitorTimer{};
 
   void AccumulateClamped(
@@ -1387,6 +1390,10 @@ bool CScApp::Init()
   // use the device now, or find there is none, as a load that starts after this does.
   moho::WLD_HoldDeviceUse(false);
   if (!deviceCreated) {
+    // Added in our engine implementation: the original game ended here without a word.
+    moho::WIN_OkBox(
+      "Forged Alliance", scfa::STR_Printf("The game can't start its graphics.\n\n%s", sDeviceFailure.c_str()).c_str()
+    );
     return false;
   }
 
@@ -2343,10 +2350,13 @@ bool CScApp::CreateAppFrame(
     formatted << "file : " << error.GetFile() << "(" << error.GetLine() << ")\n";
     formatted << "error: " << error.what();
     const std::string text = formatted.str();
+    sDeviceFailure = error.what();
     return handleFailure(text.c_str());
   } catch (const std::exception& exception) {
+    sDeviceFailure = exception.what();
     return handleFailure(exception.what());
   } catch (...) {
+    sDeviceFailure = "unknown exception";
     return handleFailure("unknown exception");
   }
 }
