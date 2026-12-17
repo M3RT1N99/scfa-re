@@ -11,24 +11,31 @@ namespace moho::render
 {
   namespace
   {
-    constexpr const char* kClassKeys[kDeviceClassCount] = {"low", "medium", "high"};
+    constexpr const char* kClassKeys[kDeviceClassCount] = {"lowest", "low", "medium", "high"};
 
     struct StartingOption
     {
       std::string_view option;
-      const char* keys[kDeviceClassCount]; // Low, Medium, High
+      const char* keys[kDeviceClassCount]; // Lowest, Low, Medium, High
     };
 
     constexpr StartingOption kStartingOptions[] = {
       // A phone's screen has 2.5 to 4.5 million pixels, more than its graphics chip can draw for long: the world is
       // drawn smaller, the interface stays sharp. 0 is Automatic.
-      {"render_scale", {"0", "100", "100"}},
+      {"render_scale", {"0", "0", "100", "100"}},
       // Phones show 90 or 120 pictures a second, which doubles the work, and with it the heat, for nothing in a game
       // of ten steps a second.
-      {"fps_limit", {"fps60", "off", "off"}},
+      {"fps_limit", {"fps60", "fps60", "off", "off"}},
       // Behind the launcher: a battle is a whole game of its own, and the film is decoded by the processor.
-      {"scfa_menu_battle", {"false", "true", "true"}},
-      {"mainmenu_bgmovie", {"false", "true", "true"}},
+      {"scfa_menu_battle", {"false", "false", "true", "true"}},
+      {"mainmenu_bgmovie", {"false", "false", "true", "true"}},
+      // What the game's own Low of Fidelity Presets sets; the other classes start on FAF's defaults, its Medium.
+      {"fidelity_presets", {"0", "4", "4", "4"}},
+      {"fidelity", {"0", "1", "1", "1"}},
+      {"shadow_quality", {"0", "1", "1", "1"}},
+      {"texture_level", {"2", "1", "1", "1"}},
+      {"level_of_detail", {"0", "1", "1", "1"}},
+      {"render_skydome", {"0", "1", "1", "1"}},
     };
 
     const StartingOption* FindOption(
@@ -79,8 +86,9 @@ namespace moho::render
       return verdict;
     }
     if (device.handheld) {
-      verdict.deviceClass = DeviceClass::Low;
-      verdict.reason = "phone or tablet";
+      const bool weak = gpu.known && !gpu.tracesRays;
+      verdict.deviceClass = weak ? DeviceClass::Lowest : DeviceClass::Low;
+      verdict.reason = weak ? "phone or tablet, no ray tracing hardware" : "phone or tablet";
       return verdict;
     }
     if (!gpuVerdict.lowPower) {
@@ -118,7 +126,7 @@ namespace moho::render
     const DeviceClass deviceClass
   ) noexcept
   {
-    return deviceClass != DeviceClass::Low;
+    return deviceClass > DeviceClass::Low;
   }
 
   VisualPreset StartingPreset(

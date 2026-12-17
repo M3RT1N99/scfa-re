@@ -975,11 +975,11 @@ namespace scfa::gal
     accelerationFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
     accelerationFeatures.accelerationStructure = VK_TRUE;
     accelerationFeatures.pNext = &rayQueryFeatures;
-    mRayQuery = effects::RayTracedShadowsWanted() && !softwareDevice &&
-      hasExtension(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) && hasExtension(VK_KHR_RAY_QUERY_EXTENSION_NAME) &&
-      hasExtension(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME) &&
-      availableAcceleration.accelerationStructure == VK_TRUE && availableRayQuery.rayQuery == VK_TRUE &&
-      available12.bufferDeviceAddress == VK_TRUE &&
+    mRayTracingHardware = !softwareDevice && hasExtension(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) &&
+      hasExtension(VK_KHR_RAY_QUERY_EXTENSION_NAME) && availableAcceleration.accelerationStructure == VK_TRUE &&
+      availableRayQuery.rayQuery == VK_TRUE;
+    mRayQuery = effects::RayTracedShadowsWanted() && mRayTracingHardware &&
+      hasExtension(VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME) && available12.bufferDeviceAddress == VK_TRUE &&
       // ren_RayAlphaShadows: the lookups index the alpha textures per hit (NonUniformResourceIndex).
       available12.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
     if (mRayQuery) {
@@ -1839,6 +1839,7 @@ namespace scfa::gal
     );
     out.featureLevel = text;
     out.integratedGpu = mProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+    out.rayTracingHardware = mRayTracingHardware;
 
     // Device-local heaps count as video memory, the rest as shared system
     // memory; the budget extension adds what the driver allows and uses now.
