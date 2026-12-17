@@ -7,7 +7,8 @@
 -- Below, a bitmap's width), not when the control is built, so a new scale reaches them when every computed position
 -- is worked out again: `Apply` sets the new scale, marks every computed value of every control dirty, and in a game
 -- runs the HUD's layout pass again (what the layout key does), for the sizes the layouts set once. The hooks of
--- layouthelpers.lua and text.lua make fixed sizes and font sizes computed values, so they follow too.
+-- layouthelpers.lua and text.lua make fixed sizes and font sizes computed values, so they follow too, and that of
+-- grid.lua keeps the size a grid's items were given.
 --
 -- "Match in-game UI to display scale" (ui_scale_auto): ui_scale follows the nearest step for the display the game
 -- window is on (Windows' Scale setting: 150 % gives 1.5), at startup and whenever it changes (the engine calls
@@ -250,6 +251,11 @@ local function Recompute(var)
 end
 
 local function Refresh(control)
+    -- A grid's items first (the hook of grid.lua): the grid's own size, worked out next, says how many of them show.
+    local items = rawget(control, '_itemSize')
+    if items then
+        control:ScaleItems()
+    end
     for _, field in layoutFields do
         Recompute(rawget(control, field))
     end
@@ -263,6 +269,9 @@ local function Refresh(control)
             Refresh(child)
         end
     end)
+    if items then
+        control:EndBatch()
+    end
 end
 
 -- FAF's panels that slide out of the window when collapsed, with the control whose shown state says where it is and
@@ -329,30 +338,47 @@ function KeepHud(work)
     FadeUnitViewAgain()
 end
 
+-- FAF's orders panel hides itself in the five frames after a layout pass (orders.lua, CreateControls): units selected
+-- by then left it hidden.
+local ORDERS_HIDE = 5
+
+-- The units that lost the selection to a layout pass, until they have it again, and how many passes there were.
+local kept = false
+local passes = 0
+
 --- Runs `work` (a layout pass, a resize) with the selection cleared, as FAF's layout key does, and selects the same
---- units again a frame later. The construction panel rebuilds for a selection change seen on a later frame (clearing
+--- units again some frames later. The construction panel rebuilds for a selection change seen on a later frame (clearing
 --- and selecting again in one frame is no change to it), so it is laid out anew for the window's size and scale.
 --- Panels that were collapsed stay collapsed, and a faded unit view stays faded.
 function KeepSelection(work)
     local selected = GetSelectedUnits()
     if selected and table.getn(selected) > 0 then
+        kept = selected
         SelectUnits(nil)
     end
     KeepHud(work)
-    if selected and table.getn(selected) > 0 then
-        ForkThread(function()
-            WaitSeconds(0)
-            local alive = {}
-            for _, unit in selected do
-                if not unit:IsDead() then
-                    table.insert(alive, unit)
-                end
-            end
-            if table.getn(alive) > 0 then
-                SelectUnits(alive)
-            end
-        end)
+    passes = passes + 1
+    if not kept then
+        return
     end
+    local pass = passes
+    ForkThread(function()
+        WaitFrames(ORDERS_HIDE + 1)
+        if pass ~= passes then
+            return -- a resize that changes the scale runs a second pass, which selects them
+        end
+        local alive = {}
+        for _, unit in kept do
+            if not unit:IsDead() then
+                table.insert(alive, unit)
+            end
+        end
+        kept = false
+        local now = GetSelectedUnits()
+        if table.getn(alive) > 0 and not (now and table.getn(now) > 0) then
+            SelectUnits(alive)
+        end
+    end)
 end
 
 -- A game's interface is up (not the menus, not the loading screen). Only then is gamemain.lua's layout pass run;
