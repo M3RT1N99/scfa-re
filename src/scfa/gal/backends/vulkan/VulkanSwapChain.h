@@ -104,6 +104,20 @@ namespace scfa::gal::vulkan
   }
 
   /**
+   * The size a head is drawn at: one with an image of its own (`scaled`) has the size asked for, as on Direct3D 12;
+   * one that draws into the swap chain's images has theirs. An Android window's surface tells a new size only after
+   * the next present, so a swap chain made in between still has the old one.
+   */
+  inline constexpr VkExtent2D HeadExtent(
+    const bool scaled,
+    const VkExtent2D asked,
+    const VkExtent2D swapChain
+  )
+  {
+    return scaled ? asked : swapChain;
+  }
+
+  /**
    * Whether a scaled head's swap chain of `extent`, made with `preTransform`, that an acquire or a present answered
    * VK_SUBOPTIMAL_KHR is made again before the next acquire.
    */

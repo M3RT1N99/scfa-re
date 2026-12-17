@@ -1641,19 +1641,29 @@ namespace scfa::gal
     return buffers;
   }
 
-  void DeviceVulkan::CreateRenderTargets()
+  void DeviceVulkan::CreateRenderTargets(
+    const std::vector<VkExtent2D>& sizes
+  )
   {
     mHeadOutputContexts.clear();
     mHeadOutputContexts.resize(mSwapChains.size());
     for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
       SwapChain& swapChain = mSwapChains[headIndex];
-      // The head keeps the size the window had when the device made it; a resize only remakes the swap chain.
-      swapChain.headWidth = swapChain.extent.width;
-      swapChain.headHeight = swapChain.extent.height;
       VkFormatProperties properties{};
       Vk().vkGetPhysicalDeviceFormatProperties(mPhysical, swapChain.format, &properties);
       constexpr VkFormatFeatureFlags kBlit = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
       swapChain.scaled = scfa::gal::gVulkanScaledPresent && (properties.optimalTilingFeatures & kBlit) == kBlit;
+      // The head keeps this size until the next Reset; a resize of the window only remakes the swap chain.
+      const VkExtent2D extent = vulkan::HeadExtent(
+        swapChain.scaled, headIndex < sizes.size() ? sizes[headIndex] : swapChain.extent, swapChain.extent
+      );
+      swapChain.headWidth = extent.width;
+      swapChain.headHeight = extent.height;
+      Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
+      if (head.mWidth != 0U && head.mHeight != 0U) { // 0: the window's, whatever it is at each Reset
+        head.mWidth = extent.width;
+        head.mHeight = extent.height;
+      }
       std::vector<RenderTargetVulkan::Buffer> buffers;
       if (swapChain.scaled) {
         buffers.push_back(CreateColorTargetImage(swapChain.format, swapChain.headWidth, swapChain.headHeight));
@@ -1666,14 +1676,14 @@ namespace scfa::gal
       output.surface.reset(target);
       // Changed in our engine implementation: readable by shaders, for ren_Ao
       // (GpuBindings::readBoundDepth).
-      const DepthStencilTargetContext depthContext(swapChain.extent.width, swapChain.extent.height, 3U, true);
+      const DepthStencilTargetContext depthContext(swapChain.headWidth, swapChain.headHeight, 3U, true);
       output.depthStencil = CreateDepthStencilTarget(&depthContext);
       scfa::Logf(
         "Vulkan: head %u back buffer target %p (%ux%u%s)",
         static_cast<unsigned>(headIndex),
         target,
-        swapChain.extent.width,
-        swapChain.extent.height,
+        swapChain.headWidth,
+        swapChain.headHeight,
         swapChain.scaled ? ", copied to the window at present" : ""
       );
     }
@@ -3407,6 +3417,13 @@ namespace scfa::gal
       return;
     }
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    // The size asked for each head. mDeviceContext names the one a head has, by which the engine lays out and follows
+    // the window (CreateRenderTargets).
+    std::vector<VkExtent2D> sizes(mSwapChains.size());
+    for (std::size_t headIndex = 0U; headIndex < sizes.size(); ++headIndex) {
+      const Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
+      sizes[headIndex] = VkExtent2D{head.mWidth, head.mHeight};
+    }
     if (context != nullptr && context != &mDeviceContext) {
       mDeviceContext.mVSync = context->mVSync;
       const int heads = std::min(context->GetHeadCount(), mDeviceContext.GetHeadCount());
@@ -3414,41 +3431,37 @@ namespace scfa::gal
         const Head& requested = context->GetHead(static_cast<std::uint32_t>(headIndex));
         Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
         head.mWindowed = requested.mWindowed;
-        head.mWidth = requested.mWidth;
-        head.mHeight = requested.mHeight;
         head.framesPerSecond = requested.framesPerSecond;
+        sizes[static_cast<std::size_t>(headIndex)] = VkExtent2D{requested.mWidth, requested.mHeight};
       }
     }
 
-    // Which swap chains differ from what is asked for: another size, or another present mode (the vsync switch;
-    // Vulkan fixes the mode when the chain is made). An option that does not concern the chain changes nothing,
-    // and nothing is rebuilt then; a minimised window (extent 0) keeps its chain. A head the engine draws at
-    // another size than the window's (scaled) is made again, as the engine's Reset has always done.
-    std::vector<VkExtent2D> sizes(mSwapChains.size());
+    // Which heads differ from what is asked for: another size, or another present mode (the vsync switch; Vulkan
+    // fixes the mode when the chain is made). An option that does not concern them changes nothing, and nothing is
+    // rebuilt then; a minimised window (extent 0) keeps its chain.
     std::vector<bool> rebuild(mSwapChains.size(), false);
     bool anyChange = false;
     for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
       if (mSwapChains[headIndex].surface == VK_NULL_HANDLE) {
         continue; // TestCooperativeLevel gives it a swap chain with its next surface
       }
-      Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
-      std::uint32_t width = head.mWidth;
-      std::uint32_t height = head.mHeight;
-      if (width == 0U || height == 0U) {
+      VkExtent2D& size = sizes[headIndex];
+      if (size.width == 0U || size.height == 0U) {
+        const Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
         RECT client{};
         ::GetClientRect(static_cast<HWND>(head.mWindow), &client);
-        width = static_cast<std::uint32_t>(std::max<LONG>(client.right - client.left, 1));
-        height = static_cast<std::uint32_t>(std::max<LONG>(client.bottom - client.top, 1));
+        size.width = static_cast<std::uint32_t>(std::max<LONG>(client.right - client.left, 1));
+        size.height = static_cast<std::uint32_t>(std::max<LONG>(client.bottom - client.top, 1));
       }
-      sizes[headIndex] = VkExtent2D{width, height};
       const SwapChain& swapChain = mSwapChains[headIndex];
-      const VkExtent2D extent = SurfaceExtent(swapChain, width, height);
+      const VkExtent2D extent = SurfaceExtent(swapChain, size.width, size.height);
       if (extent.width == 0U || extent.height == 0U) {
         continue; // minimised
       }
+      const VkExtent2D headExtent = vulkan::HeadExtent(swapChain.scaled, size, extent);
       rebuild[headIndex] = swapChain.swapchain == VK_NULL_HANDLE || extent.width != swapChain.extent.width ||
-        extent.height != swapChain.extent.height || extent.width != swapChain.headWidth ||
-        extent.height != swapChain.headHeight || SelectPresentModes(swapChain).front() != swapChain.presentMode;
+        extent.height != swapChain.extent.height || headExtent.width != swapChain.headWidth ||
+        headExtent.height != swapChain.headHeight || SelectPresentModes(swapChain).front() != swapChain.presentMode;
       anyChange = anyChange || rebuild[headIndex];
     }
     if (!anyChange) {
@@ -3480,7 +3493,7 @@ namespace scfa::gal
     Submit(true, false);
     AcquireNextImages();
     ResetState();
-    CreateRenderTargets();
+    CreateRenderTargets(sizes);
   }
 
   void DeviceVulkan::Reset()

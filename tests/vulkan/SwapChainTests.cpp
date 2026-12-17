@@ -187,6 +187,23 @@ TEST(
 
 TEST(
   VulkanSwapChain,
+  AHeadOfItsOwnHasTheSizeAskedForWhileTheSurfaceLagsBehind
+)
+{
+  // A tablet's window grew as its system bars went, and its surface still tells the size from before.
+  constexpr VkSurfaceTransformFlagBitsKHR identity = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+  constexpr VkExtent2D asked{2560U, 1536U};
+  const VkExtent2D surface = SwapChainExtent(Sized(identity, {2560U, 1341U}), asked.width, asked.height);
+  const VkExtent2D own = HeadExtent(true, asked, surface);
+  EXPECT_EQ(own.width, 2560U);
+  EXPECT_EQ(own.height, 1536U);
+  const VkExtent2D direct = HeadExtent(false, asked, surface);
+  EXPECT_EQ(direct.width, 2560U);
+  EXPECT_EQ(direct.height, 1341U) << "a head that draws into the window's images has their size";
+}
+
+TEST(
+  VulkanSwapChain,
   SuboptimalSwapChainIsMadeAgainWhereANewOneDiffers
 )
 {

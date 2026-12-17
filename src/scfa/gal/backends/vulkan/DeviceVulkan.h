@@ -368,7 +368,8 @@ namespace scfa::gal
     [[nodiscard]] bool SuboptimalSwapChainIsStale(const SwapChain& swapChain);
     /** A device-local colour image with a view, usable as a target, a texture and a copy source or destination. */
     RenderTargetVulkan::Buffer CreateColorTargetImage(VkFormat format, std::uint32_t width, std::uint32_t height);
-    void CreateRenderTargets();
+    /** The heads' targets. `sizes`: the size asked for each head; none at the start, when it is its window's. */
+    void CreateRenderTargets(const std::vector<VkExtent2D>& sizes = {});
     void BindDefaultOutput();
     void ReleaseRenderTargets() noexcept;
     /** A back buffer target's buffers for a swap chain's images: one empty buffer of their size without any. */
