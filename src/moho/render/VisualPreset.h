@@ -39,6 +39,7 @@ namespace moho::render
     bool integrated = false;                // shares the system's memory (DeviceRuntimeInfo::integratedGpu)
     std::uint64_t dedicatedVideoMemory = 0; // bytes; 0 when the API can't say
     bool battery = false;                   // the computer has a system battery: a laptop (platform/Power.h)
+    bool tracesRays = false;                // it has the hardware, used or not
   };
 
   struct GpuVerdict

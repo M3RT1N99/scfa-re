@@ -2,7 +2,7 @@
 
 Direct3D 12 and Vulkan on GPUs with inline ray queries (DXR 1.1 / `VK_KHR_ray_query`). Direct3D 11 cannot trace and the rows are not listed there. Everything is off until the player turns it on
 (`ren_RayTracedShadows 0`), and **stays off by default**: measured against the cascade shadows it is not clearly better, and it costs much more than it was documented to (below).
-A phone or tablet (the Low class, `ren_DeviceClass`) doesn't set ray tracing up, even where its graphics card can trace, and doesn't list the rows: the ray code below is in every shadow lookup with the options off too, and
+A phone or tablet (the Lowest and the Low class, `ren_DeviceClass`) doesn't set ray tracing up, even where its graphics card can trace, and doesn't list the rows: the ray code below is in every shadow lookup with the options off too, and
 Samsung's driver for the Xclipse 920 (Galaxy S22 Ultra) took 12 to 84 s for each of six mesh shaders with it. `/deviceclass medium` sets it up there for a test.
 Switches: [SWITCHES.md](SWITCHES.md) (`ren_RayTracedShadows`, `ren_RayShadow*`, `ren_RaySunAngle`, `ren_RaySoftRays`, `ren_RayAlphaShadows`, `ren_RayAo*`, `ren_RayBounce*`, `ren_RayWaterReflections`).
 Filter and AO background: [SHADOW_FILTERING.md](SHADOW_FILTERING.md), [AMBIENT_OCCLUSION.md](AMBIENT_OCCLUSION.md).

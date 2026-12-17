@@ -55,6 +55,7 @@ namespace
   {
     Device phone = Computer(true, 0, 8, 11 * 1024);
     phone.gpu.battery = true;
+    phone.gpu.tracesRays = true;
     phone.facts.handheld = true;
     return phone;
   }
@@ -131,11 +132,11 @@ namespace
     TheSwitchForcesAnyClass
   )
   {
-    EXPECT_EQ(Classify(Computer(false, 8192, 16, 32768), 0).deviceClass, DeviceClass::Low);
-    EXPECT_EQ(Classify(Phone(), 1).deviceClass, DeviceClass::Medium);
-    EXPECT_EQ(Classify(Phone(), 2).deviceClass, DeviceClass::High);
-    EXPECT_EQ(Classify(Phone(), 2).reason, "ren_DeviceClass");
-    EXPECT_EQ(Classify(Phone(), 3).deviceClass, DeviceClass::Low); // no such class: the device decides
+    EXPECT_EQ(Classify(Computer(false, 8192, 16, 32768), 0).deviceClass, DeviceClass::Lowest);
+    EXPECT_EQ(Classify(Phone(), 2).deviceClass, DeviceClass::Medium);
+    EXPECT_EQ(Classify(Phone(), 3).deviceClass, DeviceClass::High);
+    EXPECT_EQ(Classify(Phone(), 3).reason, "ren_DeviceClass");
+    EXPECT_EQ(Classify(Phone(), 4).deviceClass, DeviceClass::Low); // no such class: the device decides
   }
 
   TEST(
@@ -174,9 +175,34 @@ namespace
     EveryClassStartsOnBalanced
   )
   {
+    EXPECT_EQ(StartingPreset(DeviceClass::Lowest), VisualPreset::Balanced);
     EXPECT_EQ(StartingPreset(DeviceClass::Low), VisualPreset::Balanced);
     EXPECT_EQ(StartingPreset(DeviceClass::Medium), VisualPreset::Balanced);
     EXPECT_EQ(StartingPreset(DeviceClass::High), VisualPreset::Balanced);
+  }
+
+  TEST(
+    DeviceClass,
+    APhoneWithoutRayTracingHardwareIsTheLowest
+  )
+  {
+    Device weak = Phone();
+    weak.gpu.tracesRays = false;
+    EXPECT_EQ(Classify(weak).deviceClass, DeviceClass::Lowest);
+    EXPECT_EQ(Classify(weak).reason, "phone or tablet, no ray tracing hardware");
+    EXPECT_FALSE(SetsUpRayTracing(DeviceClass::Lowest));
+    EXPECT_EQ(Classify(Computer(true, 128, 4, 4096)).deviceClass, DeviceClass::Low); // a computer never is
+
+    // It draws as little as the Low class, on the game's own Low settings; the Low class keeps FAF's defaults.
+    for (const char* const option : {"render_scale", "fps_limit", "scfa_menu_battle", "mainmenu_bgmovie"}) {
+      EXPECT_STREQ(StartingStateKey(option, DeviceClass::Lowest), StartingStateKey(option, DeviceClass::Low)) << option;
+    }
+    for (const char* const option :
+         {"fidelity_presets", "fidelity", "shadow_quality", "texture_level", "level_of_detail", "render_skydome"}) {
+      EXPECT_STRNE(StartingStateKey(option, DeviceClass::Lowest), StartingStateKey(option, DeviceClass::Low)) << option;
+      EXPECT_STREQ(StartingStateKey(option, DeviceClass::Low), StartingStateKey(option, DeviceClass::Medium)) << option;
+    }
+    EXPECT_STREQ(StartingStateKey("texture_level", DeviceClass::Lowest), "2"); // the mip levels left out
   }
 
   TEST(
@@ -188,14 +214,14 @@ namespace
     EXPECT_STREQ(StartingStateKey("fps_limit", DeviceClass::Low), "fps60");
     EXPECT_STREQ(StartingStateKey("scfa_menu_battle", DeviceClass::Low), "false");
     EXPECT_STREQ(StartingStateKey("mainmenu_bgmovie", DeviceClass::Low), "false");
-    ASSERT_EQ(StartingOptionCount(), 4U);
+    ASSERT_EQ(StartingOptionCount(), 10U);
     for (std::size_t i = 0; i < StartingOptionCount(); ++i) {
       const std::string_view option = StartingOptionKey(i);
       EXPECT_STREQ(StartingStateKey(option, DeviceClass::Medium), StartingStateKey(option, DeviceClass::High))
         << option;
       EXPECT_FALSE(InVisualPresets(option)) << option; // the preset decides those
     }
-    EXPECT_EQ(StartingStateKey("fidelity", DeviceClass::Low), nullptr);
+    EXPECT_EQ(StartingStateKey("frametime", DeviceClass::Low), nullptr);
     EXPECT_EQ(StartingOptionKey(StartingOptionCount()), "");
   }
 } // namespace
