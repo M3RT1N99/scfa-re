@@ -15,6 +15,7 @@
 
 #include "scfa/gal/CursorContext.hpp"
 #include "scfa/gal/Texture.hpp"
+#include "scfa/gal/backends/common/CursorScale.h"
 #include "scfa/gal/backends/common/WindowsCursor.h"
 
 namespace
@@ -297,6 +298,59 @@ TEST(
   Show(cursor, image, 16, 16);
   EXPECT_EQ(image->locks, 2);
   cursor.Destroy();
+}
+
+TEST(
+  GalWindowsCursor,
+  AnotherScaleMakesAnotherIcon
+)
+{
+  // Full screen below the display's size (issue #879): the cursor grows with the picture.
+  const CursorCacheSwitch on(true);
+  scfa::gal::WindowsCursor cursor(&IsRgba);
+  auto image = std::make_shared<FakeCursorTexture>(0xFF0000FFU);
+  Show(cursor, image);
+  scfa::gal::gCursorScale = 1.5f;
+  Show(cursor, image);
+  Show(cursor, image);
+  scfa::gal::gCursorScale = 1.0f;
+  Show(cursor, image);
+  EXPECT_EQ(image->locks, 2);
+  cursor.Destroy();
+}
+
+TEST(
+  GalWindowsCursor,
+  AScaledCursorKeepsItsColourAndShape
+)
+{
+  using namespace scfa::gal;
+  EXPECT_EQ(ScaledCursorSide(1.0f), 32);
+  EXPECT_EQ(ScaledCursorSide(1.5f), 48);
+  EXPECT_EQ(ScaledCursorSide(20.0f), 256);
+  EXPECT_EQ(ScaledCursorHotspot(0, 32), 0);
+  EXPECT_EQ(ScaledCursorHotspot(16, 32), 16);
+  EXPECT_EQ(ScaledCursorHotspot(16, 48), 24);
+  EXPECT_EQ(ScaledCursorHotspot(31, 48), 47);
+
+  // The left half red, the right half transparent black, as cursor textures have it around the arrow.
+  constexpr std::uint32_t red = 0xFFFF0000U;
+  std::vector<std::uint32_t> pixels(32U * 32U, 0U);
+  for (std::size_t y = 0U; y < 32U; ++y) {
+    for (std::size_t x = 0U; x < 16U; ++x) {
+      pixels[y * 32U + x] = red;
+    }
+  }
+  EXPECT_EQ(ScaleCursorPixels(pixels, 32), pixels);
+  const std::vector<std::uint32_t> scaled = ScaleCursorPixels(pixels, 48);
+  ASSERT_EQ(scaled.size(), 48U * 48U);
+  EXPECT_EQ(scaled[0], red);
+  EXPECT_EQ(scaled[48U * 48U - 1U], 0U);
+  for (const std::uint32_t pixel : scaled) {
+    if ((pixel >> 24U) != 0U) {
+      EXPECT_EQ(pixel & 0x00FFFFFFU, red & 0x00FFFFFFU) << "the edge fades, it does not darken";
+    }
+  }
 }
 
 TEST(

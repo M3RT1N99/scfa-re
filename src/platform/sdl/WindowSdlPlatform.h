@@ -44,6 +44,8 @@ namespace platform::window::sdl
   [[nodiscard]] bool IsChild(SDL_Window* window);
   [[nodiscard]] bool SetChildBounds(SDL_Window* window, int x, int y, int width, int height);
   [[nodiscard]] bool GetChildBounds(SDL_Window* window, int* x, int* y, int* width, int* height);
+  // The top-level window a child is in; null for other windows.
+  [[nodiscard]] SDL_Window* ParentOf(SDL_Window* child);
   // Drawing into a top-level window leaves out its child windows' areas, or doesn't (Windows'
   // WS_CLIPCHILDREN, which SDL sets on every window it makes). Nothing elsewhere.
   void SetClipChildren(SDL_Window* window, bool clip);
@@ -53,6 +55,11 @@ namespace platform::window::sdl
   // A dialog's frame: no minimize or maximize box, only the close button (ToolWindow::SetDialogFrame).
   // SDL rewrites the style only when the border, resizability or full screen changes.
   void SetDialogFrame(SDL_Window* window);
+  // platform::window::CoverDisplay, for a window that is in borderless full screen.
+  void CoverDisplay(SDL_Window* window);
+  // The desktop's resolution in the system's settings, in pixels, for a display by its SDL_DisplayID
+  // (platform::window::DisplayInfo::settingsWidth). False where the system doesn't say.
+  [[nodiscard]] bool GetSettingsSize(std::uint32_t display, int& width, int& height);
   // platform::window::NativeHandle and AddSystemMenuItem.
   [[nodiscard]] void* NativeHandleOf(SDL_Window* window);
   void AddSystemMenuItem(SDL_Window* window, int command, const char* utf8Label);
@@ -76,6 +83,12 @@ namespace platform::window::sdl
   void Buzz();
   // For the touch host: the screen's short side in millimetres; 0 where the system can't say.
   [[nodiscard]] float ScreenMillimetres();
+  // The window's own place on the screen and size in pixels, whatever picture it shows (platform::window::SetPicture).
+  void OwnBounds(SDL_Window* window, int* x, int* y, int* width, int* height);
+  // The window platform::window::SetPicture gave a picture, or null.
+  [[nodiscard]] SDL_Window* PictureWindow();
+  // Client pixels as the engine counts them (a picture's, where the window shows one) in the window's own.
+  void ToOwnPixels(SDL_Window* window, int& x, int& y);
   // The handler platform::window::SetCursorRequestHandler set, or null.
   [[nodiscard]] bool CallCursorRequestHandler(SDL_Window* window);
   // A size the engine gives in pixels (as GetBounds reports it) in SDL's window units, which are points on a display

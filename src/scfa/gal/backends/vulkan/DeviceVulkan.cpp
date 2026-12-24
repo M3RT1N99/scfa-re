@@ -27,6 +27,7 @@
 #include "platform/posix/dxc/DxcGlue.h"
 #endif
 
+#include "platform/PictureFit.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/backends/common/AdapterPick.h"
@@ -1238,6 +1239,31 @@ namespace scfa::gal
     UploadBuffer(mZeroBuffer, 0U, zeros, sizeof(zeros));
   }
 
+  namespace
+  {
+    /**
+     * The size to ask for a head's swap chain, which counts where the window's surface leaves it to the swap chain
+     * (Wayland's): the head's, but for a scaled one (Head::mScaled) the window's, as the bars beside its picture are
+     * in those images.
+     */
+    [[nodiscard]] VkExtent2D AskedSwapChainSize(
+      const Head& head,
+      const VkExtent2D headSize
+    )
+    {
+      RECT client{};
+      if (
+        !head.mScaled || ::GetClientRect(static_cast<HWND>(head.mWindow), &client) == FALSE ||
+        client.right <= client.left || client.bottom <= client.top
+      ) {
+        return headSize;
+      }
+      return {
+        static_cast<std::uint32_t>(client.right - client.left), static_cast<std::uint32_t>(client.bottom - client.top)
+      };
+    }
+  } // namespace
+
   bool DeviceVulkan::CreateSwapChain(
     SwapChain& swapChain,
     std::uint32_t width,
@@ -1465,9 +1491,10 @@ namespace scfa::gal
       // A surface that went since Setup took it (an Android activity's first can be the one before it turned)
       // is waited out as the first was. Any other failure stands.
       SwapChain& swapChain = mSwapChains[static_cast<std::size_t>(headIndex)];
+      const VkExtent2D asked = AskedSwapChainSize(head, {width, height});
       for (;;) {
         try {
-          if (!CreateSwapChain(swapChain, width, height)) {
+          if (!CreateSwapChain(swapChain, asked.width, asked.height)) {
             ThrowError(
               "DeviceVulkan.cpp",
               __LINE__,
@@ -1516,8 +1543,10 @@ namespace scfa::gal
     Vk().vkDeviceWaitIdle(mDevice);
     CollectCompleted();
     const VkExtent2D before = swapChain.extent;
+    const auto headIndex = static_cast<std::uint32_t>(&swapChain - mSwapChains.data());
+    const VkExtent2D asked = AskedSwapChainSize(mDeviceContext.GetHead(headIndex), before);
     try {
-      if (!CreateSwapChain(swapChain, swapChain.extent.width, swapChain.extent.height)) {
+      if (!CreateSwapChain(swapChain, asked.width, asked.height)) {
         return false;
       }
     } catch (const Error& error) {
@@ -1552,7 +1581,8 @@ namespace scfa::gal
 
   void DeviceVulkan::CopyHeadToSwapChain(
     vulkan::TrackedImage& head,
-    SwapChain& swapChain
+    SwapChain& swapChain,
+    const bool keepShape
   )
   {
     EndRendering();
@@ -1571,6 +1601,21 @@ namespace scfa::gal
     region.srcOffsets[1] = {static_cast<std::int32_t>(head.width), static_cast<std::int32_t>(head.height), 1};
     region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0U, 0U, 1U};
     region.dstOffsets[1] = {static_cast<std::int32_t>(window.width), static_cast<std::int32_t>(window.height), 1};
+    if (keepShape) {
+      // Head::mScaled: the picture where the window layer takes the mouse to be over it (the same FitPicture), black
+      // beside it.
+      const platform::window::PictureFit fit = platform::window::FitPicture(
+        region.dstOffsets[1].x, region.dstOffsets[1].y, region.srcOffsets[1].x, region.srcOffsets[1].y
+      );
+      if (fit.width != region.dstOffsets[1].x || fit.height != region.dstOffsets[1].y) {
+        constexpr VkClearColorValue black{{0.0f, 0.0f, 0.0f, 1.0f}};
+        constexpr VkImageSubresourceRange whole{VK_IMAGE_ASPECT_COLOR_BIT, 0U, 1U, 0U, 1U};
+        Vk().vkCmdClearColorImage(mCommands, window.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1U, &whole);
+        TransferBarrier(); // the blit writes over it
+        region.dstOffsets[0] = {fit.x, fit.y, 0};
+        region.dstOffsets[1] = {fit.x + fit.width, fit.y + fit.height, 1};
+      }
+    }
     const bool sameSize = head.width == window.width && head.height == window.height;
     Vk().vkCmdBlitImage(
       mCommands,
@@ -3672,6 +3717,7 @@ namespace scfa::gal
         const Head& requested = context->GetHead(static_cast<std::uint32_t>(headIndex));
         Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
         head.mWindowed = requested.mWindowed;
+        head.mScaled = requested.mScaled;
         head.framesPerSecond = requested.framesPerSecond;
         sizes[static_cast<std::size_t>(headIndex)] = VkExtent2D{requested.mWidth, requested.mHeight};
       }
@@ -3695,7 +3741,8 @@ namespace scfa::gal
         size.height = static_cast<std::uint32_t>(std::max<LONG>(client.bottom - client.top, 1));
       }
       const SwapChain& swapChain = mSwapChains[headIndex];
-      const VkExtent2D extent = SurfaceExtent(swapChain, size.width, size.height);
+      const VkExtent2D asked = AskedSwapChainSize(mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex)), size);
+      const VkExtent2D extent = SurfaceExtent(swapChain, asked.width, asked.height);
       if (extent.width == 0U || extent.height == 0U) {
         continue; // minimised
       }
@@ -3722,7 +3769,9 @@ namespace scfa::gal
         continue;
       }
       try {
-        static_cast<void>(CreateSwapChain(mSwapChains[headIndex], sizes[headIndex].width, sizes[headIndex].height));
+        const VkExtent2D asked =
+          AskedSwapChainSize(mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex)), sizes[headIndex]);
+        static_cast<void>(CreateSwapChain(mSwapChains[headIndex], asked.width, asked.height));
       } catch (const Error& error) {
         // The surface can be going (an Android activity on its way to the back): TestCooperativeLevel takes
         // the next one, or ends the program if this one stays and keeps refusing.
@@ -3985,7 +4034,7 @@ namespace scfa::gal
       vulkan::TrackedImage& head =
         static_cast<RenderTargetVulkan*>(mHeadOutputContexts[index].surface.get())->Current().image;
       if (swapChain.scaled) {
-        CopyHeadToSwapChain(head, swapChain);
+        CopyHeadToSwapChain(head, swapChain, mDeviceContext.GetHead(static_cast<std::uint32_t>(index)).mScaled);
       } else {
         Transition(head, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
       }

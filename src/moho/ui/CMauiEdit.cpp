@@ -1961,8 +1961,8 @@ void moho::CMauiEdit::PlaceTextInput(
   if (sMainWindow == nullptr) {
     return;
   }
-  // The window's display scale is part of the key: SDL takes the area in window units, which change
-  // with it while the box's pixels don't.
+  // The window's display scale and a picture's are part of the key: SDL takes the area in window units, which change
+  // with them while the box's pixels don't.
   static std::array<int, 5> sLastArea{};
   platform::window::Handle const window = sMainWindow->GetPlatformWindow();
   const float left = Layout(kLayoutLeft);
@@ -1972,7 +1972,7 @@ void moho::CMauiEdit::PlaceTextInput(
     static_cast<int>(top),
     static_cast<int>(Layout(kLayoutRight) - left),
     static_cast<int>(Layout(kLayoutBottom) - top),
-    static_cast<int>(platform::window::DisplayScale(window) * 1000.0f)
+    static_cast<int>(platform::window::DisplayScale(window) * platform::window::PictureScale() * 1000.0f)
   };
   if (always || area != sLastArea) {
     sLastArea = area;

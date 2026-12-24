@@ -156,20 +156,21 @@ namespace
 
   void* CreateCursor(
     const unsigned int* const bgraBottomUp,
+    const int size,
     const int hotspotX,
     const int hotspotY
   )
   {
-    SDL_Surface* const surface = SDL_CreateSurface(32, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Surface* const surface = SDL_CreateSurface(size, size, SDL_PIXELFORMAT_ARGB8888);
     if (surface == nullptr) {
       return nullptr;
     }
     // B,G,R,A bytes are ARGB8888 words on a little-endian machine; rows arrive bottom-up.
-    for (int row = 0; row < 32; ++row) {
+    for (int row = 0; row < size; ++row) {
       auto* const destination =
         reinterpret_cast<std::uint32_t*>(static_cast<std::uint8_t*>(surface->pixels) + row * surface->pitch);
-      const unsigned int* const source = bgraBottomUp + (31 - row) * 32;
-      for (int column = 0; column < 32; ++column) {
+      const unsigned int* const source = bgraBottomUp + (size - 1 - row) * size;
+      for (int column = 0; column < size; ++column) {
         destination[column] = source[column];
       }
     }
@@ -442,7 +443,7 @@ namespace platform::window::sdl
     int y = 0;
     int width = 0;
     int height = 0;
-    platform::window::GetBounds(window, &x, &y, &width, &height);
+    OwnBounds(window, &x, &y, &width, &height);
     platform::posix::SetWindowScreenRect(window, x, y, x + width, y + height);
   }
 
@@ -578,6 +579,21 @@ namespace platform::window::sdl
     return window;
   }
 
+  // The window system sizes a full-screen window with its display.
+  void CoverDisplay(
+    SDL_Window*
+  )
+  {}
+
+  bool GetSettingsSize(
+    std::uint32_t,
+    int&,
+    int&
+  )
+  {
+    return false;
+  }
+
   // No child windows: the engine's child windows share their parent's (Shell.cpp).
   SDL_Window* CreateChild(
     SDL_Window* const parent,
@@ -601,6 +617,14 @@ namespace platform::window::sdl
   {
     (void)window;
     return false;
+  }
+
+  SDL_Window* ParentOf(
+    SDL_Window* const child
+  )
+  {
+    (void)child;
+    return nullptr;
   }
 
   void SetClipChildren(

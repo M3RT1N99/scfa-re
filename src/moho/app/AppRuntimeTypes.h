@@ -74,6 +74,14 @@ public:
 #endif
 
   /**
+   * Added in our engine implementation (issue #879): full screen follows a display that changed (another mode, a
+   * display that went or came) and a frame that has another place on it: the main loop calls this between frames, and
+   * once the changes stopped for 300 ms the frame covers its display again, and the device and the viewport fit it.
+   * Nothing in a window, nor where the game has the display in a mode of its own.
+   */
+  static void FollowDisplay();
+
+  /**
    * OnSize's work: follows the client size with the viewport and the device when it differs from the device's head, and
    * saves the size and maximized state. False when the device didn't take the size (only POSIX acts on it).
    */

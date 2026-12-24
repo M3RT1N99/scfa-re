@@ -464,8 +464,10 @@ if(SCFA_PLATFORM_ANDROID) # the activity's surface, an ANativeWindow (scfa/gal/b
   target_link_libraries(scfa_client_objs PUBLIC android)
 endif()
 
-# Which window sizes a profile may hold (src/moho/app/WindowSize.h), as Windows runs it (tests/app): header-only.
-add_executable(scfa_display_rule_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/app/WindowSizeTests.cpp")
+# Full screen below the display's resolution (src/platform/PictureFit.h, src/moho/app/WindowSize.h), as Windows runs it
+# (tests/platform, tests/app): header-only, no window.
+add_executable(scfa_display_rule_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/platform/PictureFitTests.cpp"
+  "${PROJECT_SOURCE_DIR}/tests/app/WindowSizeTests.cpp")
 target_include_directories(scfa_display_rule_tests PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(scfa_display_rule_tests PRIVATE gtest_main)
 set_target_properties(scfa_display_rule_tests PROPERTIES FOLDER "Tests/Shell")

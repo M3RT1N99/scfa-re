@@ -132,7 +132,7 @@ namespace platform::posix
     }
   }
 
-  void* (*gCreateCursorHook)(const unsigned int* bgraBottomUp, int hotspotX, int hotspotY) = nullptr;
+  void* (*gCreateCursorHook)(const unsigned int* bgraBottomUp, int size, int hotspotX, int hotspotY) = nullptr;
   void (*gDestroyCursorHook)(void* cursor) = nullptr;
   void (*gSetCursorHook)(void* cursor) = nullptr;
   void (*gShowCursorHook)(bool shown) = nullptr;

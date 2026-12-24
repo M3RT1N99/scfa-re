@@ -365,8 +365,11 @@ namespace scfa::gal
      * when the surface went or refused the swap chain (surfaceLost, the swap chain destroyed).
      */
     bool RecreateStaleSwapChain(SwapChain& swapChain);
-    /** Copies a scaled head's image into its acquired swap-chain image and leaves that ready to present. */
-    void CopyHeadToSwapChain(vulkan::TrackedImage& head, SwapChain& swapChain);
+    /**
+     * Copies a scaled head's image into its acquired swap-chain image and leaves that ready to present. `keepShape`:
+     * the image keeps its shape in one of another, with black bars beside it, instead of filling it.
+     */
+    void CopyHeadToSwapChain(vulkan::TrackedImage& head, SwapChain& swapChain, bool keepShape);
     /**
      * Whether a scaled head's swap chain that an acquire or a present answered VK_SUBOPTIMAL_KHR is made again
      * (VulkanSwapChain.h's RemakeSuboptimalSwapChain); also when its surface does not say what it supports.

@@ -1,14 +1,20 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/AppPrivate.h"
+#include "moho/app/CScApp.h"
+#include "platform/Window.h"
 
-#if SCFA_PLATFORM_POSIX
 #include "scfa/core/time/Timer.h"
 #include "moho/app/WinApp.h"
-#endif
 
 namespace
 {
+  // Displays come, go and change their modes over several events; full screen follows once they stop for so long
+  // (WSupComFrame::FollowDisplay).
+  constexpr float kDisplaySettleMs = 300.0f;
+  bool sDisplayPending = false;
+  scfa::time::Timer sDisplayTimer;
+
 #if SCFA_PLATFORM_POSIX
   // A tiling window manager or a drag sends a size change every frame; the device follows once
   // they stop for kResizeSettleMs (WSupComFrame::ApplyPendingResize). A bind the device refuses is
@@ -95,8 +101,8 @@ namespace
   }
 
   /**
-   * Applies cursor clipping for active SupCom frame focus: locks to main window rectangle when one windowed head is
-   * active and the cursor-lock option is enabled, otherwise clears clip bounds.
+   * Applies cursor clipping for active SupCom frame focus: locks to what the main window shows (APP_LockCursor) when
+   * one windowed head is active and the cursor-lock option is enabled, otherwise clears clip bounds.
    */
   void UpdateSupComCursorClipForActivation()
   {
@@ -116,20 +122,24 @@ namespace
     }
 
     const scfa::gal::Head& head = context.GetHead(0);
-    RECT clipRect{};
-    RECT* clipRectPtr = nullptr;
     if (
       context.GetHeadCount() == 1 && head.mWindowed && moho::OPTIONS_GetInt(kSupComFrameCursorLockPreferenceKey) == 1 &&
       moho::sMainWindow != nullptr
     ) {
-      const HWND mainWindowHandle = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(moho::sMainWindow->GetHandle()));
-      if (mainWindowHandle != nullptr) {
-        ::GetWindowRect(mainWindowHandle, &clipRect);
-        clipRectPtr = &clipRect;
-      }
+      moho::APP_LockCursor(*moho::sMainWindow);
+    } else {
+      ::ClipCursor(nullptr);
     }
+  }
 
-    ::ClipCursor(clipRectPtr);
+  // Added in our engine implementation (issue #879): the lock follows the picture as its area in the frame changes, and
+  // the frame as it follows the display.
+  void KeepCursorLock()
+  {
+    const auto* const frame = dynamic_cast<const WSupComFrame*>(moho::sMainWindow);
+    if (frame != nullptr && frame->IsApplicationActive()) {
+      UpdateSupComCursorClipForActivation();
+    }
   }
 
   // True while the device's head 0 is a window (not full screen) the frame's size should follow. Head::mWindowed is the
@@ -182,6 +192,7 @@ WSupComFrame::WSupComFrame(
   mPersistedMaximizeSync = 0;
   SetSizeHints(moho::wnd_MinDragWidth, moho::wnd_MinDragHeight);
   SetIcon(ShellIcon(SHELL_T("IDI_WIN_FAICON"), SHELL_BITMAP_TYPE_ICO_RESOURCE));
+  platform::window::SetPictureMovedHandler(&KeepCursorLock);
 }
 
 // The deleting destructor is the compiler's.
@@ -294,6 +305,33 @@ void WSupComFrame::ApplyPendingResize()
   moho::WIN_SetWakeupTimer(kResizeSettleMs);
 }
 #endif
+
+void WSupComFrame::FollowDisplay()
+{
+  if (platform::window::TakeScreenChange()) {
+    sDisplayPending = true;
+    sDisplayTimer.Reset();
+  }
+  if (!sDisplayPending) {
+    return;
+  }
+  const float elapsedMs = sDisplayTimer.ElapsedMilliseconds();
+  if (moho::sDeviceLock || elapsedMs < kDisplaySettleMs) {
+    moho::WIN_SetWakeupTimer(moho::sDeviceLock ? kDisplaySettleMs : kDisplaySettleMs - elapsedMs);
+    return;
+  }
+  sDisplayPending = false;
+  if (moho::sMainWindow == nullptr || !scfa::gal::Device::IsReady()) {
+    return;
+  }
+  const scfa::gal::DeviceContext* const context = scfa::gal::Device::GetInstance()->GetDeviceContext();
+  if (context == nullptr || !moho::APP_ScalesPictures(*context)) {
+    return;
+  }
+  platform::window::CoverDisplay(moho::sMainWindow->GetPlatformWindow());
+  moho::APP_FitFullscreenHeadToFrame();
+  KeepCursorLock();
+}
 
 bool WSupComFrame::FollowClientSize()
 {

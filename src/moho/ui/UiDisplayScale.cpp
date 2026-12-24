@@ -18,9 +18,14 @@ namespace
   float sReportedScale = 0.0f;
 
   /// The scale of the display the main window is on; before that window exists (the menus' Lua
-  /// starts early), the primary display's.
+  /// starts early), the primary display's. 1 while the window shows a scaled picture (issue #879): it is larger
+  /// already, by the player's choice, and an interface that followed the display would be enlarged twice. Windows
+  /// gives a display that is switched to that resolution 100 % too.
   [[nodiscard]] float CurrentDisplayScale()
   {
+    if (platform::window::ShowsPicture()) {
+      return 1.0f;
+    }
     platform::window::Handle window = nullptr;
     if (moho::sMainWindow != nullptr) {
       window = platform::window::FromNativeHandle(reinterpret_cast<void*>(moho::sMainWindow->GetHandle()));

@@ -88,6 +88,10 @@ namespace scfa::gal
     void* mHandle = nullptr;
     void* mWindow = nullptr;
     bool mWindowed = false;
+    // Added in our engine implementation (issue #879): full screen without a change of the display's mode. The window
+    // covers the display, and the device (Direct3D 11, 12 and Vulkan) scales what the head draws to it, its shape kept,
+    // with black bars beside it.
+    bool mScaled = false;
     std::uint32_t mWidth = 0;
     std::uint32_t mHeight = 0;
     std::uint32_t framesPerSecond = 0;

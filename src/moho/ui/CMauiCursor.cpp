@@ -3,6 +3,7 @@
 #include "moho/ui/UiPrivate.h"
 
 #include "moho/ui/CursorCell.h"
+#include "scfa/gal/backends/common/WindowsCursor.h"
 
 namespace
 {
@@ -631,6 +632,13 @@ void moho::MAUI_UpdateCursor(
 {
   if (cursor == nullptr) {
     return;
+  }
+
+  // Added in our engine implementation (issue #879): the window system draws the cursor over the scaled picture, so it
+  // grows with it.
+  if (const float scale = platform::window::PictureScale(); scale != scfa::gal::gCursorScale) {
+    scfa::gal::gCursorScale = scale;
+    cursor->mNeedsUpdate = true;
   }
 
   if (!cursor->mNeedsUpdate) {

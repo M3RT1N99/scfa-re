@@ -40,3 +40,17 @@ add_custom_command(TARGET scfa_gal_tests POST_BUILD
   VERBATIM)
 add_test(NAME gal COMMAND scfa_gal_tests)
 set_tests_properties(gal PROPERTIES LABELS "Gal")
+
+# Full screen below the display's resolution on real Direct3D 11 and 12 devices (issue #879), with a window that is never
+# shown. A program of its own: the device is one for the whole process.
+add_executable(scfa_scaled_head_tests EXCLUDE_FROM_ALL ScaledHeadTests.cpp)
+target_link_libraries(scfa_scaled_head_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_scaled_head_tests PROPERTIES FOLDER "Tests/Gal")
+add_custom_command(TARGET scfa_scaled_head_tests POST_BUILD
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+          "${SCFA_DEPENDENCIES_DIR}/dxc/bin/${SCFA_TARGET_ARCH}/dxcompiler.dll"
+          "${SCFA_DEPENDENCIES_DIR}/dxc/bin/${SCFA_TARGET_ARCH}/dxil.dll"
+          "$<TARGET_FILE_DIR:scfa_scaled_head_tests>"
+  VERBATIM)
+add_test(NAME scaled_head COMMAND scfa_scaled_head_tests)
+set_tests_properties(scaled_head PROPERTIES LABELS "Gal")

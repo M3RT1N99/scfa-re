@@ -44,6 +44,7 @@
 #include "scfa/gal/EffectMacro.hpp"
 #include "scfa/gal/Head.hpp"
 #include "scfa/gal/IndexBufferContext.hpp"
+#include "scfa/gal/RenderProfiler.h"
 #include "scfa/gal/RenderTargetContext.hpp"
 #include "scfa/gal/TextureContext.h"
 #include "scfa/gal/VertexBufferContext.hpp"
@@ -376,6 +377,7 @@ namespace scfa::gal
     }
     outputContext_ = OutputContext();
     mHeadOutputContexts.clear();
+    mSwapChainImages.clear();
     mGpuDriven.reset();
     mSwapChains.clear(); // leaves exclusive full screen first
     mShaderInputLayouts.clear();
@@ -383,6 +385,7 @@ namespace scfa::gal
       layout.Reset();
     }
     mRttInputLayout.Reset();
+    mLinearSampler.Reset();
     mClearVertexShader.Reset();
     mClearPixelShader.Reset();
     mClearConstants.Reset();
@@ -702,6 +705,8 @@ namespace scfa::gal
         elements, 2U, passDesc.pIAInputSignature, passDesc.IAInputSignatureSize, &mRttInputLayout
       )
     );
+    const CD3D11_SAMPLER_DESC linearClamp{CD3D11_DEFAULT{}};
+    CheckHresult("DeviceD3D11.cpp", __LINE__, mDevice->CreateSamplerState(&linearClamp, &mLinearSampler));
   }
 
   void DeviceD3D11::CheckAvailableFormats(
@@ -765,6 +770,7 @@ namespace scfa::gal
   {
     mHeadOutputContexts.clear();
     mHeadOutputContexts.resize(mSwapChains.size());
+    mSwapChainImages.assign(mSwapChains.size(), nullptr);
 
     for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
       ComPtr<ID3D11Texture2D> backBuffer;
@@ -780,21 +786,36 @@ namespace scfa::gal
         "DeviceD3D11.cpp", __LINE__, mDevice->CreateShaderResourceView(backBuffer.Get(), nullptr, &shaderResourceView)
       );
 
-      D3D11_TEXTURE2D_DESC desc{};
-      backBuffer->GetDesc(&desc);
-
       OutputContext& output = mHeadOutputContexts[headIndex];
-      output.surface.reset(new RenderTargetD3D11(backBuffer.Get(), renderTargetView.Get(), shaderResourceView.Get()));
+      auto image =
+        std::make_shared<RenderTargetD3D11>(backBuffer.Get(), renderTargetView.Get(), shaderResourceView.Get());
+      const Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
+      if (dxgi::HasOwnImage(head, image->GetContext()->width_, image->GetContext()->height_)) {
+        const RenderTargetContext drawn(head.mWidth, head.mHeight, image->GetContext()->format_);
+        output.surface = CreateRenderTarget(&drawn);
+        scfa::Logf(
+          "D3D11: head %u is scaled from %ux%u to its swap chain's %ux%u",
+          static_cast<unsigned>(headIndex),
+          head.mWidth,
+          head.mHeight,
+          image->GetContext()->width_,
+          image->GetContext()->height_
+        );
+        mSwapChainImages[headIndex] = std::move(image);
+      } else {
+        output.surface = std::move(image);
+      }
+      const RenderTargetContext* const targetContext = output.surface->GetContext();
       scfa::Logf(
         "D3D11: head %u back buffer target %p (%ux%u)",
         static_cast<unsigned>(headIndex),
         output.surface.get(),
-        desc.Width,
-        desc.Height
+        targetContext->width_,
+        targetContext->height_
       );
       // Changed in our engine implementation: sampled, so the ambient occlusion pass (GpuBindings::depthTarget) can
       // read the scene depth, as on Direct3D 12 and Vulkan.
-      const DepthStencilTargetContext depthContext(desc.Width, desc.Height, 3U, true);
+      const DepthStencilTargetContext depthContext(targetContext->width_, targetContext->height_, 3U, true);
       output.depthStencil = CreateDepthStencilTarget(&depthContext);
     }
 
@@ -819,6 +840,7 @@ namespace scfa::gal
   {
     outputContext_ = OutputContext();
     mHeadOutputContexts.clear();
+    mSwapChainImages.clear();
     FlushImmediate();
   }
 
@@ -1507,7 +1529,8 @@ namespace scfa::gal
       fromRect,
       toRect,
       destinationTarget->GetRenderTargetView(),
-      sourceTarget->GetShaderResourceView()
+      sourceTarget->GetShaderResourceView(),
+      nullptr
     );
   }
 
@@ -1517,7 +1540,8 @@ namespace scfa::gal
     const RECT& sourceRect,
     const RECT& destinationRect,
     ID3D11RenderTargetView* const destination,
-    ID3D11ShaderResourceView* const source
+    ID3D11ShaderResourceView* const source,
+    ID3D11SamplerState* const sampler
   )
   {
     D3D11_VIEWPORT savedViewport{};
@@ -1572,6 +1596,9 @@ namespace scfa::gal
     for (UINT pass = 0U; pass < techniqueDesc.Passes; ++pass) {
       sourceVariable->SetResource(source);
       mRttTechnique->GetPassByIndex(pass)->Apply(0U, mImmediate.Get());
+      if (sampler != nullptr) {
+        mImmediate->PSSetSamplers(0U, 1U, &sampler);
+      }
       mImmediate->Draw(4U, 0U);
     }
     // Leave no view of `source` bound, so it can be a target again.
@@ -1905,6 +1932,7 @@ namespace scfa::gal
         const Head& requested = context->GetHead(static_cast<std::uint32_t>(headIndex));
         Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
         head.mWindowed = requested.mWindowed;
+        head.mScaled = requested.mScaled;
         head.mWidth = requested.mWidth;
         head.mHeight = requested.mHeight;
         head.framesPerSecond = requested.framesPerSecond;
@@ -1928,7 +1956,7 @@ namespace scfa::gal
         dxgi::IsWindowMinimized(desc.window),
         false
       );
-      anyChange = anyChange || action != dxgi::ResetAction::None;
+      anyChange = anyChange || action != dxgi::ResetAction::None || !HeadImageFits(headIndex, desc);
     }
     if (!anyChange) {
       scfa::Logf(
@@ -1972,6 +2000,46 @@ namespace scfa::gal
     }
     mPipelineState->SetDeviceState();
     CreateRenderTargets();
+  }
+
+  bool DeviceD3D11::HeadImageFits(
+    const std::size_t headIndex,
+    const dxgi::SwapChainDesc& chain
+  ) const
+  {
+    if (headIndex >= mHeadOutputContexts.size() || mHeadOutputContexts[headIndex].surface == nullptr) {
+      return false; // released by a Reset that failed
+    }
+    const Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
+    const bool own = dxgi::HasOwnImage(head, chain.width, chain.height);
+    const RenderTargetContext* const drawn = mHeadOutputContexts[headIndex].surface->GetContext();
+    return own == (mSwapChainImages[headIndex] != nullptr) &&
+      (!own || (drawn->width_ == head.mWidth && drawn->height_ == head.mHeight));
+  }
+
+  RenderTargetD3D11& DeviceD3D11::CompleteSwapChainImage(
+    const std::size_t headIndex
+  )
+  {
+    auto& drawn = static_cast<RenderTargetD3D11&>(*mHeadOutputContexts[headIndex].surface);
+    if (mSwapChainImages[headIndex] == nullptr) {
+      return drawn;
+    }
+    const RenderProfileScope profile("ScaleToWindow");
+    RenderTargetD3D11& image = *mSwapChainImages[headIndex];
+    const RenderTargetContext* const from = drawn.GetContext();
+    const RenderTargetContext* const to = image.GetContext();
+    // The window has the picture's shape (platform::window::SetPicture): no bars to leave.
+    StretchRectBlit(
+      from->width_,
+      from->height_,
+      RECT{0, 0, static_cast<LONG>(from->width_), static_cast<LONG>(from->height_)},
+      RECT{0, 0, static_cast<LONG>(to->width_), static_cast<LONG>(to->height_)},
+      image.GetRenderTargetView(),
+      drawn.GetShaderResourceView(),
+      mLinearSampler.Get()
+    );
+    return image;
   }
 
   void DeviceD3D11::Reset()
@@ -2173,6 +2241,9 @@ namespace scfa::gal
     }
     DumpBackBufferIfDue();
     LogDebugLayerMessages();
+    for (std::size_t headIndex = 0U; headIndex < mHeadOutputContexts.size(); ++headIndex) {
+      (void)CompleteSwapChainImage(headIndex);
+    }
     if (mGpuDriven != nullptr) {
       mGpuDriven->EndProfileFrame();
     }

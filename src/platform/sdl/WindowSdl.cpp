@@ -25,6 +25,7 @@
 #include <Windows.h>
 
 #include "scfa/core/utils/Logging.h"
+#include "platform/PictureFit.h"
 #include "platform/sdl/MouseButtonState.h"
 #include "platform/sdl/TestInput.h"
 #include "platform/sdl/TouchSdl.h"
@@ -270,7 +271,159 @@ namespace
     return buttons;
   }
 
-  // SDL reports the mouse in window points; the engine works in pixels.
+  [[nodiscard]] float DensityOf(
+    SDL_Window* const window
+  )
+  {
+    const float density = window != nullptr ? SDL_GetWindowPixelDensity(window) : 1.0f;
+    return density > 0.0f ? density : 1.0f;
+  }
+
+  // Added in our engine implementation (issue #879): the window that shows a picture (SetPicture) and the picture's
+  // size; the area the picture was last seen on (KeepPictureInPlace), in a top-level window of that size.
+  struct ShownPicture
+  {
+    SDL_Window* window = nullptr;
+    int width = 0;
+    int height = 0;
+    platform::window::PictureFit area{};
+    int windowWidth = 0;
+    int windowHeight = 0;
+  } gPicture;
+  platform::window::PictureMovedHandler gPictureMovedHandler = nullptr;
+
+  // Where the window shows its picture, in its own pixels; no value for a window without one.
+  [[nodiscard]] std::optional<platform::window::PictureFit> PictureOf(
+    SDL_Window* const window
+  )
+  {
+    if (window == nullptr || window != gPicture.window) {
+      return std::nullopt;
+    }
+    int width = 0;
+    int height = 0;
+    platform::window::sdl::OwnBounds(window, nullptr, nullptr, &width, &height);
+    if (width <= 0 || height <= 0) {
+      return std::nullopt;
+    }
+    return platform::window::FitPicture(width, height, gPicture.width, gPicture.height);
+  }
+
+  // The top-level window the picture is seen in: the window that shows it, or the one its child window is in.
+  [[nodiscard]] SDL_Window* PictureTopLevel()
+  {
+    return platform::window::sdl::IsChild(gPicture.window) ? platform::window::sdl::ParentOf(gPicture.window)
+                                                           : gPicture.window;
+  }
+
+  // The picture seen in a top-level window, in that window's own pixels.
+  [[nodiscard]] std::optional<platform::window::PictureFit> PictureIn(
+    SDL_Window* const topLevel
+  )
+  {
+    if (gPicture.window == nullptr || topLevel == nullptr || topLevel != PictureTopLevel()) {
+      return std::nullopt;
+    }
+    std::optional<platform::window::PictureFit> fit = PictureOf(gPicture.window);
+    if (fit && topLevel != gPicture.window) {
+      int x = 0;
+      int y = 0;
+      int left = 0;
+      int top = 0;
+      platform::window::sdl::OwnBounds(gPicture.window, &x, &y, nullptr, nullptr);
+      platform::window::sdl::OwnBounds(topLevel, &left, &top, nullptr, nullptr);
+      fit->x += x - left;
+      fit->y += y - top;
+    }
+    return fit;
+  }
+
+  // The picture on the area its top-level window has for it now, and a child window that shows it on that area. Asked
+  // of the window system after every look at its messages, not on a size event: one that comes late, or not at all,
+  // would leave the picture on the area of an earlier size. Costs a few calls where nothing changed.
+  void KeepPictureInPlace()
+  {
+    if (gPicture.window == nullptr) {
+      return;
+    }
+    int width = 0;
+    int height = 0;
+    platform::window::sdl::OwnBounds(PictureTopLevel(), nullptr, nullptr, &width, &height);
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+    const platform::window::PictureFit area =
+      platform::window::FitPicture(width, height, gPicture.width, gPicture.height);
+    (void)platform::window::sdl::SetChildBounds(gPicture.window, area.x, area.y, area.width, area.height);
+    if (area == gPicture.area && width == gPicture.windowWidth && height == gPicture.windowHeight) {
+      return;
+    }
+    gPicture.area = area;
+    gPicture.windowWidth = width;
+    gPicture.windowHeight = height;
+    scfa::Logf(
+      "display: a picture of %dx%d stands at %d,%d %dx%d in the window of %dx%d; the display keeps its mode",
+      gPicture.width,
+      gPicture.height,
+      area.x,
+      area.y,
+      area.width,
+      area.height,
+      width,
+      height
+    );
+    if (gPictureMovedHandler != nullptr) {
+      gPictureMovedHandler();
+    }
+  }
+
+  // An event of another arrangement of the screen since the last TakeScreenChange.
+  bool gScreenChanged = false;
+
+  void NoteScreenChange(
+    const SDL_Event& event
+  )
+  {
+    switch (event.type) {
+    case SDL_EVENT_DISPLAY_ADDED:
+    case SDL_EVENT_DISPLAY_REMOVED:
+    case SDL_EVENT_DISPLAY_MOVED:
+    case SDL_EVENT_DISPLAY_ORIENTATION:
+    case SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED:
+    case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+    case SDL_EVENT_DISPLAY_CONTENT_SCALE_CHANGED:
+    case SDL_EVENT_WINDOW_MOVED:
+    case SDL_EVENT_WINDOW_RESIZED:
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+    case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+    case SDL_EVENT_WINDOW_RESTORED:
+      gScreenChanged = true;
+      break;
+    default:
+      break;
+    }
+  }
+
+  // After each look at the window system's messages: the keyboard's state can differ, and the window's size.
+  void OnMessagesTaken()
+  {
+    gEventsTaken.fetch_add(1U, std::memory_order_relaxed);
+    KeepPictureInPlace();
+  }
+
+  // The mouse on a black bar beside a picture in a child window: the bar is the parent's, which has no use for it.
+  [[nodiscard]] bool IsOnBar(
+    SDL_Window* const window
+  )
+  {
+    return gPicture.window != nullptr && window != gPicture.window && window != nullptr && window == PictureTopLevel();
+  }
+
+  // The same where the window that shows the picture has the bars itself. Only a press or a turn of the wheel is
+  // nothing there: a drag that began on the picture may move and end beside it.
+  [[nodiscard]] bool IsBesidePicture(SDL_Window* window, float x, float y);
+
+  // SDL reports the mouse in window points; the engine works in pixels, a picture's where the window shows one.
   void ToPixels(
     SDL_Window* const window,
     const float x,
@@ -279,10 +432,29 @@ namespace
     int& outY
   )
   {
-    const float density = window != nullptr ? SDL_GetWindowPixelDensity(window) : 1.0f;
-    const float scale = density > 0.0f ? density : 1.0f;
+    const float scale = DensityOf(window);
     outX = static_cast<int>(std::lround(x * scale));
     outY = static_cast<int>(std::lround(y * scale));
+    if (const auto fit = PictureOf(window); fit) {
+      const platform::window::PicturePoint point = platform::window::WindowToPicture(*fit, outX, outY);
+      outX = point.x;
+      outY = point.y;
+    }
+  }
+
+  bool IsBesidePicture(
+    SDL_Window* const window,
+    const float x,
+    const float y
+  )
+  {
+    if (window == nullptr || window != gPicture.window || platform::window::sdl::IsChild(window)) {
+      return false;
+    }
+    int pictureX = 0;
+    int pictureY = 0;
+    ToPixels(window, x, y, pictureX, pictureY);
+    return pictureX < 0 || pictureY < 0 || pictureX >= gPicture.width || pictureY >= gPicture.height;
   }
 
   void SetModifierKeyState(
@@ -353,6 +525,9 @@ namespace
       out.x = source.window.data1;
       out.y = source.window.data2;
       system::OnWindowRectChanged(AsWindow(out.window));
+      if (PictureOf(AsWindow(out.window))) {
+        platform::window::GetBounds(out.window, &out.x, &out.y, nullptr, nullptr);
+      }
       return true;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
       if (LaterResizeQueued(source.window.windowID)) {
@@ -363,6 +538,10 @@ namespace
       out.width = source.window.data1;
       out.height = source.window.data2;
       system::OnWindowRectChanged(AsWindow(out.window));
+      if (PictureOf(AsWindow(out.window))) {
+        out.width = gPicture.width;
+        out.height = gPicture.height;
+      }
       return true;
     case SDL_EVENT_WINDOW_MINIMIZED:
       out.type = EventType::Minimized;
@@ -405,12 +584,16 @@ namespace
     case SDL_EVENT_DISPLAY_REMOVED:
     case SDL_EVENT_DISPLAY_MOVED:
     case SDL_EVENT_DISPLAY_ORIENTATION:
+    case SDL_EVENT_DISPLAY_DESKTOP_MODE_CHANGED:
       system::OnDisplaysChanged();
       out.type = EventType::DisplaysChanged;
       return true;
     case SDL_EVENT_MOUSE_MOTION: {
       SDL_Window* const window = SDL_GetWindowFromID(source.motion.windowID);
       gFingerPointer = false;
+      if (IsOnBar(window)) {
+        return false;
+      }
       out.type = EventType::MouseMove;
       out.window = window;
       ToPixels(window, source.motion.x, source.motion.y, out.x, out.y);
@@ -434,6 +617,9 @@ namespace
     case SDL_EVENT_MOUSE_BUTTON_UP: {
       const bool down = source.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
       SDL_Window* const window = SDL_GetWindowFromID(source.button.windowID);
+      if (IsOnBar(window) || (down && IsBesidePicture(window, source.button.x, source.button.y))) {
+        return false;
+      }
       int button = 0;
       switch (source.button.button) {
       case SDL_BUTTON_LEFT:
@@ -476,6 +662,9 @@ namespace
     }
     case SDL_EVENT_MOUSE_WHEEL: {
       SDL_Window* const window = SDL_GetWindowFromID(source.wheel.windowID);
+      if (IsOnBar(window) || IsBesidePicture(window, source.wheel.mouse_x, source.wheel.mouse_y)) {
+        return false;
+      }
       out.type = EventType::MouseWheel;
       out.window = window;
       out.wheel = source.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -source.wheel.y : source.wheel.y;
@@ -568,10 +757,13 @@ namespace
       return true;
     }
     SDL_Event source{};
-    // each poll may take messages from the window system, after which the keyboard state can differ
+    // each poll may take messages from the window system
     const auto poll = [&source] {
       const bool got = SDL_PollEvent(&source);
-      gEventsTaken.fetch_add(1U, std::memory_order_relaxed);
+      if (got) {
+        NoteScreenChange(source);
+      }
+      OnMessagesTaken();
       return got;
     };
     while (poll()) {
@@ -675,8 +867,58 @@ namespace platform::window::sdl
     const int pixels
   )
   {
-    const float density = window != nullptr ? SDL_GetWindowPixelDensity(window) : 1.0f;
-    return density > 0.0f ? static_cast<int>(std::lround(static_cast<float>(pixels) / density)) : pixels;
+    return static_cast<int>(std::lround(static_cast<float>(pixels) / DensityOf(window)));
+  }
+
+  void OwnBounds(
+    SDL_Window* const window,
+    int* const x,
+    int* const y,
+    int* const width,
+    int* const height
+  )
+  {
+    if (window != nullptr && GetChildBounds(window, x, y, width, height)) {
+      return;
+    }
+    int positionX = 0;
+    int positionY = 0;
+    int pixelWidth = 0;
+    int pixelHeight = 0;
+    if (window != nullptr) {
+      (void)SDL_GetWindowPosition(window, &positionX, &positionY);
+      (void)SDL_GetWindowSizeInPixels(window, &pixelWidth, &pixelHeight);
+    }
+    if (x != nullptr) {
+      *x = positionX;
+    }
+    if (y != nullptr) {
+      *y = positionY;
+    }
+    if (width != nullptr) {
+      *width = pixelWidth;
+    }
+    if (height != nullptr) {
+      *height = pixelHeight;
+    }
+  }
+
+  SDL_Window* PictureWindow()
+  {
+    return gPicture.window;
+  }
+
+  void ToOwnPixels(
+    SDL_Window* const window,
+    int& x,
+    int& y
+  )
+  {
+    if (const auto fit = PictureOf(window); fit) {
+      const PicturePoint point = PictureToWindow(*fit, x, y);
+      x = point.x;
+      y = point.y;
+    }
   }
 
   bool KeyOfVirtualKey(
@@ -739,6 +981,7 @@ namespace platform::window
     }
     gWindows.clear();
     gQueued.clear();
+    gPicture = ShownPicture{};
     gFinger = FingerPointer{};
     HideSplash();
     sdl::OnShutdown();
@@ -866,6 +1109,9 @@ namespace platform::window
     }
     if (window == gRelativeMouse.window) {
       (void)SetRelativeMouseMode(false);
+    }
+    if (window == gPicture.window) {
+      gPicture = ShownPicture{};
     }
     void* const native = sdl::IsChild(AsWindow(window)) ? sdl::NativeHandleOf(AsWindow(window)) : nullptr;
     for (auto it = gWindows.begin(); it != gWindows.end(); ++it) {
@@ -995,7 +1241,13 @@ namespace platform::window
     if (!SDL_GetWindowSizeInPixels(native, &width, &height)) {
       return false;
     }
-    return x >= 0 && y >= 0 && x < width && y < height;
+    const bool inside = x >= 0 && y >= 0 && x < width && y < height;
+    if (const auto fit = PictureOf(native); fit) {
+      const PicturePoint point = NearestPicturePixel(*fit, WindowToPicture(*fit, x, y));
+      x = point.x;
+      y = point.y;
+    }
+    return inside;
   }
 
   void SetTitle(
@@ -1017,6 +1269,10 @@ namespace platform::window
   )
   {
     if (window == nullptr) {
+      return;
+    }
+    if (window == gPicture.window && sdl::IsChild(AsWindow(window))) {
+      KeepPictureInPlace();
       return;
     }
     if (sdl::SetChildBounds(AsWindow(window), x, y, width, height)) {
@@ -1178,29 +1434,159 @@ namespace platform::window
     int* const height
   )
   {
-    if (window != nullptr && sdl::GetChildBounds(AsWindow(window), x, y, width, height)) {
+    sdl::OwnBounds(AsWindow(window), x, y, width, height);
+    const auto fit = PictureOf(AsWindow(window));
+    if (!fit) {
       return;
     }
-    int positionX = 0;
-    int positionY = 0;
-    int pixelWidth = 0;
-    int pixelHeight = 0;
-    if (window != nullptr) {
-      (void)SDL_GetWindowPosition(AsWindow(window), &positionX, &positionY);
-      (void)SDL_GetWindowSizeInPixels(AsWindow(window), &pixelWidth, &pixelHeight);
-    }
     if (x != nullptr) {
-      *x = positionX;
+      *x += sdl::PixelsToWindowUnits(AsWindow(window), fit->x);
     }
     if (y != nullptr) {
-      *y = positionY;
+      *y += sdl::PixelsToWindowUnits(AsWindow(window), fit->y);
     }
     if (width != nullptr) {
-      *width = pixelWidth;
+      *width = fit->pictureWidth;
     }
     if (height != nullptr) {
-      *height = pixelHeight;
+      *height = fit->pictureHeight;
     }
+  }
+
+  void SetPicture(
+    const Handle window,
+    const int width,
+    const int height
+  )
+  {
+    SDL_Window* const native = AsWindow(window);
+    const bool shown = width > 0 && height > 0;
+    if (native == nullptr || (!shown && native != gPicture.window)) {
+      return;
+    }
+    if (native != gPicture.window || width != gPicture.width || height != gPicture.height) {
+      gPicture = shown ? ShownPicture{native, width, height} : ShownPicture{};
+    }
+    if (shown) {
+      KeepPictureInPlace();
+    } else if (SDL_Window* const parent = sdl::ParentOf(native); parent != nullptr) {
+      int parentWidth = 0;
+      int parentHeight = 0;
+      sdl::OwnBounds(parent, nullptr, nullptr, &parentWidth, &parentHeight);
+      (void)sdl::SetChildBounds(native, 0, 0, parentWidth, parentHeight);
+    }
+  }
+
+  bool GetPictureArea(
+    int& x,
+    int& y,
+    int& width,
+    int& height
+  )
+  {
+    const auto fit = PictureOf(gPicture.window);
+    if (!fit) {
+      return false;
+    }
+    int left = 0;
+    int top = 0;
+    sdl::OwnBounds(gPicture.window, &left, &top, nullptr, nullptr);
+    x = left + sdl::PixelsToWindowUnits(gPicture.window, fit->x);
+    y = top + sdl::PixelsToWindowUnits(gPicture.window, fit->y);
+    width = sdl::PixelsToWindowUnits(gPicture.window, fit->width);
+    height = sdl::PixelsToWindowUnits(gPicture.window, fit->height);
+    return true;
+  }
+
+  void SetPictureMovedHandler(
+    const PictureMovedHandler handler
+  )
+  {
+    gPictureMovedHandler = handler;
+  }
+
+  bool ScreenToPicture(
+    const Handle window,
+    int& x,
+    int& y
+  )
+  {
+    const auto fit = PictureOf(AsWindow(window));
+    if (!fit) {
+      return false;
+    }
+    int left = 0;
+    int top = 0;
+    sdl::OwnBounds(AsWindow(window), &left, &top, nullptr, nullptr);
+    const float density = DensityOf(AsWindow(window));
+    const PicturePoint point = WindowToPicture(
+      *fit,
+      static_cast<int>(std::lround(static_cast<float>(x - left) * density)),
+      static_cast<int>(std::lround(static_cast<float>(y - top) * density))
+    );
+    x = point.x;
+    y = point.y;
+    return true;
+  }
+
+  bool PictureToScreen(
+    const Handle window,
+    int& x,
+    int& y
+  )
+  {
+    const auto fit = PictureOf(AsWindow(window));
+    if (!fit) {
+      return false;
+    }
+    int left = 0;
+    int top = 0;
+    sdl::OwnBounds(AsWindow(window), &left, &top, nullptr, nullptr);
+    const PicturePoint point = PictureToWindow(*fit, x, y);
+    x = left + sdl::PixelsToWindowUnits(AsWindow(window), point.x);
+    y = top + sdl::PixelsToWindowUnits(AsWindow(window), point.y);
+    return true;
+  }
+
+  bool ScreenToNearestPicturePixel(
+    const Handle window,
+    int& x,
+    int& y
+  )
+  {
+    const auto fit = PictureOf(AsWindow(window));
+    if (!fit) {
+      return false;
+    }
+    SDL_Window* const topLevel = PictureTopLevel();
+    int left = 0;
+    int top = 0;
+    int width = 0;
+    int height = 0;
+    sdl::OwnBounds(topLevel, &left, &top, &width, &height);
+    if (
+      x < left || y < top || x >= left + sdl::PixelsToWindowUnits(topLevel, width) ||
+      y >= top + sdl::PixelsToWindowUnits(topLevel, height)
+    ) {
+      return false;
+    }
+    (void)ScreenToPicture(window, x, y);
+    const PicturePoint point = NearestPicturePixel(*fit, {x, y});
+    x = point.x;
+    y = point.y;
+    return true;
+  }
+
+  bool ShowsPicture()
+  {
+    return gPicture.window != nullptr;
+  }
+
+  float PictureScale()
+  {
+    const auto fit = PictureOf(gPicture.window);
+    return fit ? static_cast<float>(fit->width) / (static_cast<float>(fit->pictureWidth) * DensityOf(gPicture.window))
+               : 1.0f;
   }
 
   void SetKeyboardFocus(
@@ -1259,7 +1645,7 @@ namespace platform::window
       return true;
     }
     SDL_PumpEvents();
-    gEventsTaken.fetch_add(1U, std::memory_order_relaxed);
+    OnMessagesTaken();
     return SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST) || !gQueued.empty();
   }
 
@@ -1535,7 +1921,7 @@ namespace platform::window
           }
         }
         SDL_PumpEvents();
-        gEventsTaken.fetch_add(1U, std::memory_order_relaxed);
+        OnMessagesTaken();
         SDL_Delay(10);
       }
     } else {
@@ -1710,10 +2096,16 @@ namespace platform::window
         const float density = desktop->pixel_density > 0.0f ? desktop->pixel_density : 1.0f;
         info.pixelWidth = static_cast<int>(std::lround(static_cast<float>(desktop->w) * density));
         info.pixelHeight = static_cast<int>(std::lround(static_cast<float>(desktop->h) * density));
+        info.modeWidth = desktop->w;
+        info.modeHeight = desktop->h;
         info.refreshHz = static_cast<int>(std::lround(desktop->refresh_rate));
       } else {
-        info.pixelWidth = info.width;
-        info.pixelHeight = info.height;
+        info.pixelWidth = info.modeWidth = info.width;
+        info.pixelHeight = info.modeHeight = info.height;
+      }
+      if (!sdl::GetSettingsSize(displays[index], info.settingsWidth, info.settingsHeight)) {
+        info.settingsWidth = info.pixelWidth;
+        info.settingsHeight = info.pixelHeight;
       }
       info.primary = displays[index] == primary;
       result.push_back(std::move(info));
@@ -1856,6 +2248,55 @@ namespace platform::window
     return holds;
   }
 
+  bool GetFullscreenArea(
+    const Handle window,
+    int& x,
+    int& y,
+    int& width,
+    int& height
+  )
+  {
+    if (!gInitialized || window == nullptr || sdl::IsChild(AsWindow(window))) {
+      return false;
+    }
+    constexpr SDL_WindowFlags kShown = SDL_WINDOW_FULLSCREEN;
+    constexpr SDL_WindowFlags kAll = kShown | SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN;
+    if (
+      (SDL_GetWindowFlags(AsWindow(window)) & kAll) != kShown ||
+      SDL_GetWindowFullscreenMode(AsWindow(window)) != nullptr
+    ) {
+      return false;
+    }
+    int area[4]{};
+    sdl::OwnBounds(AsWindow(window), &area[0], &area[1], &area[2], &area[3]);
+    if (area[2] <= 0 || area[3] <= 0) {
+      return false;
+    }
+    x = area[0];
+    y = area[1];
+    width = area[2];
+    height = area[3];
+    return true;
+  }
+
+  void CoverDisplay(
+    const Handle window
+  )
+  {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    if (GetFullscreenArea(window, x, y, width, height)) {
+      sdl::CoverDisplay(AsWindow(window));
+    }
+  }
+
+  bool TakeScreenChange()
+  {
+    return std::exchange(gScreenChanged, false);
+  }
+
   float DisplayScale(
     Handle const window
   )
@@ -1932,11 +2373,18 @@ namespace platform::window
       return;
     }
     SDL_Window* const sdlWindow = AsWindow(window);
+    // The keyboard's window is the top-level one, also where a child of it shows the picture.
+    PicturePoint first{x, y};
+    PicturePoint last{x + width, y + height};
+    if (const auto fit = PictureIn(sdlWindow); fit) {
+      first = PictureToWindow(*fit, first.x, first.y);
+      last = PictureToWindow(*fit, last.x, last.y);
+    }
     const SDL_Rect area{
-      sdl::PixelsToWindowUnits(sdlWindow, x),
-      sdl::PixelsToWindowUnits(sdlWindow, y),
-      sdl::PixelsToWindowUnits(sdlWindow, width),
-      sdl::PixelsToWindowUnits(sdlWindow, height)
+      sdl::PixelsToWindowUnits(sdlWindow, first.x),
+      sdl::PixelsToWindowUnits(sdlWindow, first.y),
+      sdl::PixelsToWindowUnits(sdlWindow, last.x - first.x),
+      sdl::PixelsToWindowUnits(sdlWindow, last.y - first.y)
     };
     (void)SDL_SetTextInputArea(sdlWindow, &area, 0);
     if (!TypesOnScreenKeyboard()) {

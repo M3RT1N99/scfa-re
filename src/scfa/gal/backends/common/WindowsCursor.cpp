@@ -4,9 +4,12 @@
 
 #include "WindowsCursor.h"
 
+#include <array>
 #include <cstdint>
+#include <cstring>
 
 #include "BackendErrors.h"
+#include "CursorScale.h"
 #include "scfa/gal/CursorContext.hpp"
 #include "scfa/gal/D3D9Utils.h"
 #include "scfa/gal/Texture.hpp"
@@ -17,6 +20,7 @@
 namespace scfa::gal
 {
   bool gCursorIconCache = true;
+  float gCursorScale = 1.0f;
 
   namespace
   {
@@ -24,29 +28,29 @@ namespace scfa::gal
     constexpr std::size_t kMaxCachedIcons = 128U;
 
     /**
-     * A 32x32 colour cursor from the cursor texture, as the D3D10 backend's
+     * A colour cursor of `side` x `side` pixels from the 32x32 cursor texture, as the D3D10 backend's
      * `BuildCursorIcon` builds it: rows bottom-up, in the DIB's B,G,R,A order.
      */
     HICON BuildCursorIcon(
-      const int hotspotX,
-      const int hotspotY,
-      Texture& texture,
+      const CursorContext& context,
+      const int side,
       const bool rgbaSource
     )
     {
+      Texture& texture = *context.texture_;
+      const int hotspotX = ScaledCursorHotspot(context.hotspotX_, side);
+      const int hotspotY = ScaledCursorHotspot(context.hotspotY_, side);
 #if !SCFA_PLATFORM_WINDOWS
       // The window system makes the cursor (platform/posix/Win32WindowPosix.h, issue #256) from the
       // pixels as the DIB below holds them.
       if (platform::posix::gCreateCursorHook == nullptr) {
         return nullptr;
       }
-      std::uint32_t cursorPixels[32U * 32U]{};
-      void* const dibPixels = cursorPixels;
 #else
       BITMAPV5HEADER bitmapInfo{};
       bitmapInfo.bV5Size = sizeof(BITMAPV5HEADER);
-      bitmapInfo.bV5Width = 32L;
-      bitmapInfo.bV5Height = 32L;
+      bitmapInfo.bV5Width = side;
+      bitmapInfo.bV5Height = side;
       bitmapInfo.bV5Planes = 1;
       bitmapInfo.bV5BitCount = 32;
       bitmapInfo.bV5Compression = BI_BITFIELDS;
@@ -68,24 +72,26 @@ namespace scfa::gal
 
       const RECT wholeSurface{};
       const TextureLockRect lock = texture.Lock(0, wholeSurface, static_cast<int>(MohoD3DLockFlags::ReadOnly));
-      auto* const destination = static_cast<std::uint32_t*>(dibPixels);
+      std::array<std::uint32_t, static_cast<std::size_t>(kCursorSide) * kCursorSide> pixels{};
       const auto* const sourceBytes = static_cast<const std::uint8_t*>(lock.bits);
       for (std::uint32_t y = 0U; y < 32U; ++y) {
         const auto* const sourceRow =
           reinterpret_cast<const std::uint32_t*>(sourceBytes + static_cast<std::size_t>(lock.pitch) * (31U - y));
         for (std::uint32_t x = 0U; x < 32U; ++x) {
           const std::uint32_t pixel = sourceRow[x];
-          destination[y * 32U + x] = rgbaSource
+          pixels[y * 32U + x] = rgbaSource
             ? ((pixel & 0xFF00FF00U) | ((pixel & 0x000000FFU) << 16U) | ((pixel & 0x00FF0000U) >> 16U))
             : pixel;
         }
       }
       static_cast<void>(texture.Unlock(lock));
+      const std::vector<std::uint32_t> scaled = ScaleCursorPixels(pixels, side);
 
 #if !SCFA_PLATFORM_WINDOWS
-      return static_cast<HICON>(platform::posix::gCreateCursorHook(cursorPixels, hotspotX, hotspotY));
+      return static_cast<HICON>(platform::posix::gCreateCursorHook(scaled.data(), side, hotspotX, hotspotY));
 #else
-      HBITMAP const maskBitmap = ::CreateBitmap(32, 32, 1U, 1U, nullptr);
+      std::memcpy(dibPixels, scaled.data(), scaled.size() * sizeof(std::uint32_t));
+      HBITMAP const maskBitmap = ::CreateBitmap(side, side, 1U, 1U, nullptr);
       ICONINFO iconInfo{};
       iconInfo.fIcon = FALSE;
       iconInfo.xHotspot = static_cast<DWORD>(hotspotX);
@@ -134,10 +140,11 @@ namespace scfa::gal
   )
   {
     const Texture* const key = context.texture_.get();
+    const int side = ScaledCursorSide(gCursorScale);
     for (const CachedIcon& cached : mIcons) {
       if (
         cached.key == key && cached.hotspotX == context.hotspotX_ && cached.hotspotY == context.hotspotY_ &&
-        cached.texture.lock().get() == key
+        cached.side == side && cached.texture.lock().get() == key
       ) {
         return cached.icon;
       }
@@ -164,11 +171,9 @@ namespace scfa::gal
       mIcons.erase(mIcons.begin());
     }
 
-    HICON const icon = BuildCursorIcon(
-      context.hotspotX_, context.hotspotY_, *context.texture_, mIsRgba != nullptr && mIsRgba(*context.texture_)
-    );
+    HICON const icon = BuildCursorIcon(context, side, mIsRgba != nullptr && mIsRgba(*context.texture_));
     if (icon != nullptr) {
-      mIcons.push_back(CachedIcon{key, context.texture_, context.hotspotX_, context.hotspotY_, icon});
+      mIcons.push_back(CachedIcon{key, context.texture_, context.hotspotX_, context.hotspotY_, side, icon});
     }
     return icon;
   }
@@ -183,9 +188,8 @@ namespace scfa::gal
       if (gCursorIconCache) {
         icon = CachedIconFor(context);
       } else {
-        icon = BuildCursorIcon(
-          context.hotspotX_, context.hotspotY_, *context.texture_, mIsRgba != nullptr && mIsRgba(*context.texture_)
-        );
+        icon =
+          BuildCursorIcon(context, ScaledCursorSide(gCursorScale), mIsRgba != nullptr && mIsRgba(*context.texture_));
         owned = true;
       }
     }

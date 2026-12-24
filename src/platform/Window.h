@@ -123,8 +123,32 @@ namespace platform::window
   // desktop mode comes back when the window leaves it (SetFullscreen false, or this call with the desktop's size).
   bool SetFullscreenMode(Handle window, int width, int height, int refreshHz);
   void Raise(Handle window);
-  // Screen position (of the client area) and client size in pixels.
+  // Screen position (of the client area) and client size in pixels; of the picture, where the window shows one
+  // (SetPicture).
   void GetBounds(Handle window, int* x, int* y, int* width, int* height);
+
+  // Added in our engine implementation (issue #879): the window shows a picture of `width` x `height` pixels, scaled to
+  // the largest area that keeps its shape, with black bars beside it (PictureFit.h); 0, 0: its own pixels again. From
+  // then on the window's client pixels are the picture's to the engine: GetBounds, the size events, the mouse and
+  // SetTextInputArea speak of them. The motion of the relative mouse mode stays the display's: the same hand turns the
+  // camera as far as without a picture. A child window is placed on the area itself, whatever SetBounds asks for, and
+  // kept there: each look for events checks it against the parent's size. One window at a time.
+  void SetPicture(Handle window, int width, int height);
+  // Where the picture is on the screen, in the units of window positions. False, with the values as they were, without
+  // one.
+  bool GetPictureArea(int& x, int& y, int& width, int& height);
+  // Called when that area changed because the window did, or a picture was set. One handler.
+  using PictureMovedHandler = void (*)();
+  void SetPictureMovedHandler(PictureMovedHandler handler);
+  // A point on the screen to the picture's pixels, and back. False, with the point as it was, for a window without one.
+  bool ScreenToPicture(Handle window, int& x, int& y);
+  bool PictureToScreen(Handle window, int& x, int& y);
+  // The picture's pixel nearest to a point on the screen that is on the picture or on a bar beside it. False elsewhere.
+  bool ScreenToNearestPicturePixel(Handle window, int& x, int& y);
+  [[nodiscard]] bool ShowsPicture();
+  // How wide one of the picture's pixels is in the window system's units, which it counts a cursor in: pixels, or
+  // points where the window has more than one pixel to a point. 1 without a picture.
+  [[nodiscard]] float PictureScale();
   // The keyboard goes to this window (the window library's SetFocus); nothing where the window system decides.
   void SetKeyboardFocus(Handle window);
 
@@ -144,8 +168,9 @@ namespace platform::window
   // SystemCommand event with `command`. Nothing where the desktop has no such menu.
   void AddSystemMenuItem(Handle window, int command, const char* utf8Label);
 
-  // Current cursor in client pixels. False outside the client area or without mouse/keyboard focus.
-  // Uses window-local input, including on Wayland where desktop cursor positions are unavailable.
+  // Current cursor in client pixels (on a bar beside a picture, the picture's nearest). False outside the client area
+  // or without mouse/keyboard focus. Uses window-local input, including on Wayland where desktop cursor positions are
+  // unavailable.
   [[nodiscard]] bool GetMousePosition(Handle window, int& x, int& y);
 
   // Continuous camera-drag input on the focused window; no desktop cursor warping.
@@ -220,7 +245,9 @@ namespace platform::window
 
   // Issue #566: the displays, numbered from 1 in the window system's order (the order the Display option lists
   // them in). x, y, width, height: the bounds in screen coordinates (window positions); pixelWidth, pixelHeight
-  // and refreshHz: the desktop mode. Empty before Init.
+  // and refreshHz: the desktop mode; modeWidth, modeHeight: its size as ListDisplayModes and SetFullscreenMode count
+  // it; settingsWidth, settingsHeight: the desktop's resolution in Windows' settings, in pixels, which differs from
+  // the desktop mode while another program has switched the display (elsewhere it never does). Empty before Init.
   struct DisplayInfo
   {
     std::string name;
@@ -230,6 +257,10 @@ namespace platform::window
     int height = 0;
     int pixelWidth = 0;
     int pixelHeight = 0;
+    int modeWidth = 0;
+    int modeHeight = 0;
+    int settingsWidth = 0;
+    int settingsHeight = 0;
     int refreshHz = 0;
     bool primary = false;
   };
@@ -256,6 +287,17 @@ namespace platform::window
   // Borderless full screen: the window covers the display it is on, at the display's own mode (no mode change;
   // a mode SetFullscreenMode set is left). True while it does.
   bool SetDesktopFullscreen(Handle window);
+
+  // Added in our engine implementation (issue #879): where a window in that full screen stands, its position in screen
+  // coordinates and its size in pixels, whatever picture it shows (SetPicture). False for a window that is not in it,
+  // has the display in a mode of its own (SetFullscreenMode), or is minimized.
+  bool GetFullscreenArea(Handle window, int& x, int& y, int& width, int& height);
+  // Puts such a window over its display again, which may have another size by now, behind the windows it is behind:
+  // Windows leaves that to the program, other systems do it themselves. Nothing for other windows.
+  void CoverDisplay(Handle window);
+  // Whether, since the last call, the events told of displays that came, went or changed (their mode, place or scale),
+  // or of a window of ours that has another place or came back from the task bar.
+  [[nodiscard]] bool TakeScreenChange();
 
   // How much larger than 96 DPI the system draws text and controls on the display the window is on (Windows' "Scale"
   // setting: 1.5 at 150 %, a Retina display's 2.0), as SDL_GetWindowDisplayScale gives it.

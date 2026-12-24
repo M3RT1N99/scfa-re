@@ -6512,6 +6512,18 @@
   },
   {
    "names": [
+    "wnd_ScaledFullscreen"
+   ],
+   "kind": "console variable",
+   "area": "Start-up flags and other switches",
+   "section": "Switches",
+   "default": "1",
+   "startup": "`/con`",
+   "applies": "when the game goes full screen (at startup, Primary Adapter, Alt+Enter)",
+   "text": "Direct3D 11, 12 and Vulkan: full screen at a resolution below the display's leaves the display in its own mode and scales the picture to it, with black bars where the shapes differ. 0 switches the display to that resolution, as Direct3D 9 does; the game is then minimized whenever another window takes the keyboard. See [DISPLAY.md](../playing/DISPLAY.md#full-screen-below-the-displays-resolution)"
+  },
+  {
+   "names": [
     "/monitor <n>",
     "/display <n>"
    ],

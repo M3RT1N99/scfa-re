@@ -126,6 +126,10 @@ public:
   // Set by the window system (issue #256).
   void SetClientArea(int screenX, int screenY, int width, int height);
 
+  // Added in our engine implementation (issue #879): the window's client area is a picture of this size from now on,
+  // scaled to the window (platform::window::SetPicture); 0, 0: its own pixels again.
+  void SetPicture(int width, int height);
+
 protected:
   // A top-level window with its own native window (TopLevelWindow's constructor).
   void SetTopLevel(void* platformWindow);

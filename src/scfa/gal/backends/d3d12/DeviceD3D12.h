@@ -257,6 +257,11 @@ namespace scfa::gal
     );
     /** Reads a whole 2D texture (every level of every slice) into `image`. */
     void ReadTexture(d3d12::TrackedResource& source, imaging::Image& image);
+    /**
+     * The image head `headIndex`'s window would show if the frame ended now, scaled where it is; for tests. Leaves the
+     * frame as it is.
+     */
+    void ReadSwapChainImage(std::size_t headIndex, imaging::Image& image);
     /** Keeps `resource` and frees `descriptors` once the GPU is done with the commands recorded so far. */
     void Retire(Microsoft::WRL::ComPtr<ID3D12Resource> resource);
     void RetireSharedRange(Microsoft::WRL::ComPtr<IUnknown> range);
@@ -312,6 +317,16 @@ namespace scfa::gal
     void ReleaseRenderTargets() noexcept;
     /** Submits what is recorded and waits until the GPU has finished everything. */
     void DrainGpu() noexcept;
+    /**
+     * Whether head `headIndex` draws into what its Head asks for beside this swap chain: the chain's images, or one of
+     * its own (dxgi::HasOwnImage), whose size can change while the chain keeps its.
+     */
+    [[nodiscard]] bool HeadImageFits(std::size_t headIndex, const dxgi::SwapChainDesc& chain) const;
+    /**
+     * The images of the head's swap chain, the one it shows next complete: scaled from what the head has drawn where
+     * the head draws into an image of its own (mSwapChainImages).
+     */
+    RenderTargetD3D12& CompleteSwapChainImage(std::size_t headIndex);
     void PresentSwapChains();
     void CheckAvailableFormats(DeviceContext* context);
     void CreateBuiltInPipelines();
@@ -454,6 +469,9 @@ namespace scfa::gal
     // ---- heads ---------------------------------------------------------------
     std::vector<std::unique_ptr<dxgi::SwapChain>> mSwapChains;
     std::vector<OutputContext> mHeadOutputContexts;
+    // Per head: the swap chain's images where the head draws into one of its own (dxgi::HasOwnImage), else null; they
+    // are then the head's surface themselves.
+    std::vector<std::shared_ptr<RenderTargetD3D12>> mSwapChainImages;
     std::shared_ptr<PipelineStateD3D12> mPipelineState;
     WindowsCursor mCursor;
 

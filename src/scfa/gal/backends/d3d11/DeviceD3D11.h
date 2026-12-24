@@ -44,6 +44,7 @@ struct ID3DX11EffectTechnique;
 namespace scfa::gal
 {
   class D3DX11Library;
+  class RenderTargetD3D11;
 
   class DeviceD3D11 final : public Device
   {
@@ -200,6 +201,12 @@ namespace scfa::gal
       return *mPipelineState;
     }
 
+    /**
+     * The image head `headIndex`'s window shows next, complete: scaled from what the head has drawn where the head
+     * draws into an image of its own (mSwapChainImages).
+     */
+    RenderTargetD3D11& CompleteSwapChainImage(std::size_t headIndex);
+
     /** Encodes `resource` as image file format `d3dxFormat` (D3DX11_IMAGE_FILE_FORMAT). */
     HRESULT EncodeTexture(ID3D11Resource* resource, int d3dxFormat, ID3D10Blob** outBlob);
 
@@ -212,6 +219,8 @@ namespace scfa::gal
     void CheckAvailableFormats(DeviceContext* context);
     void CreateRenderTargets();
     void ReleaseRenderTargets() noexcept;
+    /** As DeviceD3D12::HeadImageFits. */
+    [[nodiscard]] bool HeadImageFits(std::size_t headIndex, const dxgi::SwapChainDesc& chain) const;
     void BindDefaultOutput();
     void FlushImmediate() noexcept;
     /** Logs why and ends the process: nothing can be drawn on a removed device. */
@@ -251,7 +260,7 @@ namespace scfa::gal
     void LogDebugLayerMessages();
     /**
      * Draws `sourceRect` of the source (`sourceWidth` x `sourceHeight`) over
-     * `destinationRect` of the destination, stretched.
+     * `destinationRect` of the destination, stretched: the nearest pixel's colour, or what `sampler` makes of it.
      */
     void StretchRectBlit(
       UINT sourceWidth,
@@ -259,7 +268,8 @@ namespace scfa::gal
       const RECT& sourceRect,
       const RECT& destinationRect,
       ID3D11RenderTargetView* destination,
-      ID3D11ShaderResourceView* source
+      ID3D11ShaderResourceView* source,
+      ID3D11SamplerState* sampler
     );
 
     /**
@@ -298,6 +308,7 @@ namespace scfa::gal
     ID3DX11EffectTechnique* mRttTechnique = nullptr;
     Microsoft::WRL::ComPtr<ID3D11Buffer> mRttQuadVertexBuffer;
     Microsoft::WRL::ComPtr<ID3D11InputLayout> mRttInputLayout;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> mLinearSampler;
     Microsoft::WRL::ComPtr<ID3D11InputLayout> mInputLayouts[d3d11::kVertexFormatCount]; // one per gal vertex format
     std::map<ShaderLayoutKey, Microsoft::WRL::ComPtr<ID3D11InputLayout>> mShaderInputLayouts;
     std::uint32_t mBoundFormat = 0xFFFFFFFFU;
@@ -322,6 +333,9 @@ namespace scfa::gal
     std::uint32_t mDumpSequence = 0U;
     std::int32_t mStreamFrequencies[16]{};
     std::vector<OutputContext> mHeadOutputContexts;
+    // Per head: the swap chain's image where the head draws into one of its own (dxgi::HasOwnImage), else null; it is
+    // then the head's surface itself.
+    std::vector<std::shared_ptr<RenderTargetD3D11>> mSwapChainImages;
     CursorD3D11 mCursor;
     DWORD mFirstDumpTick = 0U;
     DWORD mLastDumpTick = 0U;

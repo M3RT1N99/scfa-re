@@ -25,6 +25,7 @@
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/Error.hpp"
 #include "scfa/gal/HalfFloat.h"
+#include "scfa/gal/Head.hpp"
 #include "scfa/gal/StateCache.h"
 #include "scfa/gal/StringUtils.h"
 #include "scfa/gal/backends/common/BackendErrors.h"
@@ -32,6 +33,7 @@
 #include "scfa/gal/backends/common/PipelineMemo.h"
 #include "scfa/gal/backends/common/RuntimeInfo.h"
 #include "scfa/gal/backends/d3d11/D3D11VertexLayouts.h"
+#include "scfa/gal/backends/dxgi/DxgiSwapChain.h"
 #include "legacy/containers/String.h"
 #include "moho/render/SParticleBuffer.h"
 
@@ -421,4 +423,30 @@ TEST(
     EXPECT_EQ(element.InputSlotClass, D3D11_INPUT_PER_INSTANCE_DATA);
     EXPECT_EQ(element.AlignedByteOffset, input / 6U * kRecord + kParts[input % 6U]);
   }
+}
+
+TEST(
+  GalHead,
+  AScaledHeadNeverAsksForTheDisplay
+)
+{
+  // Full screen below the display's size (issue #879): the chain has its window's size, the device scales the picture
+  // to it, and the display keeps its mode. A chain that isn't full screen may tear without vsync.
+  const HWND window = ::CreateWindowExW(
+    WS_EX_NOACTIVATE, L"STATIC", L"", WS_POPUP, 0, 0, 640, 360, nullptr, nullptr, ::GetModuleHandleW(nullptr), nullptr
+  );
+  ASSERT_NE(window, nullptr);
+  scfa::gal::Head head(window, window, true, 2560U, 1440U, 120U);
+  EXPECT_TRUE(scfa::gal::dxgi::DescribeHeadChain(head, 3U, true).fullscreen);
+  EXPECT_FALSE(scfa::gal::dxgi::HasOwnImage(head, 640U, 360U)) << "DXGI switches the display to it";
+  head.mScaled = true;
+  const scfa::gal::Head copy(head); // as SC_PrimaryAdapter and SC_VerticalSync hand it to the device
+  EXPECT_TRUE(copy.mScaled);
+  const scfa::gal::dxgi::SwapChainDesc chain = scfa::gal::dxgi::DescribeHeadChain(copy, 3U, true);
+  EXPECT_FALSE(chain.fullscreen);
+  EXPECT_EQ(chain.width, 640U);
+  EXPECT_EQ(chain.height, 360U);
+  EXPECT_TRUE(scfa::gal::dxgi::HasOwnImage(copy, chain.width, chain.height));
+  EXPECT_FALSE(scfa::gal::dxgi::HasOwnImage(copy, 2560U, 1440U)) << "the window's size: nothing to scale";
+  (void)::DestroyWindow(window);
 }

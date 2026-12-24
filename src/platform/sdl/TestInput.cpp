@@ -221,7 +221,7 @@ namespace
     return found;
   }
 
-  // Client pixels to the window's points, which SDL's mouse events carry.
+  // Client pixels, as the engine counts them, to the window's points, which SDL's mouse events carry.
   void ToPoints(
     SDL_Window* const window,
     const float pixelX,
@@ -232,8 +232,11 @@ namespace
   {
     const float density = SDL_GetWindowPixelDensity(window);
     const float scale = density > 0.0f ? density : 1.0f;
-    x = pixelX / scale;
-    y = pixelY / scale;
+    int ownX = static_cast<int>(pixelX);
+    int ownY = static_cast<int>(pixelY);
+    platform::window::sdl::ToOwnPixels(window, ownX, ownY);
+    x = static_cast<float>(ownX) / scale;
+    y = static_cast<float>(ownY) / scale;
   }
 
   [[nodiscard]] Uint8 ButtonOf(

@@ -482,11 +482,12 @@ void ShellWindow::ScreenToClient(
   int* const y
 ) const
 {
+  const ShellPoint client = ScreenToClient(ShellPoint(x != nullptr ? *x : 0, y != nullptr ? *y : 0));
   if (x != nullptr) {
-    *x -= m_screenX;
+    *x = client.x;
   }
   if (y != nullptr) {
-    *y -= m_screenY;
+    *y = client.y;
   }
 }
 
@@ -494,7 +495,12 @@ ShellPoint ShellWindow::ScreenToClient(
   const ShellPoint& point
 ) const
 {
-  return ShellPoint(point.x - m_screenX, point.y - m_screenY);
+  int x = point.x;
+  int y = point.y;
+  if (platform::window::ScreenToPicture(m_platformWindow, x, y)) {
+    return ShellPoint(x, y);
+  }
+  return ShellPoint(x - m_screenX, y - m_screenY);
 }
 
 void ShellWindow::ClientToScreen(
@@ -502,11 +508,17 @@ void ShellWindow::ClientToScreen(
   int* const y
 ) const
 {
+  int screenX = x != nullptr ? *x : 0;
+  int screenY = y != nullptr ? *y : 0;
+  if (!platform::window::PictureToScreen(m_platformWindow, screenX, screenY)) {
+    screenX += m_screenX;
+    screenY += m_screenY;
+  }
   if (x != nullptr) {
-    *x += m_screenX;
+    *x = screenX;
   }
   if (y != nullptr) {
-    *y += m_screenY;
+    *y = screenY;
   }
 }
 
@@ -521,6 +533,26 @@ void ShellWindow::SetClientArea(
   m_screenY = screenY;
   m_clientWidth = width;
   m_clientHeight = height;
+}
+
+void ShellWindow::SetPicture(
+  const int width,
+  const int height
+)
+{
+  if (m_platformWindow == nullptr) {
+    return;
+  }
+  platform::window::SetPicture(m_platformWindow, width, height);
+  int screenX = 0;
+  int screenY = 0;
+  int clientWidth = 0;
+  int clientHeight = 0;
+  platform::window::GetBounds(m_platformWindow, &screenX, &screenY, &clientWidth, &clientHeight);
+  SetClientArea(screenX, screenY, clientWidth, clientHeight);
+  if (!m_nativeChild && m_parent != nullptr) {
+    m_parent->SetClientArea(screenX, screenY, clientWidth, clientHeight); // it shares the native window
+  }
 }
 
 // --- The application -------------------------------------------------------------------------
@@ -720,7 +752,8 @@ namespace
       if (resized && children.size() == 1u) {
         const ShellSize size = top->GetClientSize();
         child->SetSize(0, 0, size.x, size.y);
-        ShellSizeEvent childEvent(size.x, size.y);
+        const ShellSize childSize = child->GetClientSize(); // a picture's stays (ShellWindow::SetPicture)
+        ShellSizeEvent childEvent(childSize.x, childSize.y);
         Deliver(child, childEvent);
         continue;
       }

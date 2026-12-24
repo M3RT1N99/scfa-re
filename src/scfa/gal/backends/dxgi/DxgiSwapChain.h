@@ -51,9 +51,16 @@ namespace scfa::gal::dxgi
 
   /**
    * The swap chain one head asks for. `Head::mWindowed` is a full-screen flag (the D3D10 backend writes DXGI's Windowed
-   * as its negation); a size of 0 stands for the window's client area.
+   * as its negation), but a scaled head (Head::mScaled) leaves the display to the desktop. Its chain has the size of
+   * the window's client area, as has one with a size of 0.
    */
   [[nodiscard]] SwapChainDesc DescribeHeadChain(const Head& head, std::uint32_t bufferCount, bool allowFlipModel);
+
+  /**
+   * Added in our engine implementation (issue #879): whether a head draws into an image of its own, which the device
+   * scales into the chain's (`chainWidth` x `chainHeight`) as the frame ends: a scaled one of another size.
+   */
+  [[nodiscard]] bool HasOwnImage(const Head& head, std::uint32_t chainWidth, std::uint32_t chainHeight) noexcept;
 
   /** True while the window is minimised (no client area to resize to). */
   [[nodiscard]] bool IsWindowMinimized(HWND window) noexcept;

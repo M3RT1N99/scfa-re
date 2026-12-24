@@ -9,10 +9,7 @@
 
 #include "moho/sim/BuildQueueCommandDecrement.h"
 #include "platform/BinaryObjectBytes.h"
-
-#if SCFA_PLATFORM_POSIX
 #include "platform/Window.h"
-#endif
 
 #include <Windows.h>
 
@@ -981,6 +978,12 @@ static IMauiDragger* func_GetCurrentDragger2()
   const float width = control->Layout(moho::CMauiControl::kLayoutWidth);
   sMouseScrubAnchor.x = static_cast<LONG>(left + static_cast<float>(viewportRect.left) + (width * 0.5f));
   sMouseScrubAnchor.y = scrubY;
+  // Added in our engine implementation (issue #879): the control's middle where a scaled picture has it.
+  int pictureX = static_cast<int>(left + (width * 0.5f));
+  int pictureY = static_cast<int>(top + (height * 0.5f));
+  if (platform::window::PictureToScreen(moho::ren_Viewport->GetPlatformWindow(), pictureX, pictureY)) {
+    sMouseScrubAnchor = POINT{pictureX, pictureY};
+  }
   ::SetCursorPos(sMouseScrubAnchor.x, sMouseScrubAnchor.y);
   ::GetCursorPos(&sMouseScrubLanded);
 #endif

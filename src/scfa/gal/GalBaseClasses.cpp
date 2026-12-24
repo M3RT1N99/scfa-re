@@ -229,6 +229,7 @@ namespace scfa::gal
     mHandle = other.mHandle;
     mWindow = other.mWindow;
     mWindowed = other.mWindowed;
+    mScaled = other.mScaled;
     mWidth = other.mWidth;
     mHeight = other.mHeight;
     framesPerSecond = other.framesPerSecond;

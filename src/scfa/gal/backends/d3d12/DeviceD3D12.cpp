@@ -553,6 +553,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     }
     outputContext_ = OutputContext();
     mHeadOutputContexts.clear();
+    mSwapChainImages.clear();
     mPass = BoundPass{};
     for (StreamBinding& stream : mStreams) {
       stream = StreamBinding{};
@@ -874,6 +875,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   {
     mHeadOutputContexts.clear();
     mHeadOutputContexts.resize(mSwapChains.size());
+    mSwapChainImages.assign(mSwapChains.size(), nullptr);
     for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
       const dxgi::SwapChain& swapChain = *mSwapChains[headIndex];
       std::vector<RenderTargetD3D12::Buffer> buffers;
@@ -889,9 +891,24 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         buffers.push_back(std::move(buffer));
       }
       OutputContext& output = mHeadOutputContexts[headIndex];
-      auto* const target = new RenderTargetD3D12(std::move(buffers), &swapChain);
-      output.surface.reset(target);
-      const RenderTargetContext* const targetContext = target->GetContext();
+      auto images = std::make_shared<RenderTargetD3D12>(std::move(buffers), &swapChain);
+      const Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
+      if (dxgi::HasOwnImage(head, images->GetContext()->width_, images->GetContext()->height_)) {
+        const RenderTargetContext drawn(head.mWidth, head.mHeight, images->GetContext()->format_);
+        output.surface = CreateRenderTarget(&drawn);
+        scfa::Logf(
+          "D3D12: head %u is scaled from %ux%u to its swap chain's %ux%u",
+          static_cast<unsigned>(headIndex),
+          head.mWidth,
+          head.mHeight,
+          images->GetContext()->width_,
+          images->GetContext()->height_
+        );
+        mSwapChainImages[headIndex] = std::move(images);
+      } else {
+        output.surface = std::move(images);
+      }
+      const RenderTargetContext* const targetContext = output.surface->GetContext();
       // Changed in our engine implementation: readable by shaders, for ren_Ao
       // (GpuBindings::readBoundDepth).
       const DepthStencilTargetContext depthContext(targetContext->width_, targetContext->height_, 3U, true);
@@ -899,7 +916,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       scfa::Logf(
         "D3D12: head %u back buffer target %p (%ux%u)",
         static_cast<unsigned>(headIndex),
-        target,
+        output.surface.get(),
         targetContext->width_,
         targetContext->height_
       );
@@ -925,6 +942,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   {
     outputContext_ = OutputContext();
     mHeadOutputContexts.clear();
+    mSwapChainImages.clear();
     mTargetsDirty = true;
     DrainGpu();
   }
@@ -3009,6 +3027,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         const Head& requested = context->GetHead(static_cast<std::uint32_t>(headIndex));
         Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
         head.mWindowed = requested.mWindowed;
+        head.mScaled = requested.mScaled;
         head.mWidth = requested.mWidth;
         head.mHeight = requested.mHeight;
         head.framesPerSecond = requested.framesPerSecond;
@@ -3033,7 +3052,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         dxgi::IsWindowMinimized(desc.window),
         false
       );
-      anyChange = anyChange || action != dxgi::ResetAction::None;
+      anyChange = anyChange || action != dxgi::ResetAction::None || !HeadImageFits(headIndex, desc);
     }
     if (!anyChange) {
       scfa::Logf(
@@ -3197,7 +3216,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
 
   void DeviceD3D12::DumpBackBufferIfDue()
   {
-    // Diagnostics: with SCFA_GAL_DUMP_DIR set, head 0's back buffer is written
+    // Diagnostics: with SCFA_GAL_DUMP_DIR set, what head 0 has drawn is written
     // there as a BMP every SCFA_GAL_DUMP_SECONDS (default 10) seconds.
     static const char* const directory = std::getenv(SCFA_ENV("GAL_DUMP_DIR"));
     if (directory == nullptr || directory[0] == 0 || mHeadOutputContexts.empty()) {
@@ -3268,12 +3287,10 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     LogDebugMessages();
     LogMemoryIfDue();
 
-    EndProfileFrame();
-    for (OutputContext& output : mHeadOutputContexts) {
-      Transition(
-        static_cast<RenderTargetD3D12*>(output.surface.get())->Current().resource, D3D12_RESOURCE_STATE_PRESENT
-      );
+    for (std::size_t headIndex = 0U; headIndex < mHeadOutputContexts.size(); ++headIndex) {
+      Transition(CompleteSwapChainImage(headIndex).Current().resource, D3D12_RESOURCE_STATE_PRESENT);
     }
+    EndProfileFrame();
     FlushBarriers();
     CheckDeviceHresult(__LINE__, mList->Close(), "command list close");
     mList->Execute();
@@ -3360,6 +3377,57 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       }
       mSkippedDraws = 0U;
     }
+  }
+
+  bool DeviceD3D12::HeadImageFits(
+    const std::size_t headIndex,
+    const dxgi::SwapChainDesc& chain
+  ) const
+  {
+    if (headIndex >= mHeadOutputContexts.size() || mHeadOutputContexts[headIndex].surface == nullptr) {
+      return false; // released by a Reset that failed
+    }
+    const Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
+    const bool own = dxgi::HasOwnImage(head, chain.width, chain.height);
+    const RenderTargetContext* const drawn = mHeadOutputContexts[headIndex].surface->GetContext();
+    return own == (mSwapChainImages[headIndex] != nullptr) &&
+      (!own || (drawn->width_ == head.mWidth && drawn->height_ == head.mHeight));
+  }
+
+  RenderTargetD3D12& DeviceD3D12::CompleteSwapChainImage(
+    const std::size_t headIndex
+  )
+  {
+    auto& drawn = static_cast<RenderTargetD3D12&>(*mHeadOutputContexts[headIndex].surface);
+    if (mSwapChainImages[headIndex] == nullptr) {
+      return drawn;
+    }
+    const RenderProfileScope profile("ScaleToWindow");
+    RenderTargetD3D12& images = *mSwapChainImages[headIndex];
+    const RenderTargetContext* const from = drawn.GetContext();
+    const RenderTargetContext* const to = images.GetContext();
+    // The window has the picture's shape (platform::window::SetPicture): no bars to leave.
+    RenderTargetD3D12::Buffer& source = drawn.Current();
+    BlitTexture(
+      source.shaderResourceView,
+      source.resource,
+      from->width_,
+      from->height_,
+      RECT{0, 0, static_cast<LONG>(from->width_), static_cast<LONG>(from->height_)},
+      images.Current(),
+      images.Format(),
+      RECT{0, 0, static_cast<LONG>(to->width_), static_cast<LONG>(to->height_)}
+    );
+    return images;
+  }
+
+  void DeviceD3D12::ReadSwapChainImage(
+    const std::size_t headIndex,
+    imaging::Image& image
+  )
+  {
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    ReadTexture(CompleteSwapChainImage(headIndex).Current().resource, image);
   }
 
   void DeviceD3D12::PresentSwapChains()

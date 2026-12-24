@@ -39,18 +39,27 @@ namespace scfa::gal::dxgi
     desc.width = head.mWidth;
     desc.height = head.mHeight;
     desc.format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    desc.fullscreen = head.mWindowed;
+    desc.fullscreen = head.mWindowed && !head.mScaled;
     desc.refreshHz = head.framesPerSecond;
     desc.usage = DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT;
     desc.bufferCount = bufferCount;
     desc.allowFlipModel = allowFlipModel;
-    if (desc.width == 0U || desc.height == 0U) {
+    if (head.mScaled || desc.width == 0U || desc.height == 0U) {
       RECT client{};
       ::GetClientRect(desc.window, &client);
       desc.width = static_cast<std::uint32_t>(std::max<LONG>(client.right - client.left, 1));
       desc.height = static_cast<std::uint32_t>(std::max<LONG>(client.bottom - client.top, 1));
     }
     return desc;
+  }
+
+  bool HasOwnImage(
+    const Head& head,
+    const std::uint32_t chainWidth,
+    const std::uint32_t chainHeight
+  ) noexcept
+  {
+    return head.mScaled && (head.mWidth != chainWidth || head.mHeight != chainHeight);
   }
 
   bool IsWindowMinimized(

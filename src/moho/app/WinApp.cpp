@@ -913,6 +913,8 @@ void moho::WIN_AppExecute(
     // device between frames.
     WSupComFrame::ApplyPendingResize();
 #endif
+    // Added in our engine implementation (issue #879): full screen follows a display that changed, between frames too.
+    WSupComFrame::FollowDisplay();
     // Added in our engine implementation: where the frame's WM_PAINT would come, after the
     // messages and before idle.
     if (moho::D3D_RunDirectPaint()) {

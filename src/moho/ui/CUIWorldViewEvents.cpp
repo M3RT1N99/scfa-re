@@ -16,9 +16,7 @@
 #include "moho/resource/ResourceManager.h"
 #include "moho/serialization/PrefetchHandleBase.h"
 
-#if SCFA_PLATFORM_POSIX
 #include "platform/Window.h"
-#endif
 
 #include <atomic>
 #include <exception>
@@ -3528,6 +3526,17 @@ void moho::CUIWorldView::Frame(
             }
 #else
             ::GetCursorPos(&cursorPoint);
+            // Added in our engine implementation (issue #879): a scaled picture's pixels are not the screen's, and a
+            // bar beside it belongs to the edge it lies at. The game stays up behind another program's window, whose
+            // cursor may well be there.
+            if (head.mScaled) {
+              int cursorX = cursorPoint.x;
+              int cursorY = cursorPoint.y;
+              cursorPoint = platform::window::HasKeyboardFocus() &&
+                  platform::window::ScreenToNearestPicturePixel(ren_Viewport->GetPlatformWindow(), cursorX, cursorY)
+                ? POINT{cursorX, cursorY}
+                : POINT{-1, -1};
+            }
 #endif
             if (cursorPoint.x == 0) {
               panX = panSpeed;

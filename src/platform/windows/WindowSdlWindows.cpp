@@ -93,6 +93,27 @@ namespace
     return ::DefWindowProcW(window, message, wParam, lParam);
   }
 
+  // Full screen at a size of its own (platform::window::SetPicture): what the picture's window leaves free of `window`
+  // is black. False where `window` has no such window in it.
+  bool PaintBars(
+    HWND const window,
+    HDC const dc
+  )
+  {
+    HWND const picture = HwndOf(platform::window::sdl::PictureWindow());
+    if (picture == nullptr || picture == window || ::GetParent(picture) != window) {
+      return false;
+    }
+    RECT client{};
+    RECT shown{};
+    (void)::GetClientRect(window, &client);
+    (void)::GetWindowRect(picture, &shown);
+    (void)::MapWindowPoints(nullptr, window, reinterpret_cast<POINT*>(&shown), 2);
+    (void)::ExcludeClipRect(dc, shown.left, shown.top, shown.right, shown.bottom);
+    (void)::FillRect(dc, &client, static_cast<HBRUSH>(::GetStockObject(BLACK_BRUSH)));
+    return true;
+  }
+
   LRESULT CALLBACK SubclassProc(
     HWND const window,
     UINT const message,
@@ -138,6 +159,20 @@ namespace
         event.command = static_cast<int>(wParam);
         platform::window::sdl::QueueEvent(event);
         return 0;
+      }
+      break;
+    case WM_ERASEBKGND:
+      // SDL paints a window's background only until something was drawn.
+      if (PaintBars(window, reinterpret_cast<HDC>(wParam))) {
+        return 1;
+      }
+      break;
+    case WM_PAINT:
+      // SDL validates the window without having it erased, so a bar uncovered since (a frame that grew or came back
+      // from the task bar) would keep what was there.
+      if (HDC const dc = ::GetDC(window); dc != nullptr) {
+        (void)PaintBars(window, dc);
+        (void)::ReleaseDC(window, dc);
       }
       break;
     case WM_NCDESTROY:
@@ -305,6 +340,57 @@ namespace platform::window::sdl
     return HwndOf(window);
   }
 
+  void CoverDisplay(
+    SDL_Window* const window
+  )
+  {
+    HWND const hwnd = HwndOf(window);
+    MONITORINFO monitor{};
+    monitor.cbSize = sizeof(monitor);
+    RECT frame{};
+    if (
+      hwnd == nullptr || ::GetMonitorInfoW(::MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor) == FALSE ||
+      ::GetWindowRect(hwnd, &frame) == FALSE || ::EqualRect(&frame, &monitor.rcMonitor) != FALSE
+    ) {
+      return;
+    }
+    const RECT& display = monitor.rcMonitor;
+    (void)::SetWindowPos(
+      hwnd,
+      nullptr,
+      display.left,
+      display.top,
+      display.right - display.left,
+      display.bottom - display.top,
+      SWP_NOZORDER | SWP_NOACTIVATE
+    );
+  }
+
+  bool GetSettingsSize(
+    const std::uint32_t display,
+    int& width,
+    int& height
+  )
+  {
+    auto* const handle = static_cast<HMONITOR>(
+      SDL_GetPointerProperty(SDL_GetDisplayProperties(display), SDL_PROP_DISPLAY_WINDOWS_HMONITOR_POINTER, nullptr)
+    );
+    MONITORINFOEXW monitor{};
+    monitor.cbSize = sizeof(monitor);
+    DEVMODEW mode{};
+    mode.dmSize = sizeof(mode);
+    if (
+      handle == nullptr || ::GetMonitorInfoW(handle, &monitor) == FALSE ||
+      ::EnumDisplaySettingsW(monitor.szDevice, ENUM_REGISTRY_SETTINGS, &mode) == FALSE || mode.dmPelsWidth == 0 ||
+      mode.dmPelsHeight == 0
+    ) {
+      return false;
+    }
+    width = static_cast<int>(mode.dmPelsWidth);
+    height = static_cast<int>(mode.dmPelsHeight);
+    return true;
+  }
+
   // A Win32 child window, as the 2.4.2 window library made the engine's child windows (the viewport), handed to SDL to
   // report its input (SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER).
   SDL_Window* CreateChild(
@@ -366,6 +452,17 @@ namespace platform::window::sdl
     return IsChildHwnd(HwndOf(window));
   }
 
+  SDL_Window* ParentOf(
+    SDL_Window* const child
+  )
+  {
+    HWND const hwnd = HwndOf(child);
+    DWORD_PTR parent = 0; // SubclassProc's: the window's SDL_Window
+    return IsChildHwnd(hwnd) && ::GetWindowSubclass(::GetParent(hwnd), &SubclassProc, kSubclassId, &parent) != FALSE
+      ? reinterpret_cast<SDL_Window*>(parent)
+      : nullptr;
+  }
+
   void SetClipChildren(
     SDL_Window* const window,
     const bool clip
@@ -419,7 +516,17 @@ namespace platform::window::sdl
     const int newY = y != -1 ? y : current.top;
     const int newWidth = width != -1 ? width : current.right - current.left;
     const int newHeight = height != -1 ? height : current.bottom - current.top;
+    const RECT wanted{newX, newY, newX + newWidth, newY + newHeight};
+    if (::EqualRect(&wanted, &current) != FALSE) {
+      return true;
+    }
     (void)::SetWindowPos(hwnd, nullptr, newX, newY, newWidth, newHeight, SWP_NOZORDER | SWP_NOACTIVATE);
+    if (window == PictureWindow()) {
+      // The bars, black (WM_ERASEBKGND above), now and not with the next WM_PAINT.
+      (void)::RedrawWindow(
+        ::GetParent(hwnd), nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW | RDW_NOCHILDREN
+      );
+    }
     return true;
   }
 

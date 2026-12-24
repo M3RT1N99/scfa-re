@@ -119,6 +119,7 @@
   X(vkCmdCopyImageToBuffer)                                                                                            \
   X(vkCmdCopyImage)                                                                                                    \
   X(vkCmdBlitImage)                                                                                                    \
+  X(vkCmdClearColorImage)                                                                                              \
   X(vkCreateComputePipelines)                                                                                          \
   X(vkCmdDispatch)                                                                                                     \
   X(vkCmdDrawIndirect)                                                                                                 \

@@ -26,6 +26,13 @@ namespace scfa::gal
    */
   extern bool gCursorIconCache;
 
+  /**
+   * Added in our engine implementation (issue #879): how wide one of the picture's pixels is in the window system's
+   * units (platform::window::PictureScale), which the cursors set from now on are drawn at: 1, except in full screen
+   * below the display's size (MAUI_UpdateCursor).
+   */
+  extern float gCursorScale;
+
   /** Added in our engine implementation: the signature of `::ShowCursor`, so tests can stand in for it. */
   using ShowCursorFunction = int(WINAPI*)(BOOL show);
 
@@ -61,6 +68,7 @@ namespace scfa::gal
       std::weak_ptr<Texture> texture;
       int hotspotX = 0;
       int hotspotY = 0;
+      int side = 0;
       HICON icon = nullptr;
     };
 

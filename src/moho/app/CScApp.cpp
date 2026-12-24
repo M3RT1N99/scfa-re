@@ -418,10 +418,15 @@ namespace
   void ApplyEarlyStartupConvars()
   {
     // ren_VulkanScaledPresent is read when the device makes its head targets, ren_RayTracing -1 when the
-    // device is made, ren_TerrainTessellation when the terrain effect loads: all before the usual pass.
+    // device is made, ren_TerrainTessellation when the terrain effect loads, wnd_ScaledFullscreen when the
+    // window goes full screen: all before the usual pass.
     // lua_IncrementalGC is read when the front end's Lua state is made, which userInit.lua below needs.
-    static constexpr std::array<std::string_view, 4> kEarlyNames{
-      "ren_VulkanScaledPresent", "ren_TerrainTessellation", "ren_RayTracing", "lua_IncrementalGC"
+    static constexpr std::array<std::string_view, 5> kEarlyNames{
+      "ren_VulkanScaledPresent",
+      "ren_TerrainTessellation",
+      "ren_RayTracing",
+      "lua_IncrementalGC",
+      "wnd_ScaledFullscreen"
     };
     const auto sameName = [](const std::string_view a, const std::string_view b) {
       return std::ranges::equal(a, b, [](const unsigned char x, const unsigned char y) {
@@ -1460,11 +1465,7 @@ bool CScApp::Init()
   // Single windowed head only: optionally pin the cursor to the client area.
   if (context->GetHeadCount() == 1 && context->GetHead(0).mWindowed) {
     if (moho::OPTIONS_GetInt("lock_fullscreen_cursor_to_window") == 1) {
-      const auto frameHandle = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(supcomFrame->GetHandle()));
-      RECT windowRect{};
-      if (::GetWindowRect(frameHandle, &windowRect)) {
-        ::ClipCursor(&windowRect);
-      }
+      moho::APP_LockCursor(*supcomFrame);
     }
   }
 
@@ -2420,6 +2421,9 @@ bool CScApp::CreateAppFrame(
     if (moho::gAppBeforeDeviceCreate != nullptr) {
       moho::gAppBeforeDeviceCreate(context, primaryHead.mHandle);
     }
+    // Added in our engine implementation (issue #879): decided before the device makes the head's swap chain, which
+    // then doesn't ask for the display.
+    primaryHead.mScaled = !sStartBorderless && moho::APP_ScalesFullscreen(context, supcomFrame->GetPlatformWindow());
     moho::render::DecideRayTracing();
     ApplyProfileShaderOptions(context.mDeviceType);
     scfa::gal::Device::Create(&context);
@@ -2432,15 +2436,15 @@ bool CScApp::CreateAppFrame(
     if (frame != nullptr) {
       frame->Show(true);
     }
-    // Changed in our engine implementation (issue #505): full screen below the display's own resolution
+    // Changed in our engine implementation (issue #505): full screen at a resolution that isn't the display's own
     // switches the display to it, so that the frame covers the display (SC_PrimaryAdapter does the same on a
-    // switch). Two heads keep their borderless frames. Changed in our engine implementation (issue #566):
-    // without a mode of its own (borderless, or the display's own size) the frame goes borderless full screen
-    // through the window system, which covers the display on Wayland too, where a program can't place its
-    // windows. Direct3D 9 keeps its exclusive full screen.
+    // switch), but where the picture is scaled (issue #879). Two heads keep their borderless frames. Changed in our
+    // engine implementation (issue #566): without a mode of its own (borderless, the display's own size, or a scaled
+    // picture) the frame goes borderless full screen through the window system, which covers the display on Wayland
+    // too, where a program can't place its windows. Direct3D 9 keeps its exclusive full screen.
     bool borderless = false;
     if (primaryHead.mWindowed && !hasSecondHead) {
-      const bool ownMode = !sStartBorderless &&
+      const bool ownMode = !primaryHead.mScaled && !sStartBorderless &&
         platform::window::SetFullscreenMode(
           supcomFrame->GetPlatformWindow(),
           static_cast<int>(primaryHead.mWidth),
@@ -2453,7 +2457,9 @@ bool CScApp::CreateAppFrame(
 
     moho::ren_Viewport = static_cast<moho::WRenViewport*>(viewport);
     if (borderless) {
-      moho::APP_FitFullscreenHeadToFrame();
+      moho::APP_FitFullscreenHeadToFrame(
+        sStartBorderless ? 0U : primaryHead.mWidth, sStartBorderless ? 0U : primaryHead.mHeight
+      );
     }
     viewport->SetFocus();
     moho::WINX_PrecreateLogWindow();

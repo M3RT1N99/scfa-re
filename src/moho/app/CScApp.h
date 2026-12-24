@@ -12,6 +12,7 @@
 #include "moho/app/AppRuntimeTypes.h"
 
 class ShellPoint;
+class ShellWindow;
 
 namespace moho
 {
@@ -29,10 +30,30 @@ namespace moho
   void APP_SetChosenDisplay(int number);
 
   /**
-   * Added in our engine implementation (issue #566): after the main frame went borderless full screen, gives the
-   * device's head 0 and the viewport the frame's client size (the display's).
+   * Added in our engine implementation (issue #879): whether this device shows a full-screen picture of another size
+   * than the display's in the display's own mode (`wnd_ScaledFullscreen`): one head, on Direct3D 11, 12 or Vulkan.
+   */
+  [[nodiscard]] bool APP_ScalesPictures(const scfa::gal::DeviceContext& context);
+  /**
+   * Added in our engine implementation (issue #879): whether full screen at head 0's size is such a picture on the
+   * display `platformWindow` is on (platform::window::IsScaledPicture).
+   */
+  [[nodiscard]] bool APP_ScalesFullscreen(const scfa::gal::DeviceContext& context, void* platformWindow);
+
+  /**
+   * Added in our engine implementation (issues #566 and #879): gives the device's head 0 and the viewport what fits the
+   * frame now, in borderless full screen: the frame's size, or a picture of the resolution asked for, scaled to it.
+   * Nothing in any other mode, and nothing is made anew where it fits already.
    */
   void APP_FitFullscreenHeadToFrame();
+  /** The same, with the resolution asked for: 0, 0 for the display's own. */
+  void APP_FitFullscreenHeadToFrame(std::uint32_t askedWidth, std::uint32_t askedHeight);
+
+  /**
+   * Added in our engine implementation (issue #879): keeps the cursor on the picture `frame` shows, or without one on
+   * all of the frame (the option `lock_fullscreen_cursor_to_window`).
+   */
+  void APP_LockCursor(const ShellWindow& frame);
 
   /**
    * Added in our engine implementation: a window size the profile holds that no player can have made
