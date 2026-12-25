@@ -1,0 +1,37 @@
+name: Scam comments
+
+# Hides a comment that tells people to run a command which fetches a program and starts it at once, as two accounts wrote
+# under #1106 and #1107. What counts as one, and what happens to it: .github/scripts/scam-comments.js.
+# The comment is read as text by a script of master, never by a shell. GitHub gives a comment on a line of a pull request
+# from a fork a token that may not write, so those are left out.
+on:
+  issue_comment: # zizmor: ignore[dangerous-triggers] # runs only what master has, see above; on pull requests too
+    types: [created, edited]
+
+permissions: {}
+
+concurrency:
+  group: scam-comments-${{ github.event.comment.id }}
+
+cache-mode: none
+jobs:
+  hide:
+    # The comments of everybody else start no computer.
+    if: >-
+      github.repository == 'Draiget/scfa-re' &&
+      contains(fromJSON('["NONE", "FIRST_TIMER", "FIRST_TIME_CONTRIBUTOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # the script
+      issues: write # hides the comment
+      pull-requests: write # the same, on a pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |-
+            const run = require('./.github/scripts/scam-comments.js');
+            await run({ github, context, core });
