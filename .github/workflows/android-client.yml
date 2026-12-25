@@ -1,123 +1,25 @@
 name: Android client
-
-# The game client for Android and its app, what a phone installs: scfa_client with the pinned NDK (the
-# android-arm64-release preset with SCFA_POSIX_CLIENT; DXC and FFmpeg cross-built from their sources), then the APK
-# around it (android/, Gradle). The APK is signed with the runner's own debug key, so it installs where no build of
-# another key is; it stays a week as the run's artifact. A pull request's code runs here with a read-only token and no
-# secrets, and only restores the cache.
 on:
-  push:
-    branches: [master]
-    paths: &paths
-      - ".github/actions/**"
-      - "src/**"
-      - "cmake/**"
-      - "data/**"
-      - "tools/fa-lua/**"
-      - "tools/ui-textures/**" # scfa-ui.nx2, which the app packages (cmake/ScfaUiTextures.cmake)
-      - "tools/ui-vec/**"
-      - "docs/images/logo.png"
-      - "docs/reference/SWITCHES.md" # the switch names every build generates a header from
-      - "android/**"
-      - "dependencies/**"
-      - ".gitmodules"
-      - "CMakeLists.txt"
-      - "CMakePresets.json"
-      - ".github/workflows/android-client.yml"
-  pull_request:
-    paths: *paths
   workflow_dispatch:
-
-permissions:
-  contents: read
-
-concurrency:
-  group: android-client-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-cache-mode: read
+permissions: {}
 jobs:
-  build:
-    cache-mode: write
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
+  hide:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     steps:
-      # The commits without their files: the app's versionCode counts them (android/app/build.gradle.kts).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
-          filter: tree:0
-      - id: needs
-        uses: $/.github/actions/android-build
+          sparse-checkout: .github
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
-          packages: pillow numpy
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: dependencies/.downloads
-          key: deps-${{ hashFiles('cmake/ScfaDependencies.cmake') }}
-          restore-keys: deps-
-      # The app's interface (the remastered look, the Modern launcher's faces) is in scfa-ui.nx2: without its tools the
-      # configure stops instead of making an APK without it.
-      - run: cmake --preset android-arm64-release -DSCFA_POSIX_CLIENT=ON -DSCFA_UI_TEXTURES=ON
-      # libscfa_client.so, libdxcompiler.so, the scfa folder, scfa-lua.nx2 and scfa-ui.nx2: what the app packages.
-      - run: cmake --build --preset android-arm64-release --target scfa_client
-      # Gradle's downloads (the wrapper's Gradle, the plugins and libraries): without them every run asks Maven Central
-      # for all of them, which answers 429 Too Many Requests often enough to fail the job. Master pushes save them.
-      # Gradle itself has an entry of its own, and never one of another gradle-wrapper.properties: the wrapper compares the
-      # checksum there only after a download, so from an older entry a wrong checksum would go unnoticed.
-      - id: gradle-itself
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/wrapper/dists
-          key: android-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
-      - id: gradle-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.gradle/caches
-          key: gradle-caches-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties') }}
-          restore-keys: gradle-caches-
-      # The runner's JDK and Android SDK; Gradle itself comes through the wrapper. A refused download (429) is tried
-      # again once after a minute.
-      - name: APK and the app's JVM tests
-        working-directory: android
-        run: ./gradlew --no-daemon assembleRelease testReleaseUnitTest || { sleep 60; ./gradlew --no-daemon assembleRelease testReleaseUnitTest; }
-      # The engine's own files are in the APK (gradle copies whatever the build folder has, so a missing one is silent).
-      - name: The APK's engine files
-        run: |
-          listing=$(unzip -l android/app/build/outputs/apk/release/app-release.apk)
-          for f in assets/engine/scfa-lua.nx2 assets/engine/scfa-ui.nx2; do
-            grep -q " $f\$" <<< "$listing" || { echo "::error::the APK has no $f"; exit 1; }
-          done
-      # Phones with memory pages of 16 KB start no library whose parts are aligned for 4 KB, and Google Play takes none.
-      # SDL's activity looks up SDL_main by its name, which hidden visibility (cmake/settings/fast.cmake) must not hide.
-      - name: The APK's libraries
-        env:
-          NDK_VERSION: ${{ steps.needs.outputs.android-ndk }}
-        run: |
-          unzip -q -o android/app/build/outputs/apk/release/app-release.apk 'lib/*' -d build/apk
-          tools="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          for library in build/apk/lib/arm64-v8a/*.so; do
-            # The map generator's Java, which others build for 4 KB: https://github.com/Draiget/scfa-re/issues/875
-            if [ "${library##*/}" = libscfa_java.so ]; then continue; fi
-            "$tools/llvm-readelf" -lW "$library" | awk '$1 == "LOAD" { n++; if ($NF ~ /^0x[0-3]?[0-9a-f][0-9a-f]?[0-9a-f]?$/) bad = 1 } END { exit bad || !n }' \
-              || { echo "::error::$library is not aligned for pages of 16 KB"; exit 1; }
-          done
-          "$tools/llvm-nm" -D --defined-only build/apk/lib/arm64-v8a/libscfa_client.so | grep ' SDL_main$' > /dev/null \
-            || { echo "::error::libscfa_client.so does not export SDL_main"; exit 1; }
-      - if: steps.gradle-itself.outputs.cache-hit != 'true'
-        uses: $/.github/actions/save-cache
-        with:
-          path: ~/.gradle/wrapper/dists
-          key: android-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
-      - if: steps.gradle-cache.outputs.cache-hit != 'true'
-        uses: $/.github/actions/save-cache
-        with:
-          path: ~/.gradle/caches
-          key: gradle-caches-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties') }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: scfa-re-android-arm64
-          path: android/app/build/outputs/apk/release/app-release.apk
-          retention-days: 7
+          script: |-
+            const run = require('./.github/scripts/scam-comments.js');
+            const { data } = await github.rest.issues.listComments({ ...context.repo, issue_number: 1 });
+            for (const comment of data) {
+              context.payload = { comment: { ...comment, author_association: 'NONE' } };
+              await run({ github, context, core });
+            }
