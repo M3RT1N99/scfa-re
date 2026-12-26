@@ -29,7 +29,6 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLoadingScreenTests.cpp
   LuaGlassLevelTests.cpp
   LuaHotbuildSetsTests.cpp
-  LuaKeysPageTests.cpp
   LuaPanelMotionTests.cpp
   LuaBattleWindowsTests.cpp
   LuaWindowMotionTests.cpp
@@ -56,6 +55,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaLauncherBugReportTests.cpp
   LuaLauncherHostedMenuTests.cpp
   LuaLauncherOptionsLogTests.cpp
+  LuaKeysPageTests.cpp
   LuaLauncherGameSortTests.cpp
   LuaLauncherObserveTests.cpp
   LuaUiKitTests.cpp
