@@ -53,6 +53,7 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: tools/parity-data
+      - uses: $/.github/actions/python
       - id: buckets
         run: |
           python3 - <<'EOF' >> "$GITHUB_OUTPUT"

@@ -1400,7 +1400,7 @@ namespace scfa::editor
       }
       if (current) {
         ImGui::GetWindowDrawList()->AddRect(
-          ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ImGuiCol_CheckMark), 2.0f, 0, 2.0f
+          ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ImGuiCol_CheckMark), 2.0f, 2.0f
         );
       }
       EdSetItemTooltip(item.image != 0 ? "Click to use this seed" : "The graph has errors with this seed");

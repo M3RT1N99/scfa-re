@@ -251,6 +251,7 @@ set(SCFA_ENGINE_SOURCES
   moho/misc/FileWaitHandleSet.cpp
   moho/net/Common.cpp
   platform/windows/NetWindows.cpp
+  platform/windows/LoaderLiftWindows.cpp
   moho/net/NetConVars.cpp
   moho/net/LagControl.cpp
   moho/net/NetGameChannel.cpp

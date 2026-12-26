@@ -69,7 +69,7 @@ else()
 endif()
 # zlib and zstd: the replay vault's .fafreplay files (FafReplay.cpp); the net channel's UDP socket: the STUN check of a
 # game the player hosts (HostReach.cpp).
-target_link_libraries(scfa_online PRIVATE scfa_codegen zlib123 scfa_zstd scfa_netchannel)
+target_link_libraries(scfa_online PRIVATE scfa_codegen scfa_zlib scfa_zstd scfa_netchannel)
 # libplum: the router forwards the port of a game the player hosts (PortMapping.cpp, issue #802). Not on Android, which
 # ships no server program to host with; a build without the download (SCFA_FETCH_DEPENDENCIES=OFF) maps nothing.
 if(NOT SCFA_PLATFORM_ANDROID AND NOT TARGET scfa_plum AND NOT EXISTS "${SCFA_DEPENDENCIES_DIR}/libplum/src/plum.c")

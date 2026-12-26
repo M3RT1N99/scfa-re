@@ -53,6 +53,7 @@ A recorded game that is equal in one kind and differs in the other shows a fault
 | `scfa path` | makes `scfa` work in every folder | once on each computer, before all others | a line for your shell; `path --remove` takes it back | `./scfa path` | `scfa help`, in any folder |
 | **Get the newest version** | | | | | |
 | `scfa update` | gets the newest version of the engine and your mods | before you play with a friend, and before you start a change | this checkout and your mods in a newer version. It builds and starts nothing | `scfa update` | `play` |
+| `scfa fetch` | brings the build tools and libraries that this checkout names | before a journey without a network; else every command does it by itself | the tools in the cache that all checkouts share, and their folders | `scfa fetch` | `build` |
 | **Play** | | | | | |
 | `scfa play release` | builds the game and starts it on FAF's files | you want to play, or, with `dev`, to see your change in the game | the game in `build/<system>-play`, with a log of each game | `scfa play release /windowed 1920 1080` | `debug` when it fails, `perf` when it is slow |
 | **Change the engine** | | | | | |
@@ -173,7 +174,7 @@ Each command and each cache, for each system and processor that the engine is bu
 
 | | Windows x64 | Linux x64 | macOS ARM64 | Windows x86 (legacy) | Android ARM64 | Android x64 |
 |---|---|---|---|---|---|---|
-| `build`, `check`, `clean`, `clean all`, `clean cache`, `clean unused`, `test coverage`, `debug`, `format`, `health`, `hooks`, `path`, `perf`, `play`, `profile`, `test`, `test replays`, `test scripts`, `update` | yes | yes | yes | - | - | - |
+| `build`, `check`, `clean`, `clean all`, `clean cache`, `clean unused`, `test coverage`, `debug`, `format`, `health`, `hooks`, `path`, `perf`, `play`, `profile`, `test`, `test replays`, `test scripts`, `update`, `fetch` | yes | yes | yes | - | - | - |
 | `package` | yes | yes | yes | yes | yes | - |
 | `test memory` | yes | yes | yes | - | - | - |
 | `test races` | yes | yes | yes | - | - | - |
@@ -392,6 +393,7 @@ What stays as it is: PowerShell hands the arguments of a `.cmd` file to `cmd`, w
 | Decision | Reason | To change it |
 |---|---|---|
 | **What root installs is fetched into a folder of `mktemp -d`** | anyone can make a file in `/tmp` first, and change it between the check of its digest and `sudo install`: another user's program then ran as root | [`toolchain.sh`](../../tools/linux/toolchain.sh); `LinuxRules.RootInstallsNothingFromAFolderOfEverybody` finds a fixed name |
+| **The key ring of a former run goes before apt is called** | it can hold more keys than LLVM's, and apt would install what they have signed | [`toolchain.sh`](../../tools/linux/toolchain.sh), `LinuxRules.AptBelievesNoKeyOfAFormerRun` |
 | **A newer `ccache` of the user stays** | the script replaced any other version, newer ones too | the comparison in [`toolchain.sh`](../../tools/linux/toolchain.sh) |
 | **A container's limits decide the number of jobs,** those of both versions of control groups | a container has fewer threads and less memory than its computer, and the system ends a build that takes more | `scfa_cgroup_limits` in [`linux.cmake`](../../cmake/launch/systems/linux.cmake), and `group_limits` in [`render.py`](../../tools/ui-textures/render.py) with its test in `test_render.py` |
 | **`/proc` tells who uses a build folder,** also for a game of another user, whose command alone can be read | `clean` deleted the program of a game that root had started | [`linux-programs.sh`](../../cmake/launch/systems/linux-programs.sh) |
@@ -460,7 +462,6 @@ Each rule prints what breaks without it. `ScriptRules.TheGuidesNameEachRule` fai
 | `CommandRules.WslStaysItsOwners` | WSL is the person's: no file of ours switches it off, ends or deletes a Linux in it, or writes its settings |
 | `Programs.AStretchIsReadInEachFormAndRefusedInAnyOther` | [a stretch of a game](#a-stretch-of-a-recorded-game) means the same beats in every form, and a word that is none is refused before anything is built |
 | `Programs.OnlyAWholePointIsKeptAndUsed`, `KeyframeFile.TakesExactlyItsLimitAndNotOneByteMore` | a [saved point](#what-a-saved-point-is) that was cut would let a stretch start from a wrong state, and one without a limit could fill the disk |
-| `Programs.AnOlderPythonGetsWhatItLacks` | `test replays` runs with the python3 that a computer has: one that cannot unpack zstd gets the package `zstandard` in `tmp/python`, by its digest, and nothing goes into the user's own Python |
 | `Programs.TheOldestPointGoesAndNoneInUse` | the oldest [saved points](#a-stretch-of-a-recorded-game) go when there are too many, and one that a game starts from stays |
 | `Programs.ARunWritesNoMoreForItsPointsThanItMay` | a run writes no more for its [saved points](#a-stretch-of-a-recorded-game) than their share of the free disk, and sets aside what each copy takes before anybody writes it; on macOS and Linux the system also stops a file that would fill the disk, and on Windows headless alone keeps to its limit |
 | `Programs.ThePointsTakeWhatAPersonAllows` | `SCFA_POINTS_SHARE` and `SCFA_POINTS_KEPT` count when somebody sets them, a wrong word is refused before a build, and the line that says what the points took comes out whole |

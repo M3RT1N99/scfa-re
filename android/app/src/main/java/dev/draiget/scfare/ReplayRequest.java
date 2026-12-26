@@ -19,6 +19,14 @@ final class ReplayRequest {
 
     private ReplayRequest() {}
 
+    /**
+     * The released client always. A debug build of this app also takes a client signed with its own key, so that a
+     * developer can try both together; a release build never does, whichever key it is signed with.
+     */
+    static boolean trusted(boolean releasedClient, boolean debugBuild, boolean sameSigner) {
+        return releasedClient || (debugBuild && sameSigner);
+    }
+
     /** Read the assignment GameFiles.writeFaPath wrote, without executing Lua. */
     static String version(String faPath) {
         Matcher match = VERSION.matcher(faPath);

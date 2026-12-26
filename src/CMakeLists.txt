@@ -110,18 +110,11 @@ if(SCFA_TARGET_ARCH STREQUAL "x64")
 endif()
 
 # --- FFmpeg ---------------------------------------------------------------------------
-# FFmpeg for the SFD movie player (moho/movie/sfd), compiled here from the
-# dependencies/ffmpeg submodule (Draiget/ffmpeg-mirror: the unmodified release plus its
-# faf/ CMake build) into static libraries and linked into the executable: no DLLs. Its
-# objects get the same code generation rules as every other library (scfa_codegen).
-set(_scfa_ffmpeg "${SCFA_DEPENDENCIES_DIR}/ffmpeg")
-if(NOT EXISTS "${_scfa_ffmpeg}/faf/CMakeLists.txt")
-  message(FATAL_ERROR "FFmpeg sources not found in ${_scfa_ffmpeg} "
-                      "(git submodule update --init dependencies/ffmpeg); see docs/graphics/SCFA_SFD_COMPATIBILITY.md.")
-endif()
-add_subdirectory("${_scfa_ffmpeg}/faf" "${CMAKE_BINARY_DIR}/dependencies/ffmpeg")
+# For the player of the SFD movies (moho/movie/sfd): static libraries in the program, no DLLs. Its objects get the same code
+# generation rules as every other library (scfa_codegen).
+add_subdirectory("${PROJECT_SOURCE_DIR}/cmake/deps/ffmpeg" "${CMAKE_BINARY_DIR}/dependencies/ffmpeg")
 scfa_options_for(_scfa_options compile ffmpeg)
-foreach(_lib IN LISTS FFMPEG_FAF_LIBRARIES)
+foreach(_lib IN LISTS SCFA_FFMPEG_TARGETS)
   target_link_libraries(${_lib} PRIVATE scfa_codegen)
   target_compile_options(${_lib} PRIVATE ${_scfa_options})
 endforeach()
@@ -135,7 +128,7 @@ target_compile_definitions(scfa_engine PUBLIC
 
 target_include_directories(scfa_engine PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${SCFA_DEPENDENCIES_DIR}/zlib-1.2.3")
+  "${SCFA_DEPENDENCIES_DIR}/zlib")
 target_link_libraries(scfa_engine PUBLIC scfa_codegen)
 # The application shell (src/platform/shell) over SDL3, and the developer windows' Dear ImGui
 # (issues #407, #412).
@@ -215,11 +208,11 @@ endif()
 set(_scfa_sdk_um_lib "${SCFA_WINSDK_DIR}/Lib/${SCFA_WINSDK_VERSION}/um/${_scfa_sdk_arch}")
 
 # The same zlib on both architectures (cmake/deps/zlib, issue #406).
-set(_scfa_zlib zlib123)
+set(_scfa_zlib scfa_zlib)
 
 # The DirectX SDK libraries are searched before the Windows SDK's;
 # d3dcompiler.lib and dxguid.lib are taken from the Windows SDK by full path.
-target_include_directories(scfa_engine PRIVATE "${_scfa_ffmpeg}" "${CMAKE_BINARY_DIR}/dependencies/ffmpeg/include")
+target_include_directories(scfa_engine PRIVATE "${SCFA_FFMPEG_DIR}" "${CMAKE_BINARY_DIR}/dependencies/ffmpeg/include")
 target_link_directories(scfa_engine INTERFACE "${_scfa_dxsdk_lib}")
 target_link_libraries(scfa_engine PUBLIC
   $<LINK_ONLY:FFmpeg::FFmpeg>
@@ -420,7 +413,7 @@ target_compile_definitions(scfa_sim_settings INTERFACE
   $<TARGET_PROPERTY:scfa_engine,INTERFACE_COMPILE_DEFINITIONS>)
 target_include_directories(scfa_sim_settings INTERFACE
   "${CMAKE_CURRENT_SOURCE_DIR}"
-  "${SCFA_DEPENDENCIES_DIR}/zlib-1.2.3")
+  "${SCFA_DEPENDENCIES_DIR}/zlib")
 target_compile_options(scfa_sim_settings INTERFACE ${_scfa_own_options})
 target_link_libraries(scfa_sim_settings INTERFACE scfa_codegen)
 

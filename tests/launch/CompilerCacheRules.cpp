@@ -494,11 +494,11 @@ namespace
      "if(SCFA_CHECKOUT_AS_COMPILED)"},
     {R"(cmake/settings/tools\.cmake)",
      "scfa_tool",
-     R"(^ALL ccache .*FLOOR ([0-3]\.|4\.([0-9]|1[0-3])( |$)|ANY))",
+     R"(^ALL ccache RELEASE ([0-3]\.|4\.([0-9]|1[0-3])( |$)|ANY))",
      "",
      "ccache before 4.14 does not know every setting that keeps a wrong object out, and says nothing about it",
      "Leave it at 4.14 or newer",
-     "scfa_tool(ALL ccache RELEASE 4.14.9 FLOOR 4.9 NEWEST github:ccache/ccache)"},
+     "scfa_tool(ALL ccache RELEASE 4.9 FREE \"builds\" NEWEST github:ccache/ccache)"},
   };
 
   TEST(
@@ -860,7 +860,7 @@ namespace
           "src/legacy/math/Libm.cpp",
           "src/moho/task/CTaskThread.cpp",
           "src/moho/math/MathReflection.cpp",
-          "dependencies/zlib-1.2.3/adler32.c"}) {
+          "dependencies/zlib/adler32.c"}) {
       cases.push_back({source, "", {}});
     }
     for (const char* const kind : {"-g", "-fsanitize=address -g", "-fsanitize=thread -g", "-fsanitize=undefined -g"}) {

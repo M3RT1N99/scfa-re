@@ -15,6 +15,15 @@ public class ReplayRequestTest {
         assertEquals("", ReplayRequest.version("GameVersion = \"3845x\""));
     }
 
+    @Test public void onlyADebugBuildTakesAClientOfItsOwnKey() {
+        assertTrue(ReplayRequest.trusted(true, false, false));
+        assertTrue(ReplayRequest.trusted(true, true, false));
+        assertTrue(ReplayRequest.trusted(false, true, true));
+        assertFalse(ReplayRequest.trusted(false, false, true));
+        assertFalse(ReplayRequest.trusted(false, true, false));
+        assertFalse(ReplayRequest.trusted(false, false, false));
+    }
+
     @Test public void tokensExpireAndCanOnlyBeSpentOnce() {
         ReplayRequest.Token tokens = new ReplayRequest.Token();
         assertFalse(tokens.spend(null, 0));

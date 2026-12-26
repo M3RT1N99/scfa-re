@@ -16,7 +16,7 @@
 #   To change it: https://github.com/Draiget/scfa-re/blob/master/CONTRIBUTING.md#how-to-connect-a-check
 
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 

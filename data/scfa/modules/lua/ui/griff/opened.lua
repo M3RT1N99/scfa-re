@@ -13,9 +13,9 @@
 local said = setmetatable({}, {__mode = 'k'})
 
 --- `control` was opened, and covers its own box; or the box `covers(control)` gives, left, top, right and bottom.
---- `window`: it is a window of FAF's that the player may keep open.
-function Add(control, covers, window)
-    said[control] = {covers = covers or false, window = window or false}
+--- `window`: it is a window of FAF's that the player may keep open. `noMenu`: keep game fingers over it (minimap).
+function Add(control, covers, window, noMenu)
+    said[control] = {covers = covers or false, window = window or false, noMenu = noMenu or false}
 end
 
 local function OwnBox(control)
@@ -29,7 +29,7 @@ function Shows(control)
     end
     local at = control
     while at do
-        if at:IsHidden() then
+        if at:IsHidden() or at.scfaLeaving then
             return false
         end
         at = at:GetParent()
@@ -46,22 +46,49 @@ local function LauncherDialogBoxes()
     return ok and boxes or {}
 end
 
---- The boxes of those that show now, in the picture's pixels: left, top, right and bottom of each in one list, and the
---- windows' among them in a second. One whose box cannot be worked out is left out, as it is drawn nowhere either.
-function Boxes()
-    local boxes, windows = LauncherDialogBoxes(), {}
+local function LauncherMenuBoxes()
+    local ok, boxes = pcall(function()
+        local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+        if Widgets.MenuCoverBoxes then
+            return Widgets.MenuCoverBoxes()
+        end
+        return Widgets.ModalBoxes()
+    end)
+    return ok and boxes or {}
+end
+
+local function AppendOpenBoxes(boxes, windows, skipNoMenu)
     for control, opened in said do
-        if Shows(control) then
+        if (not skipNoMenu or not opened.noMenu) and Shows(control) then
             local ok, left, top, right, bottom = pcall(opened.covers or OwnBox, control)
             if ok and right > left and bottom > top then
-                for _, list in opened.window and {boxes, windows} or {boxes} do
-                    table.insert(list, left)
-                    table.insert(list, top)
-                    table.insert(list, right)
-                    table.insert(list, bottom)
+                table.insert(boxes, left)
+                table.insert(boxes, top)
+                table.insert(boxes, right)
+                table.insert(boxes, bottom)
+                if windows and opened.window then
+                    table.insert(windows, left)
+                    table.insert(windows, top)
+                    table.insert(windows, right)
+                    table.insert(windows, bottom)
                 end
             end
         end
     end
+end
+
+--- The boxes of open dialogs, dropdowns and panels whose touches should use menu fingers (excludes `noMenu` windows
+--- such as the minimap), in picture pixels.
+function MenuBoxes()
+    local boxes = LauncherMenuBoxes()
+    AppendOpenBoxes(boxes, nil, true)
+    return boxes
+end
+
+--- The boxes of those that show now, in the picture's pixels: left, top, right and bottom of each in one list, and the
+--- windows' among them in a second. One whose box cannot be worked out is left out, as it is drawn nowhere either.
+function Boxes()
+    local boxes, windows = LauncherDialogBoxes(), {}
+    AppendOpenBoxes(boxes, windows, false)
     return boxes, windows
 end

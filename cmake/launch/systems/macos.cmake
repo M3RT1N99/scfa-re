@@ -64,8 +64,21 @@ set(SCFA_FILE_BLOCK 512)
 include("${SCFA_ROOT}/cmake/launch/posix-path.cmake")
 set(SCFA_LOGIN_SHELL ON)
 
+# The rows of cmake/settings/tools.cmake that a command fetches here and not elsewhere.
+set(SCFA_TOOLS_OF_SYSTEM "MACOS llvm")
+
 # The programs no build can do without; make is for FFmpeg and python3 for DXC, which the game builds from source.
 set(SCFA_BUILD_NEEDS ninja git make python3)
+
+# Sets <out> to the version of the LLVM that somebody has named for the build, "" without one.
+function(scfa_system_llvm out)
+  set(version "")
+  if(EXISTS "$ENV{LLVM_ROOT}/bin/clang++")
+    execute_process(COMMAND "$ENV{LLVM_ROOT}/bin/clang++" --version OUTPUT_VARIABLE banner ERROR_QUIET)
+    scfa_clang_version(version "${banner}")
+  endif()
+  set(${out} "${version}" PARENT_SCOPE)
+endfunction()
 
 # Sets <out> to the command that installs <program>: Apple's tools come together, everything else from Homebrew.
 function(scfa_install_command program out)

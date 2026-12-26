@@ -2,8 +2,11 @@
 
 The launcher can open the installed app's main activity for an offline game. Replay, status and log access require
 `com.faforever.rustclient` signed by the Android v1.1.0 release certificate. The SHA-256 fingerprint is
-`01d2419f0b25b57c53dfaf214148f2574245690bf37a60774b7ac109b0c9d5a0`. Debug clients signed with other keys receive
+`01d2419f0b25b57c53dfaf214148f2574245690bf37a60774b7ac109b0c9d5a0`. Clients signed with other keys receive
 no data. The launcher should declare the package `dev.draiget.scfare` in its manifest queries.
+
+To try a client you built yourself, build this app with `./gradlew assembleDebug`. A debug build also takes a client
+signed with the same key as itself, such as the debug key of your computer. A release build never does.
 
 ## Status and replays
 

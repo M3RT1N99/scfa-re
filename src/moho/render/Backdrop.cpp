@@ -128,6 +128,14 @@ namespace moho
     *height = gPictureHeight;
   }
 
+  scfa::gal::PictureSizeShare REN_PictureShare(
+    const int windowWidth,
+    const int windowHeight
+  )
+  {
+    return scfa::gal::PictureShare(gPictureWidth, gPictureHeight, windowWidth, windowHeight);
+  }
+
   float REN_RequestedRenderScale(
     const float viewWidth,
     const float viewHeight,
@@ -136,10 +144,7 @@ namespace moho
   )
   {
     const float own = scfa::gal::RequestedRenderScale(
-      ren_RenderScale,
-      scfa::gal::PictureShare(gPictureWidth, gPictureHeight, windowWidth, windowHeight),
-      viewWidth,
-      viewHeight
+      ren_RenderScale, REN_PictureShare(windowWidth, windowHeight), windowWidth, windowHeight, viewWidth, viewHeight
     );
     return REN_BackdropScaleFor(REN_BackdropActive(), own, ren_BackdropScale);
   }

@@ -11,7 +11,7 @@ add_executable(scfa_setup_tests EXCLUDE_FROM_ALL
   "${CMAKE_CURRENT_LIST_DIR}/SetupInstallTests.cpp"
   "${CMAKE_CURRENT_LIST_DIR}/UpdateLibraryTests.cpp"
   "${PROJECT_SOURCE_DIR}/src/update/FaArchive.cpp")
-target_link_libraries(scfa_setup_tests PRIVATE scfa_setup_core scfa_mbedtls zlib123 gtest_main)
+target_link_libraries(scfa_setup_tests PRIVATE scfa_setup_core scfa_mbedtls scfa_zlib gtest_main)
 # The release key's PEM file is read from the source tree.
 set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/UpdateLibraryTests.cpp" APPEND PROPERTY COMPILE_DEFINITIONS
   "SCFA_SOURCE_DIR=\"${PROJECT_SOURCE_DIR}\"")

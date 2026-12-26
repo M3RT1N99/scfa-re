@@ -68,8 +68,8 @@ namespace
     {"cmake/ScfaPosixClient.cmake",
      "",
      "externalproject_add_stepdependencies",
-     {"scfa_ffmpeg_build", "configure", "${_scfa_ffmpeg_state}"},
-     "an edit in FFmpeg's sources, or another commit of it, would not be built on Linux and Android"},
+     {"scfa_ffmpeg_build", "configure", "${_scfa_ffmpeg_pin}"},
+     "another release of FFmpeg would not be built on Linux and Android in a folder that was kept"},
     {"cmake/ScfaPosixClient.cmake",
      "",
      "externalproject_add_stepdependencies",
@@ -488,7 +488,7 @@ namespace
      // newest releases of the tools change with each release, and no build reads them. So does what GitHub says about a
      // pull request.
      R"(cmake/ScfaDownloads\.cmake _scfa_get_file|cmake/launch/commands/update\.cmake scfa_(ask_for_mod|replace_mod|mod_is_edited))"
-     R"(|cmake/ScfaToolUpdates\.cmake (_scfa_read_page|scfa_image_digest)|cmake/launch/with\.cmake _scfa_with_ask)",
+     R"(|cmake/ScfaToolUpdates\.cmake (_scfa_read_page|scfa_image_digest|_scfa_named_digests|scfa_raise_lines)|cmake/launch/with\.cmake _scfa_with_ask)",
      "a file that is fetched here has no digest that somebody compares, and every checkout fetches it again",
      "Call scfa_download with the file's SHA-256 (cmake/ScfaDownloads.cmake)",
      "file(DOWNLOAD https://a.b/c d)"},
@@ -515,12 +515,11 @@ namespace
      "externalproject_add(x URL https://a.b/c)"},
     {R"((cmake|tests)/.*(\.cmake|CMakeLists\.txt)|CMakeLists\.txt)",
      "execute_process|add_custom_command",
-     R"((^| )(curl|wget|clone|fetch|pull|ls-remote)( |$))",
-     R"(cmake/ScfaDownloads\.cmake scfa_download_commit|cmake/ScfaTools\.cmake _scfa_tools_for_workflow)", // a commit
-                                                                                                           // of this
-                                                                                                           // repository,
-                                                                                                           // by its
-                                                                                                           // full name
+     // `scfa.cmake -- fetch` is no download but a command of ours, which asks the shared cache.
+     R"(((^| )(curl|wget|clone|pull|ls-remote)|(^|[^-] )fetch)( |$))",
+     // A commit of this repository by its full name, and what is known of a release: no file.
+     R"(cmake/ScfaDownloads\.cmake scfa_download_commit|cmake/ScfaTools\.cmake _scfa_tools_for_workflow)"
+     R"(|cmake/ScfaToolAdvisories\.cmake _scfa_ask_osv)",
      "what is fetched here has no digest that somebody compares, and every checkout fetches it again",
      "Call scfa_download or scfa_download_commit (cmake/ScfaDownloads.cmake)",
      "execute_process(COMMAND git clone https://a.b/c)"},
@@ -1121,6 +1120,21 @@ namespace
               next.push_back(more.text);
             }
           }
+          // foreach(<name>... IN LISTS <list>...) and cmake_path(GET <path> <part> <name>) give it what another one
+          // has.
+          if (command.name == "foreach") {
+            const auto in = std::ranges::find(command.words, "IN", &Word::text);
+            if (std::any_of(command.words.begin(), in, [&](const Word& loop) {
+              return loop.text == name;
+            })) {
+              for (auto more = in; more != command.words.end(); ++more) {
+                next.push_back("${" + more->text + "}");
+                next.push_back(more->text);
+              }
+            }
+          } else if (command.name == "cmake_path" && command.At(0) == "GET" && command.words.back().text == name) {
+            next.push_back("${" + command.At(1) + "}");
+          }
         }
       }
     }
@@ -1217,6 +1231,7 @@ namespace
     plant("ENVIRONMENT ${_scfa_macos_environment}\n    INPUTS", "INPUTS", "without ENVIRONMENT");
     plant("ASK \"${CMAKE_LINKER}\" -v\n    ASK \"${SCFA_MAKE}\"", "ASK \"${SCFA_MAKE}\"", "${CMAKE_LINKER}");
     plant("set(_scfa_macos_tools \"${CMAKE_C_COMPILER}\"", "set(_scfa_macos_tools", "${CMAKE_C_COMPILER}");
+    plant("\"${CMAKE_NM}\")\nforeach", "\"${CMAKE_STRIP_EXECUTABLE}\")\nforeach", "${CMAKE_STRIP_EXECUTABLE}");
   }
 
   /** Each file that draws the interface textures is one of the inputs that ScfaUiTextures.cmake lists. */

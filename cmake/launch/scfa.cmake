@@ -56,9 +56,37 @@
 #   Guard: tests/launch/CommandRules.cpp fails when a part is missing. Nothing else lists the commands or the systems.
 #   To change it: docs/rules/one-command-does-each-task.md
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 get_filename_component(SCFA_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+
+# An older CMake only fetches the right one, which then runs the command. "given": a test brings its own tools.
+if(CMAKE_VERSION VERSION_LESS _scfa_release AND NOT "$ENV{SCFA_TOOLS_READY}" STREQUAL "given")
+  include("${CMAKE_CURRENT_LIST_DIR}/../ScfaBringTools.cmake")
+  scfa_bring_tools(folders wrong OFF "ALL cmake")
+  if(wrong OR "$ENV{SCFA_CMAKE_OF}" STREQUAL "${folders}")
+    message(FATAL_ERROR "${wrong}\nNothing was started. With a network, once more; or install that CMake yourself.")
+  endif()
+  set(ENV{SCFA_CMAKE_OF} "${folders}")
+  scfa_tools_first(${folders})
+  set(typed "")
+  math(EXPR last "${CMAKE_ARGC} - 1")
+  foreach(index RANGE 1 ${last})
+    string(REPLACE ";" "\\;" argument "${CMAKE_ARGV${index}}")
+    list(APPEND typed "${argument}")
+  endforeach()
+  execute_process(COMMAND "${folders}/cmake" ${typed} RESULT_VARIABLE status)
+  if(NOT status MATCHES "^[0-9]+$")
+    set(status 1)
+  endif()
+  if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.29) # as scfa_exit does; an older one ends with 0 or 1 only
+    cmake_language(EXIT "${status}")
+  elseif(NOT status EQUAL 0)
+    message(FATAL_ERROR "exit status ${status}")
+  endif()
+  return()
+endif()
+
 include("${CMAKE_CURRENT_LIST_DIR}/../ScfaGlob.cmake")
 include("${SCFA_ROOT}/cmake/ScfaGitVariables.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/steps.cmake")
@@ -240,6 +268,11 @@ string(REPLACE " " "_" name "${command}")
 if(DEFINED SCFA_NOT_HERE_${name}) # by the system's file, with the reason
   message("${SCFA_COMMAND} ${command} does not run on this system: ${SCFA_NOT_HERE_${name}}.")
   scfa_exit(1)
+endif()
+# Nor does one that only reads the project's files and answers, as a workflow asks it: LLVM alone is 2 GB there.
+if(NOT command MATCHES "^(clean|path|update)" AND NOT "${command} ${arguments}" MATCHES "^(check --kinds|package --list)$")
+  include("${CMAKE_CURRENT_LIST_DIR}/fetch.cmake")
+  scfa_fetch_tools("${command}")
 endif()
 if(COMMAND scfa_system_programs) # looks for what the system's commands cannot do without
   scfa_system_programs()

@@ -17,11 +17,12 @@
 #   To change it: a new form of the operators in src/scfa/core/utils/Global.cpp needs SCFA_KEPT_FOR_LIBRARIES there, and
 #     nothing here. On the other systems C++'s library is inside the program, where the linker sees each call.
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
-# Sets <out> to the forms of operator new and delete that <file>, an object or a program, shows to others.
+# Sets <out> to the forms of operator new and delete that <file>, an object or a program, shows to others. NM is LLVM's:
+# that of Xcode reads no object that a newer LLVM has written for the optimization across files.
 function(_scfa_memory_functions out file)
-  execute_process(COMMAND xcrun nm -gU "${file}" OUTPUT_VARIABLE symbols COMMAND_ERROR_IS_FATAL ANY)
+  execute_process(COMMAND "${NM}" -gU "${file}" OUTPUT_VARIABLE symbols COMMAND_ERROR_IS_FATAL ANY)
   string(REGEX MATCHALL " __Z(n[wa]|d[la])[A-Za-z0-9_]*" symbols "${symbols}")
   string(REPLACE " " "" symbols "${symbols}")
   list(SORT symbols)
@@ -35,7 +36,7 @@ function(scfa_check_memory_functions program)
   set(script "${PROJECT_SOURCE_DIR}/cmake/ScfaMemoryFunctions.cmake")
   add_custom_command(TARGET ${program} POST_BUILD
     COMMAND "${CMAKE_COMMAND}" "-DBUILD=${CMAKE_BINARY_DIR}" "-DTARGET=${program}" "-DPROGRAM=$<TARGET_FILE:${program}>"
-            -P "${script}"
+            "-DNM=${CMAKE_NM}" -P "${script}"
     VERBATIM)
   set_property(TARGET ${program} APPEND PROPERTY LINK_DEPENDS "${script}")
 endfunction()

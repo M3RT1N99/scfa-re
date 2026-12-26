@@ -13,7 +13,7 @@
 #     that makes the library depends, and empties key.txt, by which that step knows that it has nothing to do. A file
 #     that came in addition, as the Finder leaves some, is none of the library's.
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 
 # Sets <out> to the size of <path>, and to "gone" when it is not there. A link that leads to no file has no size.

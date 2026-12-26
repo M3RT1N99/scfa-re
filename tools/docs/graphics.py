@@ -121,9 +121,10 @@ def feature_blocks(text):
     return blocks
 
 
-def registered(text, constant=None):
+def registered(text, constant=None, starting=None):
     """The features one source file registers: [{key, title, tip, console, states, default, renderers, ...}].
-    `constant(name)` gives the number a named constant holds."""
+    `constant(name)` gives the number a named constant holds, `starting(key)` the state key that StartingStateKey
+    (DeviceClass.cpp) has for a strong computer."""
     helper, found = support_arguments(text), []
     for fields in feature_blocks(text):
         block = fields[""]
@@ -133,7 +134,7 @@ def registered(text, constant=None):
             if value:
                 made[name] = loc(value)
         states = []
-        for state in re.findall(r"\{\s*(%s(?:\s*,\s*%s)*)\s*\}" % (C_STRING, C_STRING), fields.get("states", "")):
+        for state in re.findall(r"\{\s*(%s(?:\s*,\s*%s)*)(?:\s*,\s*&\w+)?\s*\}" % (C_STRING, C_STRING), fields.get("states", "")):
             parts = [lua_api.unescape(part[1:-1]) for part in re.findall(C_STRING, state)]
             states.append({"text": loc(parts[0]), "key": parts[1] if len(parts) > 1 else str(len(states))})
 
@@ -144,7 +145,11 @@ def registered(text, constant=None):
 
         if states:
             made["states"] = states
-            default = state_key(fields.get("defaultLevel", "0"))
+            level = fields.get("defaultLevel", "0")
+            if starting and "StartingStateKey" in block and not re.fullmatch(r"\w+", level):
+                default = starting(made["key"])
+            else:
+                default = state_key(level)
             if default is not None:
                 made["default"] = default
             others = {
@@ -334,9 +339,17 @@ def collect():
                     return int(match.group(1))
         return None
 
+    def starting(key):
+        for _, text in sources:
+            if "kStartingOptions[]" in text:
+                match = re.search(r'\{"%s",\s*\{([^}]*)\}\}' % re.escape(key), text)
+                if match:
+                    return re.findall(C_STRING, match.group(1))[-1][1:-1]
+        return None
+
     for path, text in sources:
         if "RegisterFeature(" in text and "Feature " in text:
-            for row in registered(text, constant):
+            for row in registered(text, constant, starting):
                 rows.setdefault(row["key"], {**row, "file": path})
     for row in lua_rows(read(OPTIONS)):
         rows.setdefault(row["key"], {**row, "file": OPTIONS})

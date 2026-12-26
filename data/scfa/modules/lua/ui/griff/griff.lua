@@ -765,19 +765,40 @@ end
 
 --- What the player opened of FAF's that shows (opened.lua), as the engine last heard it.
 local openedSaid = {}
+--- Open dialogs and panels whose touches use menu fingers (Touch_SetMenuBoxes).
+local menuBoxesSaid = {}
 --- The windows among them, which Griff's rail moves beside.
 local openedWindows = {}
+
+local function SameBoxes(a, b)
+    if table.getn(a) ~= table.getn(b) then
+        return false
+    end
+    for index, value in a do
+        if value ~= b[index] then
+            return false
+        end
+    end
+    return true
+end
+
+local function ReportMenuBoxes()
+    if not rawget(_G, 'Touch_SetMenuBoxes') then
+        return
+    end
+    local boxes = Opened.MenuBoxes()
+    if not SameBoxes(boxes, menuBoxesSaid) then
+        menuBoxesSaid = boxes
+        Touch_SetMenuBoxes(unpack(boxes))
+    end
+end
 
 --- The engine hears what the player opened of FAF's that shows, where it changed: Griff's pieces step aside from it, as
 --- do Griff's in FAF's UI (griffhud.lua).
 local function ReportOpened()
     local boxes, windows = Opened.Boxes()
     openedWindows = windows
-    local same = table.getn(boxes) == table.getn(openedSaid)
-    for index, value in boxes do
-        same = same and value == openedSaid[index]
-    end
-    if not same then
+    if not SameBoxes(boxes, openedSaid) then
         openedSaid = boxes
         Griff_Opened(unpack(boxes))
     end
@@ -799,6 +820,7 @@ function Start(parent)
     if not Griff_Box then
         return
     end
+    menuBoxesSaid = {}
     local reporter = Group(parent)
     reporter:DisableHitTest()
     LayoutHelpers.AtLeftTopIn(reporter, parent)
@@ -806,6 +828,7 @@ function Start(parent)
     reporter.Height:Set(0)
     local reporting, seeing, driving = true, true, true
     local anchoring, opening, showing, grouping, mapping = true, true, true, true, true
+    local reportingMenuBoxes = true
     local viewSaid = false
     local anchors = {top = -1, left = -1}
     -- Whether the plans the tick with Plus queues get built (PlansCanFollow), asked every QUEUES_EVERY seconds while
@@ -821,6 +844,17 @@ function Start(parent)
         end
     end
     reporter.OnFrame = function(self, delta)
+        if reportingMenuBoxes then
+            local ok, problem = pcall(ReportMenuBoxes)
+            if not ok then
+                WARN('Touch: menu boxes: ' .. tostring(problem))
+                if rawget(_G, 'Touch_SetMenuBoxes') then
+                    Touch_SetMenuBoxes()
+                end
+                menuBoxesSaid = {}
+                reportingMenuBoxes = false
+            end
+        end
         if not Griff_Wanted() then
             return
         end
@@ -925,6 +959,10 @@ function Start(parent)
     end
     -- The game is over: what Griff set of FAF's goes back (FAF's reach for a unit beside a click), and the draft goes.
     reporter.OnDestroy = function(self)
+        if rawget(_G, 'Touch_SetMenuBoxes') then
+            Touch_SetMenuBoxes()
+        end
+        menuBoxesSaid = {}
         Griff_Ended()
     end
     reporter:SetNeedsFrameUpdate(true)

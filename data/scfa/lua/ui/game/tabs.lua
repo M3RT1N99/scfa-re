@@ -191,7 +191,7 @@ do
     local touchBuildContent = BuildContent
     function BuildContent(contentID)
         touchBuildContent(contentID)
-        if rawget(_G, 'Griff_Wanted') and Griff_Wanted() and controls.contentGroup then
+        if ((rawget(_G, 'Touch_Screen') and Touch_Screen()) or (rawget(_G, 'Griff_Wanted') and Griff_Wanted())) and controls.contentGroup then
             import('/scfa/modules/lua/ui/griff/opened.lua').Add(controls.contentGroup)
         end
     end

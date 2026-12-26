@@ -1,10 +1,10 @@
 # cmake/ScfaCheckPresets.cmake with a made-up project of a few lines: cmake -DCASE=<name> -DSCRATCH=<folder> -P
 # check-presets.cmake. For the test CheckRules.TheCheckOfThePresetsDeletesItsOwnFolderAlone.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 set(root "${SCRATCH}/checkout")
 set(work "${SCRATCH}/work")
 file(REMOVE_RECURSE "${SCRATCH}")
-foreach(file IN ITEMS ScfaCheckPresets.cmake ScfaGlob.cmake)
+foreach(file IN ITEMS ScfaCheckPresets.cmake ScfaGlob.cmake ScfaPolicy.cmake settings/tools.cmake)
   configure_file("${CMAKE_CURRENT_LIST_DIR}/../../cmake/${file}" "${root}/cmake/${file}" COPYONLY)
 endforeach()
 file(WRITE "${root}/cmake/ScfaDependencies.cmake" "")
@@ -28,7 +28,7 @@ elseif(CASE STREQUAL "worker") # the program that looks at the presets ends badl
 elseif(CASE STREQUAL "wrong")
   set(check [[COMMAND "${CMAKE_COMMAND}" -E false]])
 endif()
-file(WRITE "${root}/CMakeLists.txt" "cmake_minimum_required(VERSION 3.25)
+file(WRITE "${root}/CMakeLists.txt" "cmake_minimum_required(VERSION ${CMAKE_VERSION})
 project(made_up LANGUAGES NONE)
 if(PLANTED)
   message(WARNING \"a warning; with [a] bracket\")

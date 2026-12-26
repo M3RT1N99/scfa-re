@@ -167,7 +167,7 @@ namespace scfa::editor
     dl->AddRectFilled(ImVec2(v0.x, max.y), v1, dim);
     dl->AddRectFilled(ImVec2(v0.x, min.y), ImVec2(min.x, max.y), dim);
     dl->AddRectFilled(ImVec2(max.x, min.y), ImVec2(v1.x, max.y), dim);
-    dl->AddRect(min, max, AccentU32(), Em(4.0f), 0, Em(2.5f));
+    dl->AddRect(min, max, AccentU32(), Em(4.0f), Em(2.5f));
     dl->PopClipRect();
     ImGui::End();
 

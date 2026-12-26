@@ -12,7 +12,7 @@
 # The same file is the step's script (cmake -P), which reads git and writes the
 # header.
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 if(CMAKE_SCRIPT_MODE_FILE)

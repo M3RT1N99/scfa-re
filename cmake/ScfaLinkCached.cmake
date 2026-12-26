@@ -5,7 +5,7 @@
 # The linker checks nothing that it takes from the cache, and gives up when it cannot write there: a damaged file, a full
 # disk or `clean cache` at the wrong moment would end the build. Whether the cache or the source is to blame, only the
 # link without it can tell, so that one prints the errors and has the last word.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 # The linker deletes what it did not need for longest, at a link and at most every 20 minutes. One link of the game
 # leaves a few hundred MB, so this is room for some versions of it, and a month is longer than a break in the work.

@@ -176,7 +176,7 @@ namespace
                                              "stands",  "stand",  "stops",   "take",   "takes",  "needs",
                                              "need",    "passes", "serves",  "says",   "counts", "comes",
                                              "stays",   "goes",   "runs",    "names",  "ends",   "waits",
-                                             "changes", "does",   "deletes", "prints", "fails"};
+                                             "changes", "does",   "deletes", "prints", "fails",  "brings"};
     std::istringstream words(name);
     for (std::string word; std::getline(words, word, '-');) {
       if (verbs.contains(word)) {

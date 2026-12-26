@@ -69,7 +69,11 @@ namespace moho
     /// Engine feature: the units of a player the lobby host gave an income bonus produce that much more mass and energy
     /// (`SCFA_SessionResourceBonus`). On for a session whose launch says so (`kScfaHandicapOption`).
     ResourceBonus = 12,
-    Count = 13,
+    /// Engine feature: an engineer builds from as far away as it can reach, where it reaches as many of its queued
+    /// buildings as it can, instead of walking up to the next one (moho/unit/tasks/BuildReach.h). On for a session
+    /// whose launch says so (`kScfaBuildFromReachOption`); `sim_FixBuildFromReach` forces it for tests.
+    BuildFromReach = 13,
+    Count = 14,
   };
 
   /// `SScfaSimFixInfo::mFirstGameVersion` of a fix no FAF release carries yet: on only by its switch.
@@ -195,6 +199,12 @@ namespace moho
    * for everyone in a session without `EScfaSimFix::ResourceBonus`. Set by `SCFA_BeginSession`.
    */
   [[nodiscard]] int SCFA_SessionResourceBonus(std::string_view playerName) noexcept;
+
+  /**
+   * Added in our engine implementation: the lobby option that turns `EScfaSimFix::BuildFromReach` on ('On'), under the
+   * same rule (`EPeerFeature::BuildFromReach`).
+   */
+  inline constexpr const char* kScfaBuildFromReachOption = "ScfaBuildFromReach";
 
   /**
    * Whether the serialized `ScenarioInfo` of a launch has `Options[key]` on: true, or the text "On" / "true" (any

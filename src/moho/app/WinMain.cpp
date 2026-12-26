@@ -282,7 +282,7 @@ namespace
     } else if (kind != nullptr && std::strcmp(kind, "intdiv") == 0) {
       volatile int zero = 0;
       volatile int one = 1;
-      (void)(one / zero);
+      one = one / zero; // stored, or the compiler drops the division
     } else if (kind != nullptr && std::strcmp(kind, "purecall") == 0) {
       // Directly into the CRT purecall handler (the same one CrashHooks installs its logger under); a
       // constructed-dangling-vtable route is UB-shaped and less deterministic than the handler itself.

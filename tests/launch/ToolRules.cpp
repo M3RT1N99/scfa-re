@@ -387,16 +387,16 @@ namespace
       compare(docker, number, line);
     }
 
-    const std::string floor = ValueOf(tools, "ALL cmake", "FLOOR");
     for (const Command& row : CommandsOf(texts, R"((CMakeLists\.txt|cmake/.*\.cmake))")) {
       const bool names = row.name == "cmake_minimum_required" || (row.name == "cmake_policy" && row.At(0) == "VERSION");
-      if (names && row.At(1) != floor) {
+      if (names && row.file != "cmake/ScfaPolicy.cmake" && std::regex_search(row.At(1), std::regex("[0-9]"))) {
         breaches.push_back(
           {row.file,
            row.line,
            row.name + " with " + row.At(1),
-           "the parts of one build accept different releases of CMake, or follow different policies",
-           "Write " + floor + ", the FLOOR of ALL cmake in " + kTools}
+           "the parts of one build follow different releases of CMake, and a raise of the row does not reach this one",
+           "Include cmake/ScfaPolicy.cmake with NO_POLICY_SCOPE, which reads the row ALL cmake of " +
+             std::string(kTools)}
         );
       }
     }
@@ -428,6 +428,77 @@ namespace
     return breaches;
   }
 
+  /**
+   * The calls of a build tool in a job that has not installed it: the job uses the one that GitHub's computer happens
+   * to have, which is older than the row and changes by itself. https://github.com/Draiget/scfa-re/issues/1103
+   */
+  Breaches JobsWithToolsOfTheComputer(
+    const Texts& texts
+  )
+  {
+    static const std::regex installs(
+      R"(^\s*(- +)?uses: \$/\.github/actions/(tools|python|windows-build|android-build)\s*$|\btools/linux/toolchain\.sh\b)"
+    );
+    static const std::regex calls(
+      R"re((^\s*|[|&;(] *|run: +|\$\( *)((sh +)?\./scfa(\.cmd)?|cmake|ctest|cpack|ninja|ccache|python3?|pip3?)( |$))re"
+    );
+    static const std::regex says(R"(^\s*echo )"); // a text for people
+    static const std::regex job(R"(^  ["']?[\w-]+["']?:\s*(#.*)?$)");
+    static const std::regex step(R"(^      - ?(.*)$)");
+    static const std::regex key(R"(^\s*(- +)?(name|if|description|key|path|with|env|id|shell|[A-Z_]+):.*$)");
+    Breaches breaches;
+    for (const auto& [file, text] : texts) {
+      if (!file.starts_with(".github/workflows/")) {
+        continue;
+      }
+      std::map<std::string, bool> anchors; // whether the step of a name installs them
+      std::string anchor;
+      bool inJobs = false;
+      bool has = false;
+      for (const auto& [number, line] : Lines(text)) {
+        std::smatch found;
+        if (!line.empty() && line[0] != ' ' && line[0] != '#') {
+          inJobs = line.starts_with("jobs:");
+        }
+        if (!inJobs || line.find_first_not_of(' ') == std::string::npos || line[line.find_first_not_of(' ')] == '#') {
+          continue;
+        }
+        if (std::regex_match(line, job)) {
+          has = false;
+        }
+        if (std::regex_match(line, found, step)) {
+          const std::string rest = found[1];
+          anchor = rest.starts_with('&') ? rest.substr(1, rest.find(' ') - 1) : "";
+          if (rest.starts_with('*')) {
+            has = has || anchors[rest.substr(1, rest.find(' ') - 1)];
+          }
+        }
+        if (std::regex_search(line, installs)) {
+          has = true;
+          if (!anchor.empty()) {
+            anchors[anchor] = true;
+          }
+        } else if (
+          !has && !std::regex_match(line, key) && !std::regex_search(line, says) &&
+          std::regex_search(line, found, calls)
+        ) {
+          breaches.push_back(
+            {file,
+             number,
+             "it calls " + found[2].str() + " before the job has the one of the file",
+             "GitHub's computer brings an older one, and changes it from one day to the next: what only the newest "
+             "does "
+             "is not seen, #1103",
+             std::string("Put `uses: $/.github/actions/tools` before it, or tools/linux/toolchain.sh in a container") +
+               kTheirSource}
+          );
+          has = true; // once for a job
+        }
+      }
+    }
+    return breaches;
+  }
+
   /** A comparison that names a version and is no limit, with the reason. */
   struct NoLimit
   {
@@ -441,11 +512,14 @@ namespace
     static const std::vector<NoLimit> all{
       {"cmake/ScfaBuildInfo.cmake", "SCFA_EXPECT_VERSION", "the version of the game that is being released"},
       {"cmake/ScfaToolUpdates.cmake", "VERSION_GREATER", "finds the newest of a list"},
-      {"cmake/ScfaTools.cmake", "number VERSION_GREATER release", "a line for `scfa health`; it stops nothing"},
+      {"cmake/ScfaToolAdvisories.cmake", "fix VERSION_GREATER release", "finds the first release with a cure"},
       {"cmake/ScfaTools.cmake",
-       "early AND NOT number VERSION_GREATER floor",
+       "early AND NOT number VERSION_GREATER release",
        "a release candidate comes before its release"},
-      {"cmake/ScfaXcode.cmake", "of_RELEASED AND has STREQUAL version", "for a workflow, whose program is released"},
+      {"cmake/ScfaTools.cmake", "number VERSION_GREATER release", "a line for `scfa health`; it stops nothing"},
+      {"cmake/ScfaXcode.cmake",
+       "has VERSION_EQUAL version OR (NOT exact",
+       "with RELEASED, for a package that is released"},
       {"cmake/launch/commands/package.cmake", "option STREQUAL \"version\"", "the word of an option"},
       {"cmake/launch/commands/update.cmake", "version", "the version of a mod"},
       {"cmake/toolchains/clang-cl-common.cmake", "VERSION_GREATER SCFA_WINSDK_VERSION", "takes the newest SDK"},
@@ -501,7 +575,7 @@ namespace
            number,
            "asks for one exact version, or has an upper end: " + code.substr(code.find_first_not_of(' ')),
            "whoever has a newer one that works is refused",
-           std::string("Call scfa_at_least with a FLOOR in ") + kTools + ". See docs/rules/a-version-is-a-minimum.md"}
+           std::string("Call scfa_at_least for its row in ") + kTools + ". See docs/rules/a-version-is-a-minimum.md"}
         );
       }
     }
@@ -526,27 +600,46 @@ namespace
   {
     Breaches breaches;
     const Tools tools = ToolsOf(texts);
-    static const std::regex digests("[0-9a-f]{64}|(pypi-)?(windows|linux|macos)-(x64|arm64)|any");
+    static const std::regex digests("[0-9a-f]{64}|(pypi-|zst-)?(windows|linux|macos)-(x64|arm64)(-[a-z0-9]+)?|any");
     for (const Command& row : CommandsOf(texts, R"(cmake/settings/tools\.cmake)")) {
-      if (row.name != "scfa_tool") { // the others: VersionRules.cpp
+      if (row.name != "scfa_tool" && row.name != "scfa_library" && row.name != "scfa_image") {
         continue;
       }
-      const std::string name = row.At(0) + " " + row.At(1);
+      const std::string name = row.name == "scfa_tool" ? row.At(0) + " " + row.At(1)
+        : row.name == "scfa_library"                   ? "LIBRARY " + row.At(0)
+                                                       : "IMAGE " + row.At(0);
+      const std::string free = ValueOf(tools, name, "FREE");
+      const std::string proof = ValueOf(tools, name, "PROOF");
+      if (free.empty() == proof.empty() || (free + proof).size() < 12) {
+        breaches.push_back(
+          {kTools,
+           row.line,
+           name + " does not say how it may be raised",
+           "nobody sees whether a raise can part the players of a game, or break what is read of the original one",
+           "Add FREE \"<why it cannot>\", or PROOF \"<what a raise has to show before a merge>\". "
+           "See docs/development/TOOLCHAINS.md"}
+        );
+      }
+      static const std::regex told("^(github|tags|commit|pin|pypi|npm):.*");
+      const std::string newest = ValueOf(tools, name, "NEWEST");
+      if (
+        !newest.empty() && !std::regex_match(newest, told) && !ValueOf(tools, name, "NOTES").starts_with("https://")
+      ) {
+        breaches.push_back(
+          {kTools,
+           row.line,
+           name + " does not say where its maker tells what is new",
+           "whoever raises it does not hear of what the new release can do",
+           "Add NOTES <address>. See docs/rules/every-raise-brings-its-new-abilities.md"}
+        );
+      }
+      if (row.name != "scfa_tool") { // the rest of theirs: VersionRules.cpp
+        continue;
+      }
       const auto& tool = tools.at(name);
       const auto wrong = [&](const std::string& what, const std::string& why, const std::string& todo) {
         breaches.push_back({kTools, row.line, name + " " + what, why, todo});
       };
-      if (
-        !std::regex_match(ValueOf(tools, name, "FLOOR"), std::regex(R"(\d+(\.\d+)*)")) &&
-        ValueOf(tools, name, "NOFLOOR").empty()
-      ) {
-        wrong(
-          "has no FLOOR",
-          "nobody knows what a build of one's own needs",
-          "Add FLOOR <the oldest version that has built it>, or NOFLOOR with the reason. "
-          "See docs/rules/a-version-is-a-minimum.md"
-        );
-      }
       if (!tool.contains("NEWEST") && !tool.contains("HELD")) {
         wrong(
           "has neither NEWEST nor HELD",
@@ -569,6 +662,53 @@ namespace
             wrong("has the digest " + digest, "nobody can check the download", "Write <system>-<processor> <SHA-256>");
           }
         }
+      }
+    }
+    return breaches;
+  }
+
+  /** The table "What a raise has to prove" and the rows with PROOF are the same rows. */
+  Breaches ProofsWithoutAWord(
+    const Texts& texts
+  )
+  {
+    const std::string guide = "docs/development/TOOLCHAINS.md";
+    const std::string& text = texts.at(guide);
+    const std::size_t begin = text.find("## What a raise has to prove");
+    const std::size_t end = text.find("**No row is held", begin);
+    std::set<std::string> told;
+    if (begin != std::string::npos && end != std::string::npos) {
+      static const std::regex row("`((?:WINDOWS|LINUX|ANDROID|MACOS|ALL|LIBRARY|IMAGE) [\\w-]+)`");
+      const std::string table = text.substr(begin, end - begin);
+      for (std::sregex_iterator at(table.begin(), table.end(), row), none; at != none; ++at) {
+        told.insert((*at)[1]);
+      }
+    }
+    std::set<std::string> rows;
+    const Tools tools = ToolsOf(texts);
+    for (const auto& [name, tool] : tools) {
+      if (!ValueOf(tools, name, "PROOF").empty()) {
+        rows.insert(name);
+      }
+    }
+    Breaches breaches;
+    const auto differ = [&](const std::string& file, const std::string& name, const std::string& what) {
+      breaches.push_back(
+        {file,
+         1,
+         name + what,
+         "nobody finds out what the game takes from it, and so what a raise can break",
+         "Give it the word PROOF and its place in the table, or neither"}
+      );
+    };
+    for (const std::string& name : rows) {
+      if (!told.contains(name)) {
+        differ(guide, name, " has PROOF and is not in the table");
+      }
+    }
+    for (const std::string& name : told) {
+      if (!rows.contains(name)) {
+        differ(guide, name, " is in the table and has no PROOF");
       }
     }
     return breaches;
@@ -708,6 +848,7 @@ namespace
   )
   {
     const std::string part = "one exact version";
+    const std::string toolchain = "cmake/toolchains/clang-cl-common.cmake";
     for (const std::string line :
          {"if(NOT found_version STREQUAL \"1.2\")",
           "if(clang VERSION_LESS_EQUAL 22)",
@@ -721,9 +862,34 @@ namespace
     ExpectFoundAtTheEnd(ExactVersions, "cmake/launch/linters/requirements.in", "ruff==0.9", part);
     ExpectFound(
       ExactVersions,
-      Planted(Checkout(), "cmake/ScfaXcode.cmake", "has STREQUAL version", "has MATCHES version"),
-      "cmake/ScfaXcode.cmake",
+      Planted(Checkout(), toolchain, "VERSION_GREATER SCFA_WINSDK_VERSION", "GREATER SCFA_WINSDK_VERSION"),
+      toolchain,
       "no longer has"
+    );
+  }
+
+  TEST(
+    ToolRules,
+    EachProofIsExplained
+  )
+  {
+    ExpectKept(ProofsWithoutAWord);
+  }
+
+  TEST(
+    ToolRules,
+    EachProofIsExplained_FindsEach
+  )
+  {
+    const std::string guide = "docs/development/TOOLCHAINS.md";
+    ExpectFound(
+      ProofsWithoutAWord,
+      Planted(Checkout(), guide, "`LIBRARY zstd`", "`LIBRARY SDL3`"),
+      guide,
+      "LIBRARY zstd has PROOF"
+    );
+    ExpectFound(
+      ProofsWithoutAWord, Planted(Checkout(), guide, "`LIBRARY zstd`", "`LIBRARY SDL3`"), guide, "SDL3 is in the table"
     );
   }
 
@@ -740,13 +906,17 @@ namespace
     EachRowIsKeptUpToDate_FindsEach
   )
   {
-    ExpectFoundAtTheEnd(RowsWithGaps, kTools, "scfa_tool(ALL gcc RELEASE 20\n  HELD \"tried\")", "has no FLOOR");
-    ExpectFoundAtTheEnd(RowsWithGaps, kTools, "scfa_tool(ALL gcc RELEASE 20\n  FLOOR 18)", "neither NEWEST nor HELD");
+    const auto says = "does not say how it may be raised";
+    ExpectFoundAtTheEnd(RowsWithGaps, kTools, "scfa_tool(ALL gcc RELEASE 20\n  HELD \"tried\")", says);
+    ExpectFoundAtTheEnd(RowsWithGaps, kTools, "scfa_library(gcc RELEASE 20\n  FREE \"yes\")", says);
     ExpectFoundAtTheEnd(
-      RowsWithGaps, kTools, "scfa_tool(ALL gcc RELEASE 20\n  FLOOR ANY\n  HELD \"tried\")", "has no FLOOR"
+      RowsWithGaps, kTools, "scfa_image(gcc RELEASE 20\n  FREE \"it only builds\"\n  PROOF \"recorded games\")", says
     );
     ExpectFoundAtTheEnd(
-      RowsWithGaps, kTools, "scfa_tool(ALL gcc RELEASE 20\n  FLOOR RELEASE\n  HELD \"tried\")", "has no FLOOR"
+      RowsWithGaps, kTools, "scfa_tool(ALL gcc RELEASE 20\n  FREE \"it only builds\")", "neither NEWEST nor HELD"
+    );
+    ExpectFoundAtTheEnd(
+      RowsWithGaps, kTools, "scfa_library(gcc RELEASE 20\n  FREE \"it only builds\"\n  NEWEST gnu)", "what is new"
     );
     ExpectFound(
       RowsWithGaps, Planted(Checkout(), kTools, "SHA256 linux-x64 ", "SHA256 linux-x64 0"), kTools, "has the digest"
@@ -754,10 +924,14 @@ namespace
     const auto without = [](const std::string& from, const std::string& to) {
       ExpectFound(RowsWithGaps, Planted(Checkout(), kTools, from, to), kTools, "neither a digest nor");
     };
-    without("SIGNED 6084F3CF", "SIGNED F3CF");
+    ExpectFoundAtTheEnd(
+      RowsWithGaps,
+      kTools,
+      "scfa_tool(ALL gcc RELEASE 20\n  FREE \"it only builds\"\n  HELD \"tried\"\n  SIGNED F3CF)",
+      "neither a digest nor"
+    );
     without(
-      "UNCHECKED \"setup-python takes no digest, and a computer of GitHub has its Python before the job begins\"",
-      "UNCHECKED \"\""
+      "UNCHECKED \"rustup fetches it, and compares it with the digests in Rust's own list\"", "UNCHECKED \"later\""
     );
     without(ValueOf(ToolsOf(Checkout()), "ALL redis"), "redis:7");
   }
@@ -804,5 +978,48 @@ namespace
         "container"
       );
     }
+  }
+
+  TEST(
+    ToolRules,
+    AJobInstallsTheToolsThatItCalls
+  )
+  {
+    ExpectKept(JobsWithToolsOfTheComputer);
+  }
+
+  TEST(
+    ToolRules,
+    AJobInstallsTheToolsThatItCalls_FindsEach
+  )
+  {
+    const std::string file = ".github/workflows/x.yml";
+    const auto workflow = [&](const std::string& steps) {
+      return Texts{{file, "on: push\njobs:\n  a:\n    steps:\n" + steps}};
+    };
+    const auto of = [&](const std::string& steps) {
+      return JobsWithToolsOfTheComputer(workflow(steps));
+    };
+    const std::string tools = "      - uses: $/.github/actions/tools\n";
+    for (const char* const call : {
+           "      - run: cmake -P x.cmake\n",
+           "      - run: |\n          git fetch\n          ninja -C b\n",
+           "      - run: |\n          x=$(python3 -c 1)\n",
+           "      - run: git fetch && ctest\n",
+           "      - run: sh ./scfa check\n",
+         }) {
+      ExpectFound(JobsWithToolsOfTheComputer, workflow(call), file, "it calls ");
+      EXPECT_EQ(of(call + tools).size(), 1) << "too late: " << call;
+      EXPECT_EQ(of(tools + call + "  b:\n    steps:\n" + call).size(), 1) << "the next job has nothing: " << call;
+      const Breaches right = of(tools + call);
+      EXPECT_TRUE(right.empty()) << Tell(right);
+    }
+    const std::string run = "      - run: cmake -P x.cmake\n";
+    EXPECT_TRUE(
+      of("      - &in\n        run: bash tools/linux/toolchain.sh\n" + run + "  b:\n    steps:\n      - *in\n" + run)
+        .empty()
+    );
+    EXPECT_EQ(of("      - &no\n        uses: actions/checkout\n  b:\n    steps:\n      - *no\n" + run).size(), 1);
+    EXPECT_TRUE(of("      - name: cmake and ninja\n      # - run: cmake\n      - run: echo how cmake is\n").empty());
   }
 } // namespace

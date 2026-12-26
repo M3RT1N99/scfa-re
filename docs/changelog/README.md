@@ -18,7 +18,7 @@ The data behind each page is in [data/](data/), one JSON file per version: progr
 
 | Version | Date | New | Changed | Faster | Fixed | Removed | Highlights |
 |---|---|---:|---:|---:|---:|---:|---|
-| [**Not released yet**](next.md) | 2026-12-26 | 5 |  | 3 | 6 |  |  |
+| [**Not released yet**](next.md) | 2026-12-26 | 9 | 1 | 3 | 11 |  |  |
 | [**2026.12.005**](2026.12.005.md) | 2026-12-25 | 161 | 2 | 104 | 227 |  | A Mac app, modern lighting with snow and grass, simpler video settings, a new look for the interface and lobby, co-op over LAN, carried players, smoother games on servers, and faster big games. |
 | [**2026.12.004**](2026.12.004.md) | 2026-12-18 | 29 | 8 | 2 | 18 |  | Android, the campaign works again, multiplayer saves, Instant Assist, updated UI visuals and the replay timeline. |
 | [**2026.12.003**](2026.12.003.md) | 2026-12-12 | 3 | 1 | 3 | 5 |  | Big games simulate faster, the launcher shows our servers' state, and build mode fixes. |

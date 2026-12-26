@@ -423,4 +423,66 @@ namespace
     EXPECT_EQ(Str("return Beside('chat_window_v2')"), "false");
     EXPECT_EQ(Str("return Beside('chat_window')"), "false");
   }
+
+  // opened.lua MenuBoxes includes modal/dropdown covers and opened panels, excluding noMenu windows (minimap) and
+  // fading-out panels (`scfaLeaving`).
+  TEST_F(
+    LuaGriffHud,
+    OpenedMenuBoxesIncludesDialogsAndDropdownsAndExcludesMinimap
+  )
+  {
+    const std::string path = std::string(SCFA_GRIFF_LUA_DIR) + "/opened.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    Run(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+    Run(R"(
+      function IsDestroyed() return false end
+      function import() return {MenuCoverBoxes = function() return {10, 20, 300, 400} end} end
+      function Opened(left, top, right, bottom)
+        local function Edge(at) return function() return at end end
+        return {hidden = false, IsHidden = function(self) return self.hidden end, GetParent = function() end,
+          Left = Edge(left), Top = Edge(top), Right = Edge(right), Bottom = Edge(bottom)}
+      end
+      minimap = Opened(0, 160, 250, 365)
+      dipl = Opened(400, 120, 836, 540)
+      fading = Opened(50, 50, 200, 200)
+      fading.scfaLeaving = true
+      Add(minimap, false, true, true)
+      Add(dipl)
+      Add(fading)
+      function SaidMenu()
+        local out = {}
+        for _, value in MenuBoxes() do table.insert(out, tostring(value)) end
+        return table.concat(out, ' ')
+      end)");
+    EXPECT_EQ(Str("return SaidMenu()"), "10 20 300 400 400 120 836 540");
+  }
+
+  // window.lua hook works for Touch_Screen() even when Griff_Wanted() is false, and marks only minimap as noMenu.
+  TEST_F(
+    LuaGriffHud,
+    WindowHookExcludesOnlyMinimapFromMenuBoxesAndWorksWithoutGriff
+  )
+  {
+    const std::string path = std::string(SCFA_HOOK_LUA_DIR) + "/maui/window.lua";
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path;
+    Run("Window = {__init = function() end}");
+    Run(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+    Run(R"(
+      Griff_Wanted = function() return false end
+      Touch_Screen = function() return true end
+      function import() return {Add = function(_, covers, window, noMenu)
+        lastBeside = tostring(window)
+        lastNoMenu = tostring(noMenu)
+      end} end
+      function Check(name)
+        lastBeside, lastNoMenu = nil, nil
+        Window.__init({}, 'parent', 'title', false, true, true, false, false, name)
+        return tostring(lastBeside) .. ':' .. tostring(lastNoMenu)
+      end)");
+    EXPECT_EQ(Str("return Check('mini_ui_minimap')"), "true:true");
+    EXPECT_EQ(Str("return Check('chat_window_v2')"), "false:false");
+    EXPECT_EQ(Str("return Check('some_window')"), "true:false");
+  }
 } // namespace

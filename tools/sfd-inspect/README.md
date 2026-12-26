@@ -4,7 +4,7 @@ Standalone diagnostics and tests for the independent SFD movie backend and its c
 
 ## Build and test
 
-A project of its own, which `scfa` does not build. Build with clang-cl and Ninja from the repository root, using the engine's toolchain files (an absolute path: CMake resolves a relative one against the build directory); FFmpeg is compiled from the `dependencies/ffmpeg` submodule (see [the compatibility profile](../../docs/graphics/SCFA_SFD_COMPATIBILITY.md#ffmpeg-dependency-and-build)):
+A project of its own, which `scfa` does not build. Build with clang-cl and Ninja from the repository root, using the engine's toolchain files (an absolute path: CMake resolves a relative one against the build directory); FFmpeg is compiled from its sources, which `cmake -DSCFA_DEPENDENCIES_ONLY=ffmpeg -P cmake/ScfaDependencies.cmake` brings (see [the compatibility profile](../../docs/graphics/SCFA_SFD_COMPATIBILITY.md#ffmpeg-dependency-and-build)):
 
 ```bat
 cmake -S tools/sfd-inspect -B .tmp/sfd-tests -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_TOOLCHAIN_FILE=%CD%/cmake/toolchains/clang-cl-x86.cmake -DSCFA_SFD_ASSET_DIR="path/to/game/movies"

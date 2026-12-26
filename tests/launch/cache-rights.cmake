@@ -5,7 +5,7 @@
 #   cmake -DWORK=<a folder of its own> -P cache-rights.cmake
 #
 # It writes a few empty folders and files, into WORK.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaCache.cmake")
 
 # CMake keeps its own command as _execute_process. A macro, so that the variables of the call are the caller's.

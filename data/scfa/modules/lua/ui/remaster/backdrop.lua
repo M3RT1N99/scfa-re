@@ -28,6 +28,11 @@ local function Px()
     return kUnits * LayoutHelpers.GetPixelScaleFactor()
 end
 
+local function ControlPx(control, px)
+    local kept = rawget(control, 'KeptScale')
+    return kept and (kUnits * kept) or px
+end
+
 -- Whether a control shows: neither it nor a control above it hidden, and not faded out.
 local function Shown(control)
     local at = control
@@ -88,12 +93,13 @@ local whose = {} -- the control of each rectangle in the list, whose transitions
 
 -- One panel's rectangles, from the cache while its edges and the scale stay.
 local function PanelRects(control, shapes, left, top, right, bottom, px)
+    local cpx = ControlPx(control, px)
     local m = made[control]
-    if not m or m.left ~= left or m.top ~= top or m.right ~= right or m.bottom ~= bottom or m.px ~= px or
+    if not m or m.left ~= left or m.top ~= top or m.right ~= right or m.bottom ~= bottom or m.px ~= cpx or
         m.shapes ~= shapes then
         local width, height = control.Width(), control.Height()
-        m = { left = left, top = top, right = right, bottom = bottom, px = px, shapes = shapes,
-            rects = Rects(shapes, left, top, width, height, px) }
+        m = { left = left, top = top, right = right, bottom = bottom, px = cpx, shapes = shapes,
+            rects = Rects(shapes, left, top, width, height, cpx) }
         made[control] = m
     end
     return m.rects
@@ -175,11 +181,12 @@ local function Collect()
             if (on or InOwned(control)) and Shown(control) then
                 local ok, left, top, width, height = pcall(Edges, control)
                 if ok then
+                    local cpx = ControlPx(control, px)
                     local m = made[control]
                     if not m or m.left ~= left or m.top ~= top or m.width ~= width or m.height ~= height or
-                        m.px ~= px or m.shapes ~= shapes then
-                        m = { left = left, top = top, width = width, height = height, px = px, shapes = shapes,
-                            rects = Rects(shapes, left, top, width, height, px) }
+                        m.px ~= cpx or m.shapes ~= shapes then
+                        m = { left = left, top = top, width = width, height = height, px = cpx, shapes = shapes,
+                            rects = Rects(shapes, left, top, width, height, cpx) }
                         made[control] = m
                     end
                     for _, r in m.rects do

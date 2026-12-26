@@ -85,9 +85,20 @@ local function AttachVector(control, name, skin, depth)
     local UseSvg -- the picture drawn from SVG, below; also where shapes stop being drawable
     local cell = Bitmap(control)
     cell:DisableHitTest()
+    local function ControlScale()
+        return rawget(control, 'KeptScale') or LayoutHelpers.GetPixelScaleFactor()
+    end
+    local function ControlPx()
+        return kUnits * ControlScale()
+    end
+    local function GlobalShapeScale()
+        local get = rawget(_G, 'ScfaUi_ShapeScale')
+        local value = get and get()
+        return type(value) == 'number' and value > 0 and value or nil
+    end
     local function Pad(side)
         local l, t, r, b = Vector.Pad(frame.name)
-        return ({ l, t, r, b })[side] * Px()
+        return ({ l, t, r, b })[side] * ControlPx()
     end
     cell.Left:Set(function() return math.floor(control.Left() - Pad(1)) end)
     cell.Top:Set(function() return math.floor(control.Top() - Pad(2)) end)
@@ -115,12 +126,13 @@ local function AttachVector(control, name, skin, depth)
     -- (the GPU interface pass back on) the frame goes back to shapes.
     local drawn, pending, still = nil, nil, 0
     local shapesWidth = nil
+    local shapesGlobalScale = nil
     local sized = Vector.ShapesFollowWidth(name)
     local function Key()
-        return frame.name .. '|' .. cell.Width() .. 'x' .. cell.Height() .. '|' .. Px()
+        return frame.name .. '|' .. cell.Width() .. 'x' .. cell.Height() .. '|' .. ControlPx()
     end
     local function Redraw(key)
-        local path = Vector.Draw(frame.name, frame.skin, cell.Width(), cell.Height(), Px())
+        local path = Vector.Draw(frame.name, frame.skin, cell.Width(), cell.Height(), ControlPx())
         if path then
             cell:SetTexture(path)
             drawn = key
@@ -128,20 +140,29 @@ local function AttachVector(control, name, skin, depth)
     end
     local function ApplyShapes()
         -- the size matters only to frames that grow with their control, and may not be laid out yet
-        local px = Px()
+        local scale = ControlScale()
+        local px = kUnits * scale
         local okw, w = pcall(control.Width)
         local okh, h = pcall(control.Height)
         shapesWidth = okw and w or nil
+        local globalShape = GlobalShapeScale()
+        shapesGlobalScale = globalShape
+        local shapeScale = globalShape and (kUnits * scale / globalShape) or kUnits
         local layers = Vector.ShapesOf(frame.name, frame.skin, (okw and w or 0) / px, (okh and h or 0) / px)
         if layers then
-            cell:SetShapes(layers, kUnits)
+            cell:SetShapes(layers, shapeScale)
         end
+    end
+    local function NeedsFrameUpdate()
+        local fitted = rawget(control, 'KeptScale') ~= nil or
+            (shapesGlobalScale ~= nil and math.abs(ControlScale() - shapesGlobalScale) > 0.0001)
+        return sized or fitted
     end
     local function UseShapes()
         frame.svg = false
         ApplyShapes()
-        -- per frame only to follow the width; a picture frame checks its size each frame
-        cell:SetNeedsFrameUpdate(sized)
+        -- per frame only to follow the width, or to keep a fitted dialog's shapes locked if global shape scale changes
+        cell:SetNeedsFrameUpdate(NeedsFrameUpdate())
     end
     UseSvg = function()
         if frame.svg == false then
@@ -163,7 +184,9 @@ local function AttachVector(control, name, skin, depth)
     cell.OnFrame = function(self, delta)
         if not frame.svg then
             local okw, w = pcall(control.Width)
-            if okw and w ~= shapesWidth then
+            local curGlobal = GlobalShapeScale()
+            local scaleMoved = rawget(control, 'KeptScale') ~= nil and curGlobal ~= shapesGlobalScale
+            if (sized and okw and w ~= shapesWidth) or scaleMoved then
                 ApplyShapes()
             end
             return
@@ -204,7 +227,7 @@ local function AttachVector(control, name, skin, depth)
             UseSvg()
         else
             Refresh()
-            if not frame.svg then cell:SetNeedsFrameUpdate(sized) end
+            if not frame.svg then cell:SetNeedsFrameUpdate(NeedsFrameUpdate()) end
         end
     end
     frame.SetSkin = function(self, skinName)

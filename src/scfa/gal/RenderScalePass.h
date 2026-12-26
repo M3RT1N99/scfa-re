@@ -34,26 +34,27 @@ namespace scfa::gal
     bool PrepareFastScale(Device& device);
 
     /**
-     * Makes the scaled targets for a window of `windowWidth` x `windowHeight` pixels at `factor` (recreated when the
-     * size changes).
+     * Makes head `head`'s scaled targets for a window of `windowWidth` x `windowHeight` pixels at `factor` (recreated
+     * when the size changes). Color, Depth, Width and Height are that head's from then on.
      */
-    bool Prepare(Device& device, std::uint32_t windowWidth, std::uint32_t windowHeight, float factor);
+    bool
+    Prepare(Device& device, std::uint32_t head, std::uint32_t windowWidth, std::uint32_t windowHeight, float factor);
 
     [[nodiscard]] const std::shared_ptr<RenderTarget>& Color() const noexcept
     {
-      return mColor;
+      return mHeads[mHead].color;
     }
     [[nodiscard]] const std::shared_ptr<DepthStencilTarget>& Depth() const noexcept
     {
-      return mDepth;
+      return mHeads[mHead].depth;
     }
     [[nodiscard]] std::uint32_t Width() const noexcept
     {
-      return mWidth;
+      return mHeads[mHead].width;
     }
     [[nodiscard]] std::uint32_t Height() const noexcept
     {
-      return mHeight;
+      return mHeads[mHead].height;
     }
 
     /**
@@ -81,6 +82,22 @@ namespace scfa::gal
     }
 
   private:
+    /** One head's targets; the two are drawn in turn. */
+    struct HeadTargets
+    {
+      std::shared_ptr<RenderTarget> color;
+      std::shared_ptr<DepthStencilTarget> depth;
+      std::shared_ptr<RenderTarget> middle; ///< the upscaled image before sharpening, back buffer sized
+      std::uint32_t width = 0U;
+      std::uint32_t height = 0U;
+      std::uint32_t windowWidth = 0U;
+      std::uint32_t windowHeight = 0U;
+      std::uint32_t middleWidth = 0U;
+      std::uint32_t middleHeight = 0U;
+      std::uint32_t failedWidth = 0U; ///< the size the device had no targets for, 0 for none
+      std::uint32_t failedHeight = 0U;
+    };
+
     bool EnsureProgram(Device& device);
 
     Device* mDevice = nullptr;
@@ -88,15 +105,8 @@ namespace scfa::gal
     std::shared_ptr<GpuProgram> mSharpen;
     std::shared_ptr<GpuProgram> mFast; ///< ren_RenderScaleFast's one pass
     bool mFastTried = false;
-    std::shared_ptr<RenderTarget> mColor;
-    std::shared_ptr<DepthStencilTarget> mDepth;
-    std::shared_ptr<RenderTarget> mMiddle; ///< the upscaled image before sharpening, back buffer sized
-    std::uint32_t mWidth = 0U;
-    std::uint32_t mHeight = 0U;
-    std::uint32_t mWindowWidth = 0U;
-    std::uint32_t mWindowHeight = 0U;
-    std::uint32_t mMiddleWidth = 0U;
-    std::uint32_t mMiddleHeight = 0U;
+    HeadTargets mHeads[2];    ///< each display's own: two of different sizes would make them anew every frame
+    std::uint32_t mHead = 0U; ///< the one prepared last
     std::uint32_t mResolves = 0U;
     bool mFailed = false;
     bool mLoggedRefusal = false;

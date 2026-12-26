@@ -1,7 +1,7 @@
 # Reads the words of a command as `scfa` does and starts nothing: cmake -DHOST=<os>-<arch> -P words.cmake -- <do> <words>
 # Ends with an error and the refusal when the table of cmake/settings/parts.cmake has no such command. For the test
 # PartRules.EachWrittenCommandRuns.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 cmake_path(SET SCFA_ROOT NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(SCFA_COMMAND scfa)
 set(SCFA_HOST "${HOST}")

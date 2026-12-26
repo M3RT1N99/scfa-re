@@ -109,7 +109,8 @@ namespace
   {
     int width = 0;
     int height = 0;
-    std::vector<float> rgb; // 3 floats per pixel
+    std::vector<float> rgb;   // 3 floats per pixel
+    std::vector<float> alpha; // 1 per pixel, the glow bloom reads
     float& At(
       const int x,
       const int y,
@@ -138,6 +139,7 @@ namespace
     image.width = width;
     image.height = height;
     image.rgb.assign(static_cast<size_t>(width) * height * 3, fill);
+    image.alpha.assign(static_cast<size_t>(width) * height, 1.0f);
     return image;
   }
 
@@ -189,7 +191,7 @@ namespace
       device->CreatePixelShader(ps1->GetBufferPointer(), ps1->GetBufferSize(), nullptr, &sharpen);
       device->CreatePixelShader(ps2->GetBufferPointer(), ps2->GetBufferSize(), nullptr, &fast);
       D3D11_BLEND_DESC blendDesc{};
-      blendDesc.RenderTarget[0].RenderTargetWriteMask = 0x07;
+      blendDesc.RenderTarget[0].RenderTargetWriteMask = 0x0F; // as RenderScalePass::EnsureProgram has it
       device->CreateBlendState(&blendDesc, &blend);
       D3D11_RASTERIZER_DESC rasterDesc{};
       rasterDesc.FillMode = D3D11_FILL_SOLID;
@@ -224,7 +226,7 @@ namespace
         rgba[i * 4 + 0] = image.rgb[i * 3 + 0];
         rgba[i * 4 + 1] = image.rgb[i * 3 + 1];
         rgba[i * 4 + 2] = image.rgb[i * 3 + 2];
-        rgba[i * 4 + 3] = 1.0f;
+        rgba[i * 4 + 3] = image.alpha[i];
       }
       D3D11_TEXTURE2D_DESC desc{};
       desc.Width = image.width;
@@ -300,6 +302,7 @@ namespace
           for (int c = 0; c < 3; ++c) {
             image.At(x, y, c) = row[x * 4 + c];
           }
+          image.alpha[static_cast<size_t>(y) * target.width + x] = row[x * 4 + 3];
         }
       }
       context->Unmap(staging.Get(), 0);
@@ -786,6 +789,29 @@ TEST_F(
   TestSharpen(runner);
 }
 
+// Bloom takes the glow from the frame's alpha: it comes through both passes, each pixel with its nearest texel's.
+TEST_F(
+  RenderScaleShaders,
+  GlowComesThrough
+)
+{
+  Image in = MakeImage(4, 4, 0.5f);
+  in.alpha.assign(in.alpha.size(), 0.0f);
+  in.alpha[1 * 4 + 2] = 0.75f; // one glowing texel, at 2, 1
+  const RenderScaleRect source{0, 0, 4, 4};
+  const RenderScaleRect dest{0, 0, 8, 8};
+  const Image up = runner.RunUpscale(in, source, dest, 8, 8, 0.0f);
+  const Image sharp = runner.RunSharpen(up, dest, 0.5f);
+  for (const Image* const image : {&up, &sharp}) {
+    for (int y = 0; y < 8; ++y) {
+      for (int x = 0; x < 8; ++x) {
+        const float expected = x / 2 == 2 && y / 2 == 1 ? 0.75f : 0.0f;
+        EXPECT_FLOAT_EQ(image->alpha[static_cast<size_t>(y) * 8 + x], expected) << x << ", " << y;
+      }
+    }
+  }
+}
+
 // The pass reads only its own view's texels: an edge at the view's border keeps out the grey around it.
 TEST_F(
   RenderScaleShaders,
@@ -807,6 +833,9 @@ TEST_F(
     in.At(2, 1, c) = 0.0f;
     in.At(3, 1, c) = 1.0f;
   }
+  in.alpha.assign(in.alpha.size(), 0.5f); // the glow that bloom reads has the same edge
+  in.alpha[1 * 8 + 2] = 0.0f;
+  in.alpha[1 * 8 + 3] = 1.0f;
   auto input = runner.Upload(in);
   auto output = runner.Upload(MakeImage(10, 6, 0.75f));
   const RenderScaleRect dest{3, 2, 4, 2};
@@ -816,6 +845,9 @@ TEST_F(
   runner.Draw(runner.fast.Get(), input, output, block, dest);
   const Image result = runner.Read(output);
   for (int y : {2, 3}) {
+    for (int x = 3; x < 7; ++x) {
+      EXPECT_NEAR(result.alpha[static_cast<size_t>(y) * 10 + x], result.At(x, y, 0), 0.005f) << x << ", " << y;
+    }
     for (int c = 0; c < 3; ++c) {
       EXPECT_NEAR(result.At(2, y, c), 0.75f, 0.005f);
       EXPECT_NEAR(result.At(3, y, c), 0.0f, 0.005f);

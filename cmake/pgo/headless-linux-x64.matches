@@ -1,7 +1,8 @@
-# Counted by cmake/ScfaPgoShare.cmake on 2026-12-23, linux x64, LLVM version 18.1.8, with the sources of https://github.com/Draiget/scfa-re/pull/863.
-# Recorded for commit f593ff426 of 2026-12-23, each game as a server and as a player: 26885749 26901494 26902315 26935800.
+# Recorded as `scfa profile` does it on 2026-12-25, LINUX x64, LLVM version 23.1.7, commit b83ccc1c13408d6406a5183362bd2603f73378ff.
+# Games: 28221755 28161683 28257003 28226258 28234073 28134984
+# How many functions the compiler found in the profile then, for some sources (cmake/ScfaPgoShare.cmake).
 0 src/moho/net/INetConnector.cpp
-15 src/moho/task/CWaitForTask.cpp
+16 src/moho/task/CWaitForTask.cpp
 48 src/moho/lua/SCR_Math.cpp
 11 src/moho/audio/CSndVar.cpp
 5 src/moho/animation/CAniSkelTypeInfo.cpp
@@ -9,26 +10,27 @@
 7 src/moho/ai/ESearchTypeTypeInfo.cpp
 25 src/moho/unit/tasks/CUnitPatrolTask.cpp
 8 src/moho/unit/tasks/CUnitReclaimTaskTypeInfo.cpp
-18 src/moho/unit/tasks/CUnitReclaimTask.cpp
+19 src/moho/unit/tasks/CUnitReclaimTask.cpp
 1 src/moho/serialization/SBuildReserveInfo.cpp
 7 src/moho/unit/ECommandEventTypeInfo.cpp
 6 src/moho/sim/CArmyImplTypeInfo.cpp
 9 src/moho/console/CConAlias.cpp
 6 src/moho/entity/intel/CIntelPosHandleTypeInfo.cpp
-21 src/moho/entity/Shield.cpp
+22 src/moho/entity/Shield.cpp
 4 src/moho/net/CLocalClient.cpp
-0 src/remote/wire/PathLane.cpp
-3 src/moho/app/NetDetailsLua.cpp
-18 src/moho/render/d3d/CD3DEffectTechnique.cpp
+1 src/remote/wire/PathLane.cpp
+2 src/moho/app/NetDetailsLua.cpp
+17 src/moho/render/d3d/CD3DEffectTechnique.cpp
 0 src/moho/render/SimpleRenderWorldView.cpp
 0 src/moho/render/lights/LightGrid.cpp
 0 src/moho/render/ID3DVertexStream.cpp
 1 src/moho/ui/EMauiScrollAxisTypeInfo.cpp
-5 src/moho/render/FrameLimiter.cpp
+6 src/moho/render/FrameLimiter.cpp
 1 src/moho/ui/UiTransitionLua.cpp
 1 src/moho/ui/CMauiHistogramTypeInfo.cpp
-6 src/moho/net/LauncherLink.cpp
-13 src/moho/app/OutsideLaunch.cpp
-1 src/scfa/gal/ContextInterfaces.cpp
-86 src/headless/ReplayRunner.cpp
-12 src/online/FafServerSession.cpp
+9 src/moho/net/LauncherLink.cpp
+15 src/moho/app/OutsideLaunch.cpp
+2 src/scfa/gal/ContextInterfaces.cpp
+87 src/headless/ReplayRunner.cpp
+17 src/online/FafServerSession.cpp
+16 src/update/PhoneShareApk.cpp

@@ -31,7 +31,7 @@ do
     Popup.__init = function(self, GUI, content)
         fafInit(self, GUI, content)
         table.insert(Open(), self)
-        if rawget(_G, 'Griff_Wanted') and Griff_Wanted() then
+        if (rawget(_G, 'Touch_Screen') and Touch_Screen()) or (rawget(_G, 'Griff_Wanted') and Griff_Wanted()) then
             import('/scfa/modules/lua/ui/griff/opened.lua').Add(self, function()
                 local frame = GetFrame(0)
                 return frame.Left(), frame.Top(), frame.Right(), frame.Bottom()

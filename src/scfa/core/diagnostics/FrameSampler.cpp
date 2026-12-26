@@ -53,6 +53,12 @@ namespace scfa::diag
     constexpr std::size_t kTopCallerLeaves = 6; // the leaves whose caller chains are printed
     constexpr std::size_t kChainsPerLeaf = 3;
     constexpr std::uint32_t kCallerChainDepth = 10;
+#if SCFA_ARCH_X64
+    // A deeper stack is cut after kStackCopyWords: the walk stops there and keeps the frames it has. Behind the copy
+    // lie kStackCopyRoom zero words, so unwinding a little past its end reads Rip 0, not heap data.
+    constexpr std::size_t kStackCopyWords = 256 * 1024 / sizeof(std::uintptr_t);
+    constexpr std::size_t kStackCopyRoom = 64;
+#endif
 
     struct Sample
     {
@@ -75,6 +81,12 @@ namespace scfa::diag
       HANDLE wake = nullptr;
       LONGLONG frequency = 1;
       LONGLONG lastMark = 0;
+      std::mutex sampling; // held while the target is suspended; taken for good when the process exits
+#if SCFA_ARCH_X64
+      ULONG_PTR stackLow = 0; // the target's stack
+      ULONG_PTR stackHigh = 0;
+      std::vector<std::uintptr_t> stackCopy = std::vector<std::uintptr_t>(kStackCopyWords + kStackCopyRoom);
+#endif
       std::vector<Sample> ring = std::vector<Sample>(kRingSamples);
       std::atomic<std::uint64_t> written{0}; // samples taken so far (ring index = written % size)
       std::mutex windowsLock;
@@ -99,16 +111,84 @@ namespace scfa::diag
       return value.QuadPart;
     }
 
-    /** Walks the suspended thread's stack from `context`. Must not allocate: the target may hold the heap lock. */
-    std::uint32_t Walk(
+#if SCFA_ARCH_X64
+    /**
+     * Copies the suspended target's used stack, from Rsp up; returns the words copied, 0 when Rsp is not on that stack.
+     * Another thread's stack has AddressSanitizer's redzones: not instrumented, and `volatile` keeps it from becoming
+     * a memcpy, which the sanitizer intercepts.
+     */
+    [[clang::no_sanitize("address")]] std::size_t CopyStack(
+      SamplerState& state,
+      const CONTEXT& context
+    )
+    {
+      if (context.Rsp < state.stackLow || context.Rsp >= state.stackHigh || context.Rsp % 8 != 0) {
+        return 0U;
+      }
+      const auto* const from = reinterpret_cast<const volatile std::uintptr_t*>(context.Rsp);
+      const std::size_t words =
+        std::min<std::size_t>((state.stackHigh - context.Rsp) / sizeof(std::uintptr_t), kStackCopyWords);
+      std::uintptr_t* const to = state.stackCopy.data();
+      for (std::size_t index = 0; index < words; ++index) {
+        to[index] = from[index];
+      }
+      return words;
+    }
+
+    /** Points what points into the copied part of the stack, in the copy and in the registers, at the copy. */
+    void MoveToCopy(
+      SamplerState& state,
       CONTEXT& context,
-      std::uintptr_t* const frames
+      const std::size_t words
+    )
+    {
+      const std::uintptr_t from = context.Rsp;
+      const std::uintptr_t to = reinterpret_cast<std::uintptr_t>(state.stackCopy.data());
+      const auto move = [from, to, bytes = words * sizeof(std::uintptr_t)](auto& value) {
+        if (value - from < bytes) {
+          value += to - from;
+        }
+      };
+      std::for_each_n(state.stackCopy.data(), words, move);
+      std::fill_n(state.stackCopy.data() + words, kStackCopyRoom, 0U);
+      for (DWORD64* const value :
+           {&context.Rsp,
+            &context.Rbp,
+            &context.Rbx,
+            &context.Rsi,
+            &context.Rdi,
+            &context.R8,
+            &context.R9,
+            &context.R10,
+            &context.R11,
+            &context.R12,
+            &context.R13,
+            &context.R14,
+            &context.R15}) {
+        move(*value);
+      }
+    }
+#endif
+
+    /**
+     * Walks the stack from `context`; on x64 the stack is the copy that ends at `stackEnd`. Counts into the caller's
+     * `depth`, and is not inlined, so that the frames walked before a fault stay.
+     */
+    [[gnu::noinline]] void Walk(
+      CONTEXT& context,
+      [[maybe_unused]] const std::uintptr_t* const stack,
+      [[maybe_unused]] const std::uintptr_t* const stackEnd,
+      std::uintptr_t* const frames,
+      std::uint32_t& depth
     )
     {
 #if SCFA_ARCH_X64
-      std::uint32_t depth = 0;
-      while (depth < kMaxDepth && context.Rip != 0) {
+      // An Rsp past the end says that Rip was read from behind the copy.
+      while (depth < kMaxDepth && context.Rip != 0 && context.Rsp <= reinterpret_cast<DWORD64>(stackEnd)) {
         frames[depth++] = static_cast<std::uintptr_t>(context.Rip);
+        if (context.Rsp < reinterpret_cast<DWORD64>(stack) || context.Rsp + 8 > reinterpret_cast<DWORD64>(stackEnd)) {
+          break;
+        }
         DWORD64 imageBase = 0;
         PRUNTIME_FUNCTION const function = ::RtlLookupFunctionEntry(context.Rip, &imageBase, nullptr);
         if (function == nullptr) {
@@ -123,40 +203,64 @@ namespace scfa::diag
           UNW_FLAG_NHANDLER, imageBase, context.Rip, function, &context, &handlerData, &establisherFrame, nullptr
         );
       }
-      return depth;
 #else
       frames[0] = static_cast<std::uintptr_t>(context.Eip);
-      return 1U;
+      depth = 1U;
 #endif
     }
 
     /** Walk under SEH: a stack in an unusual state must cost the sample, not the process. */
     std::uint32_t GuardedWalk(
       CONTEXT& context,
+      const std::uintptr_t* const stack,
+      const std::uintptr_t* const stackEnd,
       std::uintptr_t* const frames
     )
     {
+      std::uint32_t depth = 0;
       __try {
-        return Walk(context, frames);
-      } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return 0U;
-      }
+        Walk(context, stack, stackEnd, frames, depth);
+      } __except (EXCEPTION_EXECUTE_HANDLER) {}
+      return depth;
     }
 
     void TakeSample(
       SamplerState& state
     )
     {
-      if (::SuspendThread(state.target) == static_cast<DWORD>(-1)) {
-        return;
-      }
       CONTEXT context{};
       context.ContextFlags = CONTEXT_FULL;
       const std::uint64_t index = state.written.load(std::memory_order_relaxed);
       Sample& sample = state.ring[index % kRingSamples];
-      sample.time = Now();
-      sample.depth = ::GetThreadContext(state.target, &context) != FALSE ? GuardedWalk(context, sample.frames) : 0U;
-      (void)::ResumeThread(state.target);
+      bool read = false;
+#if SCFA_ARCH_X64
+      std::size_t words = 0;
+#endif
+      {
+        const std::lock_guard<std::mutex> sampling(state.sampling);
+        if (::SuspendThread(state.target) == static_cast<DWORD>(-1)) {
+          return;
+        }
+        sample.time = Now();
+        // Until the resume take no other lock, allocate nothing and log nothing: the target may hold the heap lock, the
+        // loader lock or ntdll's function table lock, which unwinding needs. So x64 copies the stack and walks the
+        // copy.
+        read = ::GetThreadContext(state.target, &context) != FALSE;
+#if SCFA_ARCH_X64
+        words = read ? CopyStack(state, context) : 0U;
+#endif
+        (void)::ResumeThread(state.target);
+      }
+#if SCFA_ARCH_X64
+      sample.depth = 0U;
+      if (words != 0U) {
+        MoveToCopy(state, context, words);
+        const std::uintptr_t* const stack = state.stackCopy.data();
+        sample.depth = GuardedWalk(context, stack, stack + words, sample.frames);
+      }
+#else
+      sample.depth = read ? GuardedWalk(context, nullptr, nullptr, sample.frames) : 0U;
+#endif
       state.written.store(index + 1U, std::memory_order_release);
     }
 
@@ -424,6 +528,14 @@ namespace scfa::diag
       }
       state.wake = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);
       (void)DiagSymbolsReady();
+#if SCFA_ARCH_X64
+      ::GetCurrentThreadStackLimits(&state.stackLow, &state.stackHigh);
+#endif
+      // atexit handlers run before the C runtime loads a DLL for its end and before ExitProcess ends the other
+      // threads, so from here on no sample can leave this thread suspended.
+      (void)std::atexit([] {
+        State().sampling.lock();
+      });
       HANDLE const thread = ::CreateThread(nullptr, 0U, &SamplerThread, nullptr, 0U, nullptr);
       if (thread != nullptr) {
         (void)::CloseHandle(thread);

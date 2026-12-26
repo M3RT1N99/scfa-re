@@ -77,6 +77,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
+      - uses: $/.github/actions/python
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}
@@ -174,6 +175,7 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
+      - uses: $/.github/actions/python
       - name: Refresh data/fa-lua from FAForever/fa
         continue-on-error: true
         run: |
@@ -465,7 +467,7 @@ jobs:
         with:
           name: fa-lua
           path: build/fa-lua-refreshed
-      # The Xcode of the releases: the active one of the runner may be newer.
+      # No Xcode is chosen here: the configure finds the one of the releases (cmake/ScfaXcode.cmake).
       - uses: $/.github/actions/tools
         with:
           commit: ${{ needs.plan.outputs.sha }}

@@ -12,7 +12,7 @@ index ae299fb..dd85f25 100644
  		else if (pCue->playingSound != NULL)
  		{
 diff --git a/src/FACT_internal.c b/src/FACT_internal.c
-index 1cdb334..39a25bb 100644
+index bd863fa..39a25bb 100644
 --- a/src/FACT_internal.c
 +++ b/src/FACT_internal.c
 @@ -840,7 +840,11 @@ bool play_sound(FACTCue *cue)
@@ -73,11 +73,12 @@ index 1cdb334..39a25bb 100644
  void FACT_INTERNAL_DestroySound(FACTSoundInstance *sound)
  {
  	uint8_t i;
-@@ -900,18 +932,13 @@ void FACT_INTERNAL_DestroySound(FACTSoundInstance *sound)
+@@ -900,22 +932,13 @@ void FACT_INTERNAL_DestroySound(FACTSoundInstance *sound)
  	}
  	sound->parentCue->parentBank->parentEngine->pFree(sound->tracks);
  
--	if (sound->sound->category != FACTCATEGORY_INVALID)
+-	if (	sound->sound->category != FACTCATEGORY_INVALID &&
+-		sound->state != SOUND_STATE_STOPPED	)
 -	{
 -		sound->parentCue->parentBank->parentEngine->categories[
 -			sound->sound->category
@@ -89,12 +90,15 @@ index 1cdb334..39a25bb 100644
  	{
  		sound->parentCue->state |= FACT_STATE_STOPPED;
  		sound->parentCue->state &= ~(FACT_STATE_PLAYING | FACT_STATE_PAUSED | FACT_STATE_STOPPING);
--		sound->parentCue->data->instanceCount -= 1;
+-		if (sound->state != SOUND_STATE_STOPPED)
+-		{
+-			sound->parentCue->data->instanceCount -= 1;
+-		}
 +		FACT_INTERNAL_ReleaseCueInstance(sound->parentCue);
  
  		FACT_INTERNAL_SendCueNotification(sound->parentCue, FACTNOTIFICATIONTYPE_CUESTOP);
  	}
-@@ -1662,12 +1689,7 @@ static void FACT_INTERNAL_UpdateCue(FACTCue *cue)
+@@ -1666,12 +1689,7 @@ static void FACT_INTERNAL_UpdateCue(FACTCue *cue)
  				}
  				cue->parentBank->parentEngine->pFree(sound->tracks);
  
@@ -108,7 +112,7 @@ index 1cdb334..39a25bb 100644
  			}
  
  			/* TODO: Reset cue times? Transition tables...?
-@@ -1930,7 +1952,7 @@ void FACT_INTERNAL_OnStreamEnd(FAudioVoiceCallback *callback)
+@@ -1934,7 +1952,7 @@ void FACT_INTERNAL_OnStreamEnd(FAudioVoiceCallback *callback)
  			FACT_STATE_PLAYING |
  			FACT_STATE_STOPPING
  		);

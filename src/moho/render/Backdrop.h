@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "scfa/gal/backends/common/RenderScale.h"
+
 // Added in our engine implementation: the backdrop mode. The in-game launcher shows a battle behind its pages
 // (data/scfa/modules/lua/ui/launcher/battle.lua); drawn as a game, at the window's size and as many frames as vsync
 // allows, it kept a graphics card as busy as a real game while the player only read the launcher. While the launcher
@@ -40,6 +42,9 @@ namespace moho
 
   /** @brief Reads the size REN_SetPictureSize set last: both sides, or `0, 0` where it was given less than two. */
   void REN_GetPictureSize(int* width, int* height);
+
+  /** @brief That size as a share of a window of this size; 1 without one. */
+  [[nodiscard]] scfa::gal::PictureSizeShare REN_PictureShare(int windowWidth, int windowHeight);
 
   /**
    * @brief The share of each side a view is drawn at: `ren_RenderScale`, or backdrop mode's when that is smaller.

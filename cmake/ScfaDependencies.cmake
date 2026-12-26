@@ -26,21 +26,20 @@
 #
 # SCFA_DEPENDENCIES_ONLY, a list of names (dxsdk for the DirectX SDK), limits a run to those;
 # the Linux build (cmake/ScfaPosix.cmake) names its own list. For example:
-#   cmake -DSCFA_DEPENDENCIES_ONLY="zlib-1.2.3;monocypher" -P cmake/ScfaDependencies.cmake
+#   cmake -DSCFA_DEPENDENCIES_ONLY="zlib;monocypher" -P cmake/ScfaDependencies.cmake
 # A run without it takes what Windows needs, and with SCFA_DEPENDENCIES_OF_ALL=ON also what only Linux, macOS and Android
 # do. SCFA_DEPENDENCIES_BUT, such a list too, leaves those out.
 #
-# FFmpeg (dependencies/ffmpeg, Draiget/ffmpeg-mirror) is the unmodified source of its release
-# with a faf/ CMake build; src/CMakeLists.txt compiles it into static libraries
-# (see docs/graphics/SCFA_SFD_COMPATIBILITY.md).
+# FFmpeg, whose sources nobody changes, is not in dependencies/ but once for all checkouts (cmake/ScfaSources.cmake).
 
 if(CMAKE_SCRIPT_MODE_FILE)
-  cmake_minimum_required(VERSION 3.25)  # standalone (cmake -P): no project policies yet
+  include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaLegacyNames.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaDownloads.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGitVariables.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaLibraryFolder.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaSources.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaTools.cmake")
 
 get_filename_component(_scfa_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
@@ -453,6 +452,84 @@ function(scfa_dependency_download name)
   _scfa_download_tree(${name})
 endfunction()
 
+# Sets <out> to whether dependencies/<name> is only what an earlier commit had there as a submodule: git leaves its files
+# when a checkout goes on to a commit without it, and shows them as new ones then. Its repository stays in .git/modules,
+# from which git brings the files back for an earlier commit. With a change in it, it is not: that may be somebody's work.
+function(_scfa_former_submodule out name)
+  set(${out} OFF PARENT_SCOPE)
+  set(dir "${SCFA_DEPENDENCIES_DIR}/${name}")
+  if(NOT EXISTS "${dir}/.git" OR IS_DIRECTORY "${dir}/.git")
+    return()
+  endif()
+  file(STRINGS "${dir}/.git" text LIMIT_COUNT 1)
+  if(NOT text MATCHES "^gitdir: .*/modules/dependencies/${name}$")
+    return()
+  endif()
+  # Empty when the checkout around it has no submodule there now. Not with _scfa_git, which hides that checkout from git.
+  execute_process(COMMAND "${SCFA_GIT}" -C "${dir}" rev-parse --show-superproject-working-tree
+    RESULT_VARIABLE failed OUTPUT_VARIABLE around ERROR_QUIET)
+  if(failed OR NOT around STREQUAL "")
+    return()
+  endif()
+  _scfa_git("${dir}" failed status --porcelain)
+  if(NOT failed AND _scfa_git_output STREQUAL "")
+    set(${out} ON PARENT_SCOPE)
+  endif()
+endfunction()
+
+# Brings the sources of the library <name>, which no patch changes, to where scfa_source_folder says.
+function(scfa_dependency_source name)
+  if((SCFA_DEPENDENCIES_ONLY AND NOT name IN_LIST SCFA_DEPENDENCIES_ONLY) OR name IN_LIST SCFA_DEPENDENCIES_BUT)
+    return()
+  endif()
+  _scfa_former_submodule(_former ${name})
+  if(_former)
+    _scfa_note_missing(${name})
+    message(STATUS "Dependencies: dependencies/${name} of an earlier commit goes")
+    _scfa_delete_tree("${SCFA_DEPENDENCIES_DIR}/${name}")
+  endif()
+  scfa_library_of(_library ${name})
+  scfa_source_folder(_folder ${name} _entry)
+  if(_entry)
+    scfa_cache_use("source-${name}" "${_entry}")
+  endif()
+  if(EXISTS "${_folder}/.scfa-download")
+    return()
+  endif()
+  _scfa_note_missing(${name})
+  scfa_use_download(${name} "${_library_FILE}" "${_library_SHA256}")
+  get_filename_component(_place "${_folder}" DIRECTORY)
+  if(_entry)
+    scfa_cache_lock("${_entry}")
+  endif()
+  if(NOT EXISTS "${_folder}/.scfa-download") # another checkout can have made it meanwhile
+    set(_made "")
+    if(_entry)
+      scfa_cache_begin(_made "${_entry}")
+    endif()
+    if(NOT _made)
+      string(REGEX REPLACE "/([^/]+)$" "/.\\1" _made "${_place}")
+      file(REMOVE_RECURSE "${_made}" "${_place}")
+    endif()
+    file(MAKE_DIRECTORY "${_made}")
+    _scfa_unpack("${_made}/unpacked" "${_library_FILE}" "${_library_SHA256}" "" "" ${_library_URLS})
+    file(RENAME "${_made}/unpacked/${_library_FOLDER}" "${_made}/${name}")
+    file(REMOVE_RECURSE "${_made}/unpacked")
+    file(WRITE "${_made}/${name}/.scfa-download" "${_library_SHA256}\n") # builds look at it (cmake/ScfaBuildOnce.cmake)
+    if(_entry)
+      scfa_cache_finish(_failed "${_entry}")
+      if(_failed)
+        message(FATAL_ERROR "Dependencies: the shared cache does not take ${name}: ${_failed}")
+      endif()
+    else()
+      file(RENAME "${_made}" "${_place}")
+    endif()
+  endif()
+  if(_entry)
+    scfa_cache_unlock("${_entry}")
+  endif()
+endfunction()
+
 # --- DirectX SDK (June 2010) -----------------------------------------------------------
 # An installed SDK is used as it is. Only when none is found, or the one found is not
 # June 2010 (D3DX_SDK_VERSION 43), are its Include and Lib folders extracted from
@@ -530,11 +607,11 @@ function(_scfa_dependencies)
   scfa_library_folder(_folder zstd zstd SCFA_ZSTD_DIR)
   scfa_library_folder(_folder googletest googletest SCFA_GTEST_DIR)
   scfa_dependency_dxsdk()
-  scfa_dependency_submodule(zlib-1.2.3)
+  scfa_dependency_submodule(zlib)
   scfa_dependency_submodule(FX11)
   scfa_dependency_submodule(vulkan)
-  scfa_dependency_submodule(ffmpeg)
   scfa_dependency_download(dxc)
+  scfa_dependency_source(ffmpeg)
   scfa_dependency_download(libjuice)
   scfa_dependency_download(libplum)
   scfa_dependency_download(libdatachannel)
@@ -579,7 +656,6 @@ function(_scfa_dependencies)
     scfa_dependency_download(googletest)
   endif()
 
-  scfa_dependency_patches(zlib-1.2.3 submodule)
   scfa_dependency_patches(libplum download)
   scfa_dependency_patches(libjuice download)
   scfa_dependency_patches(libdatachannel download)
@@ -608,7 +684,7 @@ endfunction()
 # fails instead of waiting when another process writes it.
 function(_scfa_init_submodules)
   set(names ${ARGN})
-  list(FILTER names INCLUDE REGEX "^(zlib-1\\.2\\.3|FX11|vulkan|ffmpeg)$")
+  list(FILTER names INCLUDE REGEX "^(zlib|FX11|vulkan)$")
   _scfa_git("${_scfa_root}" failed rev-parse --git-common-dir)
   if(names AND NOT failed)
     _scfa_git_path(common "${_scfa_root}" "${_scfa_git_output}")

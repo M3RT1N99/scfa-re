@@ -147,6 +147,9 @@ namespace moho
     /** Whether `ren_Hdr` is on and the last device it was tried on could draw it. */
     [[nodiscard]] bool Runs() const noexcept;
 
+    /** Whether a device can draw the world into a floating-point frame (`ren_Hdr`): asks only, and makes nothing. */
+    [[nodiscard]] static bool DeviceCanDraw(scfa::gal::Device& device);
+
   private:
     [[nodiscard]] bool IsSupported();
     [[nodiscard]] bool EnsureTargets(int width, int height);

@@ -240,6 +240,21 @@ local function ScfaClassDefaults()
     end
 end
 
+-- Whether a profile filled for the class holds in `value` what the game put there: the class's start now, or the one of an
+-- earlier version (DeviceClass.cpp, kFormerStarts).
+local function ScfaIsStart(states, class, value)
+    value = tostring(value)
+    if value == states[class] then
+        return true
+    end
+    for _, former in states.former[class] or {} do
+        if value == former then
+            return true
+        end
+    end
+    return false
+end
+
 local function ScfaFollowDeviceClass(current)
     local filledFor = Prefs.GetFromCurrentProfile(scfaDeviceClassField)
     if filledFor == scfaDevice.class then
@@ -249,7 +264,7 @@ local function ScfaFollowDeviceClass(current)
     local changed = ''
     for key, states in scfaDevice.options do
         local state = states[scfaDevice.class]
-        if states[filledFor] ~= state and tostring(current[key]) == states[filledFor] then
+        if states[filledFor] ~= state and ScfaIsStart(states, filledFor, current[key]) then
             current[key] = ScfaStoredKey(state)
             changed = changed .. ' ' .. key
         end
@@ -306,6 +321,19 @@ do
                         end
                     end
                     video.items = kept
+                end
+            end
+            if info.api ~= '' and info.api == syncedApi then
+                -- A state can say what it gives in the window as it is now (Render resolution's Default).
+                for _, feature in info.features do
+                    local item = optionItemMap[feature.key]
+                    if item and item.renderFeature and item.custom and item.custom.states then
+                        for index, state in feature.states do
+                            if item.custom.states[index] then
+                                item.custom.states[index].text = state.text
+                            end
+                        end
+                    end
                 end
             end
             if info.api ~= '' and info.api ~= syncedApi then

@@ -69,6 +69,7 @@
 #include "remote/wire/EntityFrame.h"
 #include "remote/wire/LuaSyncLane.h"
 #include "remote/wire/PathLane.h"
+#include "remote/client/FirstTargets.h"
 #include "remote/client/GuessRoute.h"
 #include "remote/client/PredictMotion.h"
 #include "remote/client/SyncRebuilder.h"
@@ -295,7 +296,8 @@ namespace
     double breakAllianceAt = -1.0;
     std::string spawn;     // issue #795: <blueprint>:<count>,... spawned beside the probe's commander (needs cheats on)
     double spawnAt = -1.0; // when (default 3 s with --spawn)
-    double damageAt = -1.0; // changes a kept record on purpose (WPR.31), which the server's next check should catch
+    bool spawnInTrees = false; // --spawn-in-trees 1: there, not beside the commander (needs --rebuild)
+    double damageAt = -1.0;    // changes a kept record on purpose (WPR.31), which the server's next check should catch
     std::vector<double> scalesAt; // times (s, comma-separated) to list the scale of each non-unit entity in the view
     bool scalesUnits = false;     // `--scales-units`: units too
     double selfDestructAt = -1.0; // FAF's SelfDestruct of every own unit but the commander, to leave wrecks
@@ -317,10 +319,12 @@ namespace
     bool predictPaths = true; // issue #795: the server's routes go into the prediction (0: they don't, to compare)
     bool predictGuess = true; // issue #795: the client's guessed route for an order (GuessRoute.h; 0: straight)
     bool air = false;         // --air 1: the group ordered is the player's aircraft (their flight, for S rows)
-    std::string orderKind;    // --order-kind move|patrol|attack: the order given (to a ground point); empty: move
+    bool predictFirst = true; // what an engineer reclaims first on an attack-move or a patrol (FirstTargets.h; 0: not)
+    std::string
+      orderKind; // --order-kind move|patrol|attack|attack-move: the order given (to a ground point); empty: move
     float orderStep = 8.0f;   // --order-step <units>: how far beside the unit a repeated order's point lies
     bool orderDetour = false; // issue #795: the single order goes to a nearby point whose way bends at once
-    int orderForm = 0;        // --order-form: 1 the group's order carries a formation, 2 and is a formation move
+    int orderForm = 0;        // --order-form: 1 the group's order carries a formation, 2 and is a formation order
     int orderGroup = 1;       // issue #795: the single order moves up to this many of the player's own land units
     // Issue #795: several predictions of the same game side by side, comma-separated, each a name of letters: p the
     // server's routes, g the guessed route, f routes only while followed (SPredictConfig::routeWhileFollowed), h steps
@@ -569,6 +573,8 @@ namespace
         if (out.spawnAt < 0.0) {
           out.spawnAt = 3.0;
         }
+      } else if (name == "--spawn-in-trees") {
+        out.spawnInTrees = std::atoi(value) != 0;
       } else if (name == "--spawn-at") {
         out.spawnAt = Argument(value);
       } else if (name == "--break-alliance-at") {
@@ -635,6 +641,8 @@ namespace
         out.predictPaths = std::atoi(value) != 0;
       } else if (name == "--predict-guess") {
         out.predictGuess = std::atoi(value) != 0;
+      } else if (name == "--predict-first") {
+        out.predictFirst = std::atoi(value) != 0;
       } else if (name == "--air") {
         out.air = std::atoi(value) != 0;
       } else if (name == "--order-kind") {
@@ -1727,8 +1735,8 @@ int main(
       "[--host-effects]] [--orders <schedule> [--order-log <csv>] [--beat-log <csv>]] [--predict <csv> "
       "[--predict-depth <beats>] [--predict-paths 0|1] [--predict-guess 0|1] [--order-detour 0|1] [--order-group <n>] "
       "[--predict-variants <p|g|f|h|n>,...] [--reorders <s>:<dx>:<dz>,...] [--stop-after <s>] "
-      "[--order-kind move|patrol|attack] [--order-step <units>] [--air 0|1] "
-      "[--spawn <bp>:<n>,... [--spawn-at <s>]]]"
+      "[--order-kind move|patrol|attack|attack-move] [--predict-first 0|1] [--order-step <units>] [--air 0|1] "
+      "[--spawn <bp>:<n>[@<army>],... [--spawn-at <s>] [--spawn-in-trees 0|1]]]"
     );
     return 3;
   }
@@ -3073,8 +3081,40 @@ int main(
       if (const auto* const commander = OwnUnit(views); commander != nullptr) {
         options.spawnAt = -1.0;
         const auto quantizer = scfa::remote::wire::SPositionQuantizer::ForMap(views.mapX, views.mapZ);
-        const float x = quantizer.x.Decode(commander->position[0]);
-        const float z = quantizer.z.Decode(commander->position[2]);
+        float x = quantizer.x.Decode(commander->position[0]);
+        float z = quantizer.z.Decode(commander->position[2]);
+        if (options.spawnInTrees && rebuild.Rebuilder() != nullptr) {
+          // Where the most reclaimable props stand within 5 units, up to 120 units from the commander: engineers there
+          // have something in reach whichever way they are sent.
+          std::vector<std::array<float, 2>> props;
+          for (const auto& at : scfa::remote::client::ReclaimableHeld(*rebuild.Rebuilder(), rebuild.Map(), {}, -1)) {
+            if (std::hypot(at.x - x, at.z - z) <= 120.0f) {
+              props.push_back({at.x, at.z});
+            }
+          }
+          std::size_t most = 0;
+          std::array<float, 2> best{x, z};
+          for (const std::array<float, 2>& at : props) {
+            const auto beside = static_cast<std::size_t>(std::ranges::count_if(props, [&at](const auto& other) {
+              return std::hypot(other[0] - at[0], other[1] - at[1]) <= 5.0f;
+            }));
+            if (beside > most) {
+              most = beside;
+              best = at;
+            }
+          }
+          std::println(
+            "probe {}: --spawn-in-trees: ({:.1f}, {:.1f}), {} of {} reclaimable props within 5 units",
+            options.uid,
+            best[0],
+            best[1],
+            most,
+            props.size()
+          );
+          // Undoes the offset of the first row below.
+          x = best[0] - (best[0] < views.mapX * 0.5f ? 8.0f : -8.0f);
+          z = best[1] - (best[1] < views.mapZ * 0.5f ? 4.0f : -4.0f);
+        }
         std::size_t start = 0;
         int row = 0;
         while (start < options.spawn.size()) {
@@ -3085,13 +3125,16 @@ int main(
           const std::size_t colon = entry.find(':');
           const std::string blueprint = entry.substr(0, colon);
           const int count = colon == std::string::npos ? 1 : std::max(1, std::atoi(entry.c_str() + colon + 1u));
+          // "@<army>" after the count: that army's (an enemy to meet), not this seat's.
+          const std::size_t of = entry.find('@');
+          const std::int32_t owner = of == std::string::npos ? views.army : std::atoi(entry.c_str() + of + 1u);
           // In rows 6 units apart beside the commander, away from the map's nearer edge.
           const float spawnX = x + (x < views.mapX * 0.5f ? 8.0f : -8.0f);
           const float spawnZ = z + (z < views.mapZ * 0.5f ? 1.0f : -1.0f) * (4.0f + 6.0f * static_cast<float>(row++));
           SendCommand(
             link,
             static_cast<std::uint8_t>(moho::ECmdStreamOp::CMDST_LuaSimCallback),
-            SpawnPayload(views.army, blueprint, count, spawnX, spawnZ)
+            SpawnPayload(owner, blueprint, count, spawnX, spawnZ)
           );
           std::println(
             "probe {}: {:.1f} s: asked to spawn {} {} at ({:.1f}, {:.1f}); FAF refuses it unless cheats are on",
@@ -3398,11 +3441,18 @@ int main(
         // as the game client tells it (`CNetworkSimDriver::IssueCommand`).
         // --order-form: a group's move as the game sends it: with a formation (1), and as a formation move (2).
         const bool inFormation = options.orderForm > 0 && watch.group.size() > 1;
-        const moho::EUnitCommandType orderType = options.orderKind == "patrol"
-          ? moho::EUnitCommandType::UNITCOMMAND_Patrol
-          : options.orderKind == "attack"         ? moho::EUnitCommandType::UNITCOMMAND_Attack
-          : inFormation && options.orderForm >= 2 ? moho::EUnitCommandType::UNITCOMMAND_FormMove
-                                                  : moho::EUnitCommandType::UNITCOMMAND_Move;
+        const bool asFormation = inFormation && options.orderForm >= 2;
+        moho::EUnitCommandType orderType =
+          asFormation ? moho::EUnitCommandType::UNITCOMMAND_FormMove : moho::EUnitCommandType::UNITCOMMAND_Move;
+        if (options.orderKind == "patrol") {
+          orderType =
+            asFormation ? moho::EUnitCommandType::UNITCOMMAND_FormPatrol : moho::EUnitCommandType::UNITCOMMAND_Patrol;
+        } else if (options.orderKind == "attack-move") {
+          orderType = asFormation ? moho::EUnitCommandType::UNITCOMMAND_FormAggressiveMove
+                                  : moho::EUnitCommandType::UNITCOMMAND_AggressiveMove;
+        } else if (options.orderKind == "attack") {
+          orderType = moho::EUnitCommandType::UNITCOMMAND_Attack;
+        }
         const float formHeading =
           std::atan2(targetX - quantizer.x.Decode(unit->position[0]), targetZ - quantizer.z.Decode(unit->position[2]));
         SendCommand(
@@ -3416,8 +3466,9 @@ int main(
           scfa::remote::client::COwnUnitPredictor::SSentCommand move;
           move.approach = scfa::remote::client::IsApproachOrder(orderType);
           move.move = !move.approach;
-          move.guess = orderType == moho::EUnitCommandType::UNITCOMMAND_Patrol;
-          move.inFormation = orderType == moho::EUnitCommandType::UNITCOMMAND_FormMove;
+          move.guess = options.orderKind == "patrol";
+          move.engages = options.orderKind == "attack-move";
+          move.inFormation = asFormation && !move.approach;
           move.ids = watch.group;
           if (move.approach) {
             for (const std::uint32_t id : watch.group) {
@@ -3432,6 +3483,40 @@ int main(
           }
           move.x = targetX;
           move.z = targetZ;
+          if (options.predictFirst && rebuild.Rebuilder() != nullptr) {
+            const std::span<const scfa::remote::wire::SArmyRecord> armies = rebuild.Armies();
+            const auto began = std::chrono::steady_clock::now();
+            scfa::remote::client::FillFirstTargets(
+              *rebuild.Rebuilder(), rebuild.Map(), armies, views.army, orderType, move
+            );
+            const std::chrono::duration<double, std::micro> took = std::chrono::steady_clock::now() - began;
+            const auto held =
+              scfa::remote::client::ReclaimableHeld(*rebuild.Rebuilder(), rebuild.Map(), armies, views.army);
+            std::println(
+              "probe {}: first targets: {} of {} unit(s), {} reclaimable held, {:.0f} us",
+              options.uid,
+              std::ranges::count_if(
+                move.first,
+                [](const auto& first) {
+              return first.has_value();
+            }
+              ),
+              move.ids.size(),
+              held.size(),
+              took.count()
+            );
+            if (views.army >= 0 && static_cast<std::size_t>(views.army) < armies.size()) {
+              const auto& own = armies[static_cast<std::size_t>(views.army)];
+              std::println(
+                "probe {}: stores: energy {:.0f} of {}, mass {:.0f} of {}",
+                options.uid,
+                own.economy[0],
+                own.maxStorage[0],
+                own.economy[1],
+                own.maxStorage[1]
+              );
+            }
+          }
           move.expectedBeat = static_cast<std::int32_t>(views.frame.beat) + predictLead();
           for (SPredictVariant& variant : variants) {
             variant.predictor->OnCommandSent(move);

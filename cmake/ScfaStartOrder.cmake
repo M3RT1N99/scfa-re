@@ -17,7 +17,7 @@
 #     also compares with the link turned round, and fails when it finds no difference.
 #   To change it: another linker needs its own way to be asked in scfa_start_order.
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 # Sets <out> to the files (Name.cpp) whose static initializers <program> runs, in that order. The linker's <map> names
 # them. That of Apple's linker does not, so there Apple's own tool reads the program. An object that the linker made of
@@ -163,7 +163,7 @@ endif()
 
 # ---- The look at one program ----
 
-cmake_minimum_required(VERSION 3.25) # a script has none from the project
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 file(STRINGS "${BUILD}/build.ninja" linked REGEX "^build .*: CXX_(EXECUTABLE|SHARED_LIBRARY)_LINKER__${TARGET}_")
 string(REGEX REPLACE " [|] .*$" "" linked "${linked}")
 string(REPLACE " " ";" linked "${linked}")

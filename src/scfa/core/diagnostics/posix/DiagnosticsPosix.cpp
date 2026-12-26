@@ -827,6 +827,8 @@ namespace scfa::diag
     return false;
   }
 
+  void ClearWatches() {}
+
   void InstallProbeWatchHandler() {}
 
   void WriteProbeWatchSection(

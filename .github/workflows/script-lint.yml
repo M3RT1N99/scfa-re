@@ -37,6 +37,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: git update-ref refs/worktree/scfa-master "$BEFORE"
+      - uses: $/.github/actions/tools
       - id: kinds
         run: |
           kinds=$(sh ./scfa check --kinds)
@@ -61,4 +62,5 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: git update-ref refs/worktree/scfa-master "$BEFORE"
+      - uses: $/.github/actions/tools
       - run: sh ./scfa check script-lint

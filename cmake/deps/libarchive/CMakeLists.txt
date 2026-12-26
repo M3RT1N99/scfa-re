@@ -2,7 +2,7 @@
 # of Forged Alliance's files (src/update/FaArchiveAndroid.cpp): zip (Zip64 too), rar (RAR 4 and 5), 7z and tar, the
 # last also gzip- or xz-compressed. dependencies/libarchive is the release archive,
 # its row in cmake/settings/tools.cmake. Only what reading those takes, with scfa_archive_config.h in place of the configure
-# step. zlib is the device's own (the NDK's libz), kept current for archives from anywhere, not the engine's zlib123
+# step. zlib is the device's own (the NDK's libz), kept current for archives from anywhere, not the engine's scfa_zlib
 # (zlib); liblzma is scfa_lzma (cmake/deps/xz).
 
 set(SCFA_LIBARCHIVE_DIR "${SCFA_DEPENDENCIES_DIR}/libarchive" CACHE PATH "Where the libarchive release is unpacked")

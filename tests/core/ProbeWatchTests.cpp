@@ -17,8 +17,10 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <future>
 #include <regex>
 #include <string>
+#include <thread>
 
 namespace
 {
@@ -82,9 +84,39 @@ namespace
     }
     return EXCEPTION_CONTINUE_SEARCH;
   }
+
+  /** Whether a debug register of the thread is on; only another thread can read them. */
+  bool AnyWatchIsOn(
+    const DWORD watchedThread = ::GetCurrentThreadId()
+  )
+  {
+    CONTEXT context{};
+    context.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+    BOOL read = FALSE;
+    std::thread([&] {
+      const HANDLE thread = ::OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, watchedThread);
+      if (thread != nullptr && ::SuspendThread(thread) != static_cast<DWORD>(-1)) {
+        read = ::GetThreadContext(thread, &context);
+        (void)::ResumeThread(thread);
+      }
+      (void)::CloseHandle(thread);
+    }).join();
+    EXPECT_NE(read, FALSE);
+    return (context.Dr7 & 0xFF) != 0;
+  }
+
+  /** A watch left on would stop whatever uses its memory after the test. */
+  struct ProbeWatch : testing::Test
+  {
+    void TearDown() override
+    {
+      scfa::diag::ClearWatches();
+      EXPECT_FALSE(AnyWatchIsOn());
+    }
+  };
 } // namespace
 
-TEST(
+TEST_F(
   ProbeWatch,
   SpecsItCannotArmAreTurnedDown
 )
@@ -100,7 +132,7 @@ TEST(
   EXPECT_FALSE(scfa::diag::ParseFadepProbeRequest("something else"));
 }
 
-TEST(
+TEST_F(
   ProbeWatch,
   AWatchReportsTheWrite
 )
@@ -110,6 +142,7 @@ TEST(
   // The watch, armed the way a FADeepProbe request from Lua arms it, by an address inside the watched dword.
   const std::uintptr_t watched = reinterpret_cast<std::uintptr_t>(&gPair.watched);
   ASSERT_TRUE(scfa::diag::ParseFadepProbeRequest(("FADeepProbe watchaddr " + Hex(watched + 1)).c_str()));
+  EXPECT_TRUE(AnyWatchIsOn());
   gPair.watched = 0x42;
   reinterpret_cast<volatile std::uint8_t*>(&gPair.watched)[3] = 1; // the last byte it covers
   gPair.behind = 8;                                                // not covered
@@ -123,8 +156,33 @@ TEST(
   EXPECT_TRUE(std::regex_search(log, std::regex(line + "value 1000042, report 2\n"))) << section;
 }
 
+// A request it cannot arm still replaces the watches before it, on the other threads as well.
+TEST_F(
+  ProbeWatch,
+  ARequestThatArmsNothingTakesTheOldWatchOffEveryThread
+)
+{
+  std::promise<DWORD> started;
+  std::promise<void> end;
+  std::thread other([&] {
+    started.set_value(::GetCurrentThreadId());
+    end.get_future().wait();
+  });
+  const DWORD otherId = started.get_future().get();
+
+  EXPECT_TRUE(scfa::diag::ParseWatchSpec(Hex(reinterpret_cast<std::uintptr_t>(&gPair.watched)).c_str()));
+  EXPECT_TRUE(AnyWatchIsOn());
+  EXPECT_TRUE(AnyWatchIsOn(otherId));
+  EXPECT_FALSE(scfa::diag::ParseWatchSpec(","));
+  EXPECT_FALSE(AnyWatchIsOn());
+  EXPECT_FALSE(AnyWatchIsOn(otherId));
+
+  end.set_value();
+  other.join();
+}
+
 // Each of the four debug registers covers its own 4 bytes and nothing behind them.
-TEST(
+TEST_F(
   ProbeWatch,
   FourWatchesEachCoverTheirOwnBytes
 )
@@ -150,7 +208,7 @@ TEST(
 }
 
 // An offset from an address that is no multiple of 4: the start of the watch lies before that address.
-TEST(
+TEST_F(
   ProbeWatch,
   AWatchThatStartsBeforeItsBaseIsNamedByItsAddress
 )
@@ -166,7 +224,7 @@ TEST(
 }
 
 // Memory that goes away between the write and its report: the report shows 0, and the program goes on.
-TEST(
+TEST_F(
   ProbeWatch,
   AReportOnMemoryThatIsGoneDoesNotCrash
 )
@@ -188,14 +246,17 @@ TEST(
 }
 
 // The game's own end-to-end check (/crashtest watch): arms a watch on a local and writes it.
-TEST(
+TEST_F(
   ProbeWatch,
   SelfTestRunsThroughTheWholeWatchPath
 )
 {
   scfa::diag::InstallProbeWatchHandler();
   scfa::diag::ProbeWatchSelfTest();
-  EXPECT_NE(Section().find("selftest: wrote, scratch=42"), std::string::npos) << Section();
+  EXPECT_FALSE(AnyWatchIsOn()) << "the self-test left its watch on a stack slot that other code uses now";
+  const std::string section = Section();
+  EXPECT_NE(section.find("selftest: wrote, scratch=42"), std::string::npos) << section;
+  EXPECT_NE(section.find("value 42, report 1", section.rfind("selftest: writing 0x42")), std::string::npos) << section;
 }
 
 #endif

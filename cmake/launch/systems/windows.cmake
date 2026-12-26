@@ -53,11 +53,43 @@ include("${CMAKE_CURRENT_LIST_DIR}/../wsl.cmake")
 # The bytes of a block that SCFA_FILE_STATUS counts: Cygwin's, from which Git's programs come.
 set(SCFA_FILE_BLOCK 1024)
 
+# The rows of cmake/settings/tools.cmake that a command fetches here and not elsewhere.
+set(SCFA_TOOLS_OF_SYSTEM "WINDOWS llvm")
+
 # The programs no build can do without.
 set(SCFA_BUILD_NEEDS ninja git)
 set(SCFA_MORE_NEEDS bash du)
 set(SCFA_NEEDED_FOR_bash "needed by `test coverage`")
 set(SCFA_NEEDED_FOR_du "needed by `clean`, which shows no sizes without it")
+
+# Sets <out> to the version of LLVM that a build here would take, "" without one.
+function(scfa_system_llvm out)
+  set(root "C:/Program Files/LLVM") # as in cmake/toolchains/clang-cl-common.cmake
+  if(DEFINED ENV{LLVM_ROOT})
+    set(root "$ENV{LLVM_ROOT}")
+  endif()
+  execute_process(COMMAND "${root}/bin/clang-cl.exe" --version OUTPUT_VARIABLE banner ERROR_QUIET RESULT_VARIABLE none)
+  scfa_clang_version(version "${banner}")
+  set(${out} "${version}" PARENT_SCOPE)
+endfunction()
+
+# `fetch` in a terminal: Visual Studio's own installer asks for an administrator, so it starts only when somebody says so.
+function(scfa_system_fetch)
+  set(installer "$ENV{ProgramFiles\(x86\)}/Microsoft Visual Studio/Installer")
+  if(NOT EXISTS "${installer}/vswhere.exe" OR NOT EXISTS "${installer}/setup.exe")
+    return()
+  endif()
+  execute_process(COMMAND "${installer}/vswhere.exe" -latest -products * -property installationPath
+    OUTPUT_VARIABLE studio OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(studio STREQUAL "")
+    return()
+  endif()
+  execute_process(COMMAND choice /C YN /M "Update Visual Studio too? Windows asks for an administrator"
+    RESULT_VARIABLE answer)
+  if(answer EQUAL 1)
+    execute_process(COMMAND "${installer}/setup.exe" update --installPath "${studio}" --passive --norestart)
+  endif()
+endfunction()
 
 # ---- Programs ----
 
@@ -110,9 +142,11 @@ function(scfa_install_command program out)
   set(id_node OpenJS.NodeJS.LTS)
   set(id_cargo Rustlang.Rustup)
   set(id_lldb LLVM.LLVM)
-  set(id_python Python.Python.3.14)
+  scfa_tool_of(python ALL python RELEASE)
+  string(REGEX MATCH "^[0-9]+[.][0-9]+" python "${python}") # winget has a program for each
+  set(id_python Python.Python.${python})
   set(id_pwsh Microsoft.PowerShell)
-  set(id_python3 Python.Python.3.14)
+  set(id_python3 Python.Python.${python})
   set(id_uv astral-sh.uv)
   if(program MATCHES "^(numpy|pillow)$")
     set(${out} "python -m pip install --upgrade ${program}" PARENT_SCOPE)
@@ -211,7 +245,8 @@ function(scfa_system_health)
   execute_process(COMMAND python -c "import sys; print(sys.maxsize)" OUTPUT_VARIABLE largest ERROR_QUIET
     OUTPUT_STRIP_TRAILING_WHITESPACE)
   if(largest STREQUAL "2147483647")
-    scfa_report(warning "python is a 32-bit one: `perf` needs one of 64 bits" "winget install --exact --id Python.Python.3.14")
+    scfa_install_command(python install)
+    scfa_report(warning "python is a 32-bit one: `perf` needs one of 64 bits" "${install}")
   endif()
   scfa_wsl_lacks(lacks _)
   if(lacks)

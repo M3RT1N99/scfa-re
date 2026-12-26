@@ -2,7 +2,7 @@
   "version": "next",
   "date": "2026-12-26",
   "previous": "2026.12.005",
-  "commit": "f9b5109c167b6e2dca1d9ff4e5395742c0235d5a",
+  "commit": "caf7e25fb6540eda909e81636ac1d57965511159",
   "areas": [
     {
       "name": "Speed",
@@ -34,6 +34,21 @@
       ]
     },
     {
+      "name": "Gameplay",
+      "entries": [
+        {
+          "type": "new",
+          "text": "New lobby option Build From Range: engineers build from as far away as they can reach, and stop where they reach the most of what they have queued, so they drive less. Every player needs this engine.",
+          "commits": [
+            "2bb3896e5"
+          ],
+          "pulls": [
+            1158
+          ]
+        }
+      ]
+    },
+    {
       "name": "Interface",
       "entries": [
         {
@@ -49,6 +64,26 @@
           "commits": [
             "964b4ab55"
           ]
+        },
+        {
+          "type": "fixed",
+          "text": "Fixed the loading screen and fitted glass dialog borders overlapping the map preview on Android and small screens.",
+          "commits": [
+            "ec9f1f85f"
+          ],
+          "pulls": [
+            1163
+          ]
+        },
+        {
+          "type": "new",
+          "text": "Touch scrolling in menus, lists, the lobby chat and in-game windows follows your finger smoothly and glides on, and the launcher's scroll bars no longer cover the rows.",
+          "commits": [
+            "ac01048d8"
+          ],
+          "pulls": [
+            1162
+          ]
         }
       ]
     },
@@ -60,6 +95,26 @@
           "text": "The launcher has a \"Report a bug\" button that sends your description with the logs and the last crash, no account needed; after a crash it offers to send the report.",
           "commits": [
             "fc0f51dcf"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Playing a co-op campaign mission alone no longer spawns three extra allied commanders.",
+          "commits": [
+            "be2e4bb6d"
+          ],
+          "pulls": [
+            1157
+          ]
+        },
+        {
+          "type": "new",
+          "text": "Co-op, tutorials and Nomads download their missing game files by themselves when you are signed in to FAF (on Android: co-op), and long messages on the co-op page are no longer cut off.",
+          "commits": [
+            "5ea917a57"
+          ],
+          "pulls": [
+            1164
           ]
         }
       ]
@@ -85,6 +140,26 @@
           "commits": [
             "99b189b62"
           ]
+        },
+        {
+          "type": "new",
+          "text": "Above Full HD, a profile without a saved Render resolution, as each new one, draws the 3D view at 75% of each side, but not under Full HD; Options > Video has it as Default.",
+          "commits": [
+            "b9b015a81"
+          ],
+          "pulls": [
+            949
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Range rings no longer become overly thick when Render Scale is below 100%.",
+          "commits": [
+            "5ce54fe80"
+          ],
+          "pulls": [
+            1160
+          ]
         }
       ]
     },
@@ -96,6 +171,13 @@
           "text": "Server lobbies have a new option, Spectator Delay: spectators watch 10 minutes behind unless changed.",
           "commits": [
             "650bb4938"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "In games on a server, engineers that are reclaiming no longer slide away and back when you give them an attack-move.",
+          "commits": [
+            "caf7e25fb"
           ]
         }
       ]
@@ -113,11 +195,26 @@
       ]
     },
     {
+      "name": "Linux, macOS and Android",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "On Windows, the picture no longer stands still for seconds when it needs a file that is still loading in the background on a busy computer.",
+          "commits": [
+            "325c0ba2a"
+          ],
+          "pulls": [
+            1156
+          ]
+        }
+      ]
+    },
+    {
       "name": "Lua API and mods",
       "entries": [
         {
           "type": "new",
-          "text": "**4 new Lua functions** for mods and interface scripts: `CMauiControl:SetDrawApart`, `FafLibrary_BugReportInfo`, `FafLibrary_SendBugReport`, `FafLibrary_ShowBugReports`. [What each one does](https://github.com/Draiget/scfa-re/blob/master/docs/reference/lua-added.md).",
+          "text": "**6 new Lua functions** for mods and interface scripts: `CMauiControl:SetDrawApart`, `FafGameFiles_InstallMod`, `FafLibrary_BugReportInfo`, `FafLibrary_SendBugReport`, `FafLibrary_ShowBugReports`, `Touch_SetMenuBoxes`. [What each one does](https://github.com/Draiget/scfa-re/blob/master/docs/reference/lua-added.md).",
           "made": "lua"
         },
         {
@@ -150,6 +247,16 @@
           "text": "On Linux, a crash that damaged the game's memory now leaves a crash report.",
           "commits": [
             "f9b5109c1"
+          ]
+        },
+        {
+          "type": "changed",
+          "text": "The game is built with the newest versions of its compiler and libraries on every system.",
+          "commits": [
+            "c253a7dcf"
+          ],
+          "pulls": [
+            1147
           ]
         }
       ]

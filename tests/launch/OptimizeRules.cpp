@@ -746,7 +746,7 @@ namespace
     "it computes on the x87 unit",
     "it has a profile of its own",
     "it is for ARM64 only",
-    "it warns about LLVM 18's library that writes the counts, stripped like the C++ one, and a warning stops the link",
+    "it warns about LLVM's library that writes the counts, stripped like the C++ one, and a warning stops the link",
     "lld-link sees it in the objects",
     "none is recorded, and the 64-bit one does not fit",
     "only Android's programs for the checks have a static C library",

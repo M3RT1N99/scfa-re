@@ -42,7 +42,8 @@ if(SCFA_PLATFORM_ANDROID)
     BINARY_DIR "${_scfa_pack_zip_host}"
     DOWNLOAD_COMMAND ""
     UPDATE_COMMAND ""
-    CMAKE_ARGS -DCMAKE_BUILD_TYPE=Release
+    # Nothing is installed. The prefix is named because from CMake 4.5 on it has to be (its policy CMP0225).
+    CMAKE_ARGS -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>"
     INSTALL_COMMAND ""
     BUILD_BYPRODUCTS "${_scfa_pack_zip}")
   # Built again when its source or its project changes, as the build machine's own build would be.

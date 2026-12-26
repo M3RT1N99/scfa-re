@@ -60,6 +60,26 @@ namespace moho
     GameFilesApplyWait wait = GameFilesApplyWait::GameBefore
   );
 
+  /**
+   * Copies a `bin/` file already installed in FAF's data folder (`installedBinFile`) into `initScript`'s bin folder
+   * when the start folder differs (as with scfa-launch). Returns empty string on success or why copying failed.
+   */
+  [[nodiscard]] std::string
+  GAMEFILES_CopyBinFileToStart(const std::filesystem::path& initScript, const std::filesystem::path& installedBinFile);
+
+  /**
+   * Moves a featured mod's newly downloaded files from `staging` into FAF's data folder (without touching
+   * `fa_path.lua` or the running mod's `.scfa-game-update` staging folder). Moves `bin/` entries last and rolls back
+   * every file in `fafData` on failure while installing into `fafData`; once `fafData` is updated, removes backups and
+   * `staging` and then syncs `bin/` files into `initScript`'s bin folder when the start folder differs. Returns an
+   * empty string on success, or why it failed.
+   */
+  [[nodiscard]] std::string GAMEFILES_InstallStaged(
+    const std::filesystem::path& initScript,
+    const std::filesystem::path& staging,
+    const std::vector<std::string>& entries
+  );
+
   /** This start's apply (GAMEFILES_ApplyStaged), for the launcher: a refused one isn't retried by a restart. */
   [[nodiscard]] const GameFilesApply& GAMEFILES_LastApply();
 } // namespace moho

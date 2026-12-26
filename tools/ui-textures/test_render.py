@@ -10,6 +10,7 @@ import io
 import itertools
 import os
 import pathlib
+import re
 import runpy
 import sys
 import tempfile
@@ -555,11 +556,16 @@ class HowMany(unittest.TestCase):
 
 class Needs(unittest.TestCase):
     def test_a_python_without_what_the_drawing_calls_is_named_before_the_build(self):
-        build = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build.py')
+        folder = os.path.dirname(os.path.abspath(__file__))
+        build = os.path.join(folder, 'build.py')
+        with open(os.path.join(folder, '..', '..', 'cmake', 'settings', 'tools.cmake'), encoding='utf-8') as file:
+            oldest = re.search(r'^scfa_tool\(ALL python RELEASE ([0-9.]+)', file.read(), re.MULTILINE).group(1)
         with (
             mock.patch.object(sys, 'version_info', (3, 8, 20)),
             mock.patch.object(sys, 'argv', [build, '--check']),
-            self.assertRaisesRegex(SystemExit, r'^Python 3\.9 or newer is missing, this is 3\.8$'),
+            self.assertRaisesRegex(
+                SystemExit, '^Python %s or newer is missing, this is 3\\.8\\.20$' % re.escape(oldest)
+            ),
         ):
             runpy.run_path(build, run_name='__main__')
 

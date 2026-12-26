@@ -19,7 +19,7 @@
 # 32 bits of the system's random source, about 4,000,000,000 names, and only two starts that draw the same one within the
 # same moment would meet.
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 if(NOT WORK)

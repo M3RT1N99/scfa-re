@@ -55,6 +55,12 @@ jobs:
       - run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           bash tools/linux/toolchain.sh --client
+      # The CMake of Ubuntu's archive is older than the row. A command of scfa takes it as it is, fetches the right one
+      # and goes on in that: docs/development/TOOLCHAINS.md#an-older-tool-is-replaced-by-itself
+      - run: |
+          apt-get install -y --no-install-recommends cmake
+          PATH="/usr/bin:$PATH" ./scfa clean unused --dry-run 2>&1 | tee log
+          grep "^Fetching cmake " log
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
@@ -64,15 +70,18 @@ jobs:
 
   macos:
     if: github.repository == 'Draiget/scfa-re'
-    # Its Xcode has the Apple clang that cmake/toolchains/macos-clang-arm64.cmake asks for.
+    # Its Xcode has the SDK that cmake/toolchains/macos-clang-arm64.cmake asks for.
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: $/.github/actions/tools
+        with:
+          more: llvm
       - uses: $/.github/actions/python
         with:
-          packages: ninja numpy pillow
+          packages: numpy pillow
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads

@@ -12,7 +12,7 @@
 
 # Engine addition: https://github.com/Draiget/scfa-re/issues/641
 include_guard(GLOBAL)
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaCache.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGitVariables.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaNetwork.cmake")
@@ -96,13 +96,17 @@ function(_scfa_get_file failure own entry sha256)
   set(urls "${ARGN}")
   foreach(wait IN ITEMS 0 LISTS SCFA_WAITS)
     if(wait)
-      message(STATUS "Downloading again in ${wait} s:${failures}")
+      message(NOTICE "-- Downloading again in ${wait} s:${failures}")
       execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep ${wait})
     endif()
     set(again "")
     foreach(url IN LISTS urls)
-      message(STATUS "Downloading ${url}")
-      file(DOWNLOAD "${url}" "${made}" INACTIVITY_TIMEOUT ${SCFA_SILENCE} STATUS status LOG log TLS_VERIFY ON)
+      message(NOTICE "-- Downloading ${url}") # not STATUS, which goes to the output: that is for the answer of a command
+      set(header "")
+      if(url MATCHES "^https://ghcr\\.io/") # it gives its public files to any token, and to nobody without one
+        set(header HTTPHEADER "Authorization: Bearer QQ==")
+      endif()
+      file(DOWNLOAD "${url}" "${made}" ${header} INACTIVITY_TIMEOUT ${SCFA_SILENCE} STATUS status LOG log TLS_VERIFY ON)
       list(GET status 0 code)
       if(code EQUAL 0)
         file(SHA256 "${made}" have)
@@ -176,7 +180,7 @@ function(scfa_download_commit out url commit)
     set(failed 1)
     scfa_cache_begin(made "${entry}")
     if(made) # else refused since the first line
-      message(STATUS "Fetching ${commit} from ${url}")
+      message(NOTICE "-- Fetching ${commit} from ${url}")
       execute_process(COMMAND "${SCFA_GIT}" init --quiet --bare --template= "${made}" RESULT_VARIABLE failed OUTPUT_QUIET
                       ERROR_VARIABLE error)
       if(NOT failed)

@@ -2,7 +2,7 @@
 
 # Lua: `Touch_` functions
 
-6 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+7 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## Touch_ReadsRightButton
 
@@ -63,6 +63,24 @@ The UI factor of the session's HUD, by which the touch scheme Griff sizes its ha
 **Arguments**
 
 1. `number` **factor**: the interface's size factor in the session
+
+## Touch_SetMenuBoxes
+
+```lua
+Touch_SetMenuBoxes( left, top, right, bottom, ... )
+```
+
+*Interface · since next release · [source](../../../src/moho/ui/TouchMenus.cpp)*
+
+Screen-pixel boxes of open in-game dialogs and panels whose touch gestures use menu fingers (tap, slider drag, scroll/fling) instead of game fingers.
+
+**Arguments**
+
+1. **left**
+2. **top**
+3. **right**
+4. **bottom**
+5. **...**
 
 ## Touch_SetScheme
 

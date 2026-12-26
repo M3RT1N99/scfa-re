@@ -1,6 +1,6 @@
 # What the Windows parts of the commands make of the answers of Windows, on every system: the programs are made up, as in
 # programs.cmake. ProgramTests.cpp runs it: cmake -DWINDOWS_CASE=<name of a case below> -P windows.cmake
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/programs.cmake")
 include("${SCFA_ROOT}/cmake/launch/systems/windows.cmake")
 

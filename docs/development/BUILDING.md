@@ -35,7 +35,7 @@ A command builds with a preset of [`CMakePresets.json`](../../CMakePresets.json)
 - **Systems.** [`support.cmake`](../../cmake/settings/support.cmake) says which pairs of system and architecture are built, and which are legacy: built with the same care, but without packages for single processors. `package` makes both and refuses any other.
 - **Processors.** The table [`processors.cmake`](../../cmake/settings/processors.cmake) says for which processors a system gets a package of its own, and why the other rows get none. The first row runs on every player's computer. Its package keeps the plain name, which FAF, the installer and the game's updates look for. Each other package has its row in the name. Without an option `package` makes one for each released row, `--processor <row>` makes only that one, and a row that is not released is refused. The workflow takes its jobs from the same table, through `package --list`.
 - **Version.** `--version <tag>` names the release; what gets built is this checkout, so check out the tag first. The command fails when the game reports another version. Without it the package shows what `git describe` says; one with a commit in that name never updates itself.
-- **Recorded games for macOS** are played with the program that the release job built. Apple gives several builds of clang one version: GitHub's image and a Mac at home can name the same one and still have two compilers.
+- **Recorded games for macOS** are played with the program that the release job built. The compiler is the same one everywhere, but the linker and the SDK come from Xcode, and GitHub's image and a Mac at home can have different ones.
 - **To add a package:** a configure and a build preset `release-<system>-<processor>`, `cmake/launch/release/<system>.cmake` with `scfa_release_pack`, its column in [`released.cmake`](../../cmake/settings/released.cmake), and a job in the workflow that calls the command.
 - **Guard.** [`ReleaseRules.cpp`](../../tests/launch/ReleaseRules.cpp) fails when a workflow or a script builds a released game in another way, or leaves out one of these looks.
 
@@ -130,7 +130,7 @@ Options in another build file stop `scfa check`. The few that cannot be rows, as
 | What | Where | Why |
 |---|---|---|
 | no `-march`, `-mfma`, `-mavx`, `/arch` but the one of a [processor](#processors), no `-ffast-math`, `-Ofast` and contraction | [`never.cmake`](../../cmake/settings/never.cmake), [`exact.cmake`](../../cmake/settings/exact.cmake); every build stops at one of them, on each system | the compiler or the processor would compute other bits |
-| the compiler, its version and the C library of Linux | [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake) | the math of the library and the code of the compiler reach the simulation. A build takes each from its `FLOOR` on; a release takes the one of `RELEASE` |
+| the compiler, its version and the C library of Linux | [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake) | the math of the library and the code of the compiler reach the simulation. A build takes each from its `RELEASE` on; a release takes the one of `RELEASE` |
 | `SCFA_FLOWFIELD_PATHING` | [`CMakeLists.txt`](../../CMakeLists.txt) | it decides which code of the simulation is built |
 
 How one changes such a setting stands in that rule.

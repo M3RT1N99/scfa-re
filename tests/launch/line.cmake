@@ -1,7 +1,7 @@
 # Reads each line `scfa <command>` with each flag of cmake/settings/flags.cmake at each place, as cmake/launch/scfa.cmake
 # does, and prints the lines that are read in another way than the flag's meaning says. It starts nothing. For the test
 # LineRules.AFlagMeansTheSameAtEachPlace, whose planted readers come with -DPLANT=<name>.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 cmake_path(SET SCFA_ROOT NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(SCFA_COMMAND scfa)
 set(SCFA_HOST linux-x64)

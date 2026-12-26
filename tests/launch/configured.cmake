@@ -9,7 +9,7 @@
 #
 # Each run starts several programs, so the cases are in parts that run beside each other, each with a repository of its
 # own in WORK/<part>: this script starts itself once for each, with -DPART.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 cmake_path(SET SOURCE NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
 if("${WORK}" STREQUAL "" OR (EXISTS "${WORK}" AND NOT EXISTS "${WORK}/made-by-configured.cmake"))
   message(FATAL_ERROR "WORK has to name a folder that is not there yet, or one that this script made.")
@@ -55,6 +55,7 @@ unset(ENV{SCFA_COMMAND})
 unset(ENV{SCFA_INSIDE})
 unset(ENV{GITHUB_ACTIONS})
 set(ENV{SCFA_OUTPUT} quiet)
+set(ENV{SCFA_TOOLS_READY} given) # its commands are to fetch nothing
 set(ENV{SCFA_TEST_VALUE} one)
 set(ENV{CMAKE_BUILD_PARALLEL_LEVEL} 2)
 # A folder of PATH in which a program can appear.
@@ -104,7 +105,7 @@ file(WRITE "${WORK}/compiler" "1")
 file(WRITE "${WORK}/textures" "0")
 file(WRITE "${CHECKOUT}/tools/ui-textures/build.py"
   "import sys\nsys.exit(int(open(r'${WORK}/textures').read()))\n")
-file(WRITE "${CHECKOUT}/CMakeLists.txt" "cmake_minimum_required(VERSION 3.25)
+file(WRITE "${CHECKOUT}/CMakeLists.txt" "cmake_minimum_required(VERSION ${CMAKE_VERSION})
 project(x NONE)
 set(offline OFF)
 if(EXISTS \"${WORK}/offline\") # as cmake/ScfaFafUidKey.cmake marks a download that failed

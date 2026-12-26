@@ -1,5 +1,5 @@
 # Which workflows GitHub has, for `check` and for cmake/launch/check-files.cmake, so that both see the same ones.
-cmake_policy(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../ScfaGlob.cmake")
 get_filename_component(SCFA_WORKFLOWS "${CMAKE_CURRENT_LIST_DIR}/../../.github/workflows" ABSOLUTE)

@@ -94,6 +94,9 @@ function Open(clients, onClose)
     root.Depth:Set(frame:GetTopmostDepth() + 10)
     local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
     LayoutHelpers.FillParent(root, frame)
+    if (rawget(_G, 'Touch_Screen') and Touch_Screen()) or (rawget(_G, 'Griff_Wanted') and Griff_Wanted()) then
+        import('/scfa/modules/lua/ui/griff/opened.lua').Add(root)
+    end
     local dim = Bitmap(root)
     dim:SetSolidColor('73000000')
     LayoutHelpers.FillParent(dim, root)

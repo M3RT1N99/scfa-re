@@ -54,6 +54,13 @@ scfa_setting(integer-overflow compile "an integer that overflows wraps" FOR engi
   MACOS -fwrapv
   ANDROID -fwrapv)
 
+# Since clang 20 -fwrapv leaves pointers out: https://releases.llvm.org/20.1.0/tools/clang/docs/ReleaseNotes.html
+scfa_setting(pointer-overflow compile "a check whether a pointer went over the end of memory stays" FOR engine
+  WINDOWS /clang:-fwrapv-pointer
+  LINUX -fwrapv-pointer
+  MACOS -fwrapv-pointer
+  ANDROID -fwrapv-pointer)
+
 scfa_setting(null-checks compile "a check for null stays, also behind a use" FOR engine
   WINDOWS /clang:-fno-delete-null-pointer-checks
   LINUX -fno-delete-null-pointer-checks

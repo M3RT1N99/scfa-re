@@ -41,6 +41,16 @@ namespace {
         RegisterFeature(feature);
       }
       RegisterSwitch("foam", "Simulated foam", "ren_Foam");
+      {
+        Feature feature;
+        feature.key = "scale";
+        feature.title = "Render resolution";
+        feature.states = {{"Default", "-1", "-1", &DefaultText}, {"100%", "100", "1"}};
+        const std::string_view start = StartingStateKey(feature.key, DeviceClass::High);
+        feature.defaultLevel =
+          static_cast<int>(std::ranges::find(feature.states, start, &FeatureState::key) - feature.states.begin());
+        RegisterFeature(feature);
+      }
       render::Feature hills;
       hills.key = "hills";
       hills.title = "Hill Shadows";
@@ -83,7 +93,7 @@ end
 
 class Registry(unittest.TestCase):
     def setUp(self):
-        self.rows = {row["key"]: row for row in graphics.registered(SOURCE, {"kGlowDefault": 2}.get)}
+        self.rows = {row["key"]: row for row in graphics.registered(SOURCE, {"kGlowDefault": 2}.get, {"scale": "-1"}.get)}
 
     def test_a_feature_has_its_texts_states_and_the_default_a_constant_names(self):
         glow = self.rows["glow"]
@@ -97,6 +107,11 @@ class Registry(unittest.TestCase):
         self.assertEqual(self.rows["glow"]["renderers"], ["D3D11", "Vulkan"])
         self.assertEqual(self.rows["glow"]["defaults"], {"D3D11": "off"})
         self.assertEqual(self.rows["hills"]["renderers"], ["Vulkan"])
+
+    def test_a_state_with_a_function_for_its_text_and_a_default_named_elsewhere_are_read(self):
+        scale = self.rows["scale"]
+        self.assertEqual([(s["text"], s["key"]) for s in scale["states"]], [("Default", "-1"), ("100%", "100")])
+        self.assertEqual(scale["default"], "-1")
 
     def test_a_feature_filled_by_a_helper_is_read_from_the_helper_s_call(self):
         foam = self.rows["foam"]

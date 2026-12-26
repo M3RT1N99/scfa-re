@@ -13,7 +13,6 @@ namespace
   constexpr const char* kLint = "cmake/launch/lint.cmake";
   constexpr const char* kCheck = "cmake/launch/commands/check.cmake";
   constexpr const char* kPins = "cmake/launch/linters/requirements.txt";
-  constexpr const char* kReplayPins = "cmake/launch/replays/requirements.txt";
   constexpr const char* kWorkflow = ".github/workflows/script-lint.yml";
   constexpr const char* kSection = "docs/rules/every-script-passes-its-linter.md says how a check is switched off";
 
@@ -224,7 +223,7 @@ namespace
     static const std::string why = "whoever changes the file at its source then runs code on each developer's computer";
     Breaches breaches;
     const std::string& tools = texts.at("cmake/settings/tools.cmake");
-    for (const char* const pins : {kPins, kReplayPins}) {
+    for (const char* const pins : {kPins}) {
       for (const auto& [number, line] : Lines(texts.at(pins))) {
         if (
           !line.empty() && line[0] != '#' && line[0] != ' ' &&
@@ -279,7 +278,7 @@ namespace
     EachProgramHasItsDigest_FindsEachMistake
   )
   {
-    for (const char* const pins : {kPins, kReplayPins}) {
+    for (const char* const pins : {kPins}) {
       ExpectFound(ProgramsWithoutADigest, Planted(Checkout(), pins, "", "black==26.1.0\n"), pins, "no digest");
     }
     const std::string file = "cmake/launch/linters/workflows.cmake";

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include <memory>
@@ -31,11 +32,11 @@ namespace moho
 namespace moho
 {
   // The one setting is upstream's ren_RenderScale (TemporalAA.h): the share of the view's width and height the world is
-  // drawn at, 0.5 to 1 (1, the default, full size; 0, Automatic, by the view's size). With temporal anti-aliasing
-  // running (ren_Taa) its resolve rebuilds the full view from the smaller picture; without it (ren_Taa off, or a
-  // renderer that cannot, Direct3D 11) this module draws into smaller targets and upscales them spatially.
-  // /renderscale auto|100|85|75|67|50 on the command line sets it at start. The Options > Video item comes from the
-  // render feature registry (key "render_scale").
+  // drawn at, 0.5 to 1; 0, Automatic, goes by the view's size, and below 0, Default, by the window's. With temporal
+  // anti-aliasing running (ren_Taa) its resolve rebuilds the full view from the smaller picture; without it (ren_Taa
+  // off, or a renderer that cannot, Direct3D 11) this module draws into smaller targets and upscales them spatially.
+  // /renderscale default|auto|100|85|75|67|50 on the command line sets it at start. The Options > Video item comes from
+  // the render feature registry (key "render_scale").
   // ren_RenderScaleSharpness (0..1, default 0.6) is the strength of the sharpening after the spatial upscale.
   extern float ren_RenderScaleSharpness;
 
@@ -67,6 +68,12 @@ namespace moho
   // The scale factor the next frame of a window this size uses: 1 when ren_RenderScale is 1, when temporal
   // anti-aliasing is running (it scales the world itself), or when the backend cannot (no GPU programs).
   [[nodiscard]] float REN_GetRenderScaleFactor(int windowWidth, int windowHeight);
+
+  /**
+   * @brief The size Default gives the 3D picture in the window as it is now, as the options screen shows it after the
+   * name: ` (2880x1620)`. Empty without a device.
+   */
+  [[nodiscard]] std::string REN_DefaultPictureText();
 
   // The scale of the target the world is being drawn into right now: the frame's factor while the scaled targets are in
   // the engine's lanes (REN_BeginScaledWorld / REN_ResumeScaledWorld .. REN_EndScaledWorld), 1 otherwise.

@@ -91,7 +91,7 @@ namespace moho
     ApplyCommandLine();
     const scfa::gal::FramePacing& pacing = scfa::gal::gFramePacing;
     const float targetFps =
-      scfa::gal::DynamicResolutionTargetFps(ren_RenderScaleFps, ren_RenderScale <= 0.0f, FrameLimitFps());
+      scfa::gal::DynamicResolutionTargetFps(ren_RenderScaleFps, ren_RenderScale == 0.0f, FrameLimitFps());
     if (!(targetFps > 0.0f) || pacing.gpuWaitMs < 0.0f) {
       gController.Reset();
       gShare = ceiling;

@@ -2,7 +2,7 @@
 # `scfa check`, which says before a build that it is missing. The oldest one that a build takes is the row ANDROID ndk of
 # cmake/settings/tools.cmake. Its libc++ is linked statically (ANDROID_STL=c++_static).
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/../ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../ScfaGlob.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../ScfaTools.cmake")

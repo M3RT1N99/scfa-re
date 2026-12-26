@@ -1530,14 +1530,12 @@ function CloseNewest()
     return true
 end
 
---- What the open dialogs cover, in pixels: left, top, right and bottom of each in one list; the whole screen for a
---- dimmed one, the panel for one made with opts.see.
-function ModalBoxes()
+local function CoverBoxes(includeDropdowns)
     local boxes = {}
     local frame = GetFrame(0)
     for _, cover in OpenCovers() do
-        if cover.panel then
-            local box = cover.see and not IsDestroyed(cover.panel) and cover.panel or frame
+        if includeDropdowns or cover.panel then
+            local box = (cover.panel and cover.see and not IsDestroyed(cover.panel)) and cover.panel or frame
             table.insert(boxes, box.Left())
             table.insert(boxes, box.Top())
             table.insert(boxes, box.Right())
@@ -1545,6 +1543,18 @@ function ModalBoxes()
         end
     end
     return boxes
+end
+
+--- What the open dialogs cover, in pixels: left, top, right and bottom of each in one list; the whole screen for a
+--- dimmed one, the panel for one made with opts.see.
+function ModalBoxes()
+    return CoverBoxes(false)
+end
+
+--- What open dialogs and dropdown covers take in pixels for touch menu routing (left, top, right, bottom of each):
+--- the whole screen for dimmed modals or full-screen dropdown catchers, and the panel for `opts.see` modals.
+function MenuCoverBoxes()
+    return CoverBoxes(true)
 end
 
 --- A dimmed cover over the whole screen that takes every click, with a bracketed panel in its middle, no larger than the
@@ -1753,9 +1763,12 @@ function DialogHeight(most)
     return math.min(most, height - (Theme.Low() and 16 or 60))
 end
 
---- Lets a finger dragged over `area` take `list` along, row by row (docs/playing/TOUCH_CONTROLS.md, "Menus"): area says what
+--- Lets a finger dragged over `area` take `list` along (docs/playing/TOUCH_CONTROLS.md, "Menus"): area says what
 --- FAF's own lists say of themselves. list:Scrolled() -> first, shown, total; ScrollTo(first) shows it from that row on.
-function FollowFinger(area, list, ScrollTo)
+--- Lists with sub-row scrolling (`smooth == true`, `ScrollToFloat`, or `Jump`) also expose `area.ScrollTouch` for 1:1
+--- pixel drags and inertial fling glides; its 'stop' answers whether the list was gliding, as the tap that stops a list
+--- clicks nothing (TouchMenus.cpp).
+function FollowFinger(area, list, ScrollTo, smooth)
     area.IsScrollable = function(self, axis)
         return axis == 'Vert'
     end
@@ -1767,21 +1780,91 @@ function FollowFinger(area, list, ScrollTo)
         local first, shown, total = list:Scrolled()
         ScrollTo(math.max(1, math.min(first + lines, total - shown + 1)))
     end
+    if smooth == true or list.ScrollToFloat ~= nil or list.Jump ~= nil then
+        local flingKey = {}
+        local boostKey = {}
+        local function AreaHeight()
+            local h = area.Height and area.Height() or 0
+            if h <= 0 and area.Top and area.Bottom then
+                h = area.Bottom() - area.Top()
+            end
+            return h
+        end
+        local function StopFling()
+            return Anim.StopFollow ~= nil and Anim.StopFollow(flingKey) == true
+        end
+        local function SetBoost(on)
+            if Anim.Boost then
+                Anim.Boost(boostKey, on)
+            end
+        end
+        area.ScrollTouch = function(self, mode, value)
+            if mode == 'stop' then
+                local gliding = StopFling()
+                SetBoost(false)
+                return gliding
+            elseif mode == 'drag' then
+                StopFling()
+                SetBoost(true)
+                local first, shown, total = list:Scrolled()
+                local height = AreaHeight()
+                if shown > 0 and height > 0 and total > shown then
+                    local maxFirst = math.max(1, total - shown + 1)
+                    local nextFirst = math.max(1, math.min(first - (value or 0) * (shown / height), maxFirst))
+                    ScrollTo(nextFirst)
+                end
+            elseif mode == 'fling' then
+                SetBoost(false)
+                if Anim.Fling then
+                    Anim.Fling(flingKey, value, {
+                        getState = function()
+                            local cur, curShown, curTotal = list:Scrolled()
+                            local curH = AreaHeight()
+                            local curMax = math.max(1, curTotal - curShown + 1)
+                            local pxPerUnit = (curShown > 0 and curH > 0) and (curH / curShown) or 0
+                            return cur, 1, curMax, pxPerUnit
+                        end,
+                        apply = ScrollTo,
+                    })
+                else
+                    StopFling()
+                end
+            end
+        end
+        if list.ScrollWheel then
+            local origWheel = list.ScrollWheel
+            list.ScrollWheel = function(self, ...)
+                StopFling()
+                return origWheel(self, unpack(arg))
+            end
+        end
+        local prevDestroy = area.OnDestroy
+        area.OnDestroy = function(self)
+            StopFling()
+            SetBoost(false)
+            if prevDestroy then
+                prevDestroy(self)
+            end
+        end
+    end
 end
 
 --- A thin scrollbar along `area`'s right edge for a list with `Scrolled()` -> first, shown, total, a `top` (its first
 --- row) and `Paint()`. The thumb can be dragged, a click on the track moves the thumb's middle there, and the bar
 --- widens under the mouse; a list may give `ScrollTo(first)` for anything more than `top` and `Paint`.
-function ScrollMark(area, list)
-    local track = Theme.Rect(area, C.line)
-    track.Right:Set(area.Right)
+--- Optional `host` parents the bar (`track`, `thumb`, `hit`) along `host.Right` (unclipped, in an outer gutter) while
+--- keeping its vertical bounds and touch scrolling on `area`.
+function ScrollMark(area, list, host)
+    local bar = host or area
+    local track = Theme.Rect(bar, C.line)
+    track.Right:Set(bar.Right)
     track.Top:Set(area.Top)
     track.Bottom:Set(area.Bottom)
     track.Width:Set(Scale(3))
     track.Height:Set(function() return track.Bottom() - track.Top() end)
     track:DisableHitTest()
-    local thumb = Theme.Rect(area, C.accent)
-    thumb.Right:Set(area.Right)
+    local thumb = Theme.Rect(bar, C.accent)
+    thumb.Right:Set(bar.Right)
     thumb.Width:Set(Scale(3))
     -- Edges from the start: a parent's Show shows the thumb too, before Update has placed it (a thumb with only a
     -- height asks its top for its bottom and its bottom for its top).
@@ -1830,8 +1913,8 @@ function ScrollMark(area, list)
     end
 
     -- The mouse's side of the bar: wider than the line so it is easy to hit, over the list's own controls.
-    local hit = Theme.Rect(area, C.clear)
-    hit.Right:Set(area.Right)
+    local hit = Theme.Rect(bar, C.clear)
+    hit.Right:Set(bar.Right)
     hit.Top:Set(area.Top)
     hit.Bottom:Set(area.Bottom)
     hit.Width:Set(Scale(12))
@@ -1842,6 +1925,9 @@ function ScrollMark(area, list)
             return false
         end
         if event.Type == 'WheelRotation' then
+            if area.ScrollTouch then
+                area:ScrollTouch('stop', 0)
+            end
             if list.ScrollWheel then
                 list:ScrollWheel(event)
                 return true
@@ -1861,6 +1947,9 @@ function ScrollMark(area, list)
             over = false
             Style()
         elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+            if area.ScrollTouch then
+                area:ScrollTouch('stop', 0)
+            end
             local y = event.MouseY
             if y >= thumb.Top() and y <= thumb.Bottom() then
                 mark.offset = y - thumb.Top()
@@ -1906,6 +1995,15 @@ function ScrollMark(area, list)
             local drag = mark.drag
             mark.drag = nil
             drag:Destroy()
+        end
+    end
+    if host then
+        -- A finger looks for the list from what is under it up, and the bar isn't in `area`: it says what `area` does.
+        for _, name in { 'IsScrollable', 'GetScrollValues', 'ScrollLines', 'ScrollTouch' } do
+            local answer = area[name]
+            if answer then
+                hit[name] = function(self, a, b) return answer(area, a, b) end
+            end
         end
     end
     mark.hit = hit
@@ -2567,7 +2665,7 @@ function VirtualList(parent, columns, onPick, opts)
         rowScroller:SyncTo(1)
     end
 
-    list.mark = ScrollMark(body, list)
+    list.mark = ScrollMark(body, list, list)
     Theme.WheelArea(body, function(_, _, event)
         list:ScrollWheel(event)
     end)

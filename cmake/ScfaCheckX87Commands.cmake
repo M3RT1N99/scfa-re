@@ -14,7 +14,7 @@
 #   cmake -DROOT=<sources> -DBUILD=<build folder> -DPLATFORM=<Apple|Android|Linux> -DARCH=<arm64|x86_64>
 #         -DCONFIG=<configuration> -DMULTI_CONFIG=<bool> -P ScfaCheckX87Commands.cmake
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 set(_doc "docs/development/X87_MATH.md, Compiler settings")
 set(_commands "${BUILD}/compile_commands.json")
 if(NOT EXISTS "${_commands}")

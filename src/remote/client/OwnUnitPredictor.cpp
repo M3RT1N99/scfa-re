@@ -20,8 +20,8 @@ namespace scfa::remote::client
     constexpr std::int32_t kStartGraceBeats = 10;
     /**
      * The same for an approach, past the time orders take to show (ReactionBeats): its unit may not have to move at
-     * all (a target in reach of another weapon, one it can't get to), and steered on for the whole grace it walked a
-     * second's way before the data took it back.
+     * all (a target in reach of another weapon, one it can't get to, an enemy near it on an attack-move), and steered
+     * on for the whole grace it walked a second's way before the data took it back.
      */
     constexpr std::int32_t kApproachGraceBeats = 3;
     /** An approach is predicted for a unit at least this far out of its reach (world units). */
@@ -614,6 +614,41 @@ namespace scfa::remote::client
     }
   }
 
+  void COwnUnitPredictor::AimApproach(
+    const std::uint32_t id,
+    const SUnit& unit,
+    const SSynthTransform& at,
+    const float x,
+    const float y,
+    const float z,
+    const float reach,
+    SGoal& goal
+  )
+  {
+    const float dx = x - at.px;
+    const float dz = z - at.pz;
+    const float distance = PlaneLength(dx, dz);
+    // (A hover aircraft circles what it attacks: no point to fly it to.)
+    if (unit.motion.hover || reach < 0.0f || distance <= reach + kApproachMargin) {
+      goal.kind = EGoal::Other;
+      return;
+    }
+    goal.kind = EGoal::Move;
+    goal.x = x - dx / distance * reach;
+    goal.y = y;
+    goal.z = z - dz / distance * reach;
+    goal.guessed = true;
+    goal.approach = true;
+    if (mPlanner) {
+      mPlanner(id, at.px, at.pz, goal.x, goal.z, goal.route);
+      goal.routeFrom = {at.px, at.pz};
+      if (goal.route.size() > kMostRouteCorners) {
+        goal.route.resize(kMostRouteCorners);
+      }
+      mStats.routesGuessed += goal.route.empty() ? 0u : 1u;
+    }
+  }
+
   void COwnUnitPredictor::OnCommandSent(
     SSentCommand command
   )
@@ -629,11 +664,13 @@ namespace scfa::remote::client
         std::uint32_t id = 0;
         SUnit* unit = nullptr;
         SSynthTransform at;
+        const SSentCommand::SFirstTarget* first = nullptr;
       };
       std::vector<SMember> group;
       float cx = 0.0f;
       float cz = 0.0f;
-      for (const std::uint32_t id : command.ids) {
+      for (std::size_t member = 0; member < command.ids.size(); ++member) {
+        const std::uint32_t id = command.ids[member];
         const auto found = mUnits.find(id);
         SSynthTransform at;
         if (found == mUnits.end() || !found->second.motion.leads || !AuthAt(found->second, mNewest, at)) {
@@ -642,7 +679,8 @@ namespace scfa::remote::client
         if (command.queued && !found->second.goals.empty()) {
           continue; // it has an order of ours the views may not show yet: this one waits behind it
         }
-        group.push_back({id, &found->second, at});
+        const bool hasFirst = member < command.first.size() && command.first[member].has_value();
+        group.push_back({id, &found->second, at, hasFirst ? &*command.first[member] : nullptr});
         cx += at.px;
         cz += at.pz;
       }
@@ -651,7 +689,7 @@ namespace scfa::remote::client
         cz /= static_cast<float>(group.size());
       }
       const float radius = kGroupSpacing * std::sqrt(static_cast<float>(group.size()));
-      for (auto& [id, unit, at] : group) {
+      for (auto& [id, unit, at, first] : group) {
         float ox = group.size() > 1u ? at.px - cx : 0.0f;
         float oz = group.size() > 1u ? at.pz - cz : 0.0f;
         const float length = PlaneLength(ox, oz);
@@ -667,12 +705,16 @@ namespace scfa::remote::client
         goal.real = command.expectedBeat;
         goal.beat = OrderTick(goal.real);
         goal.guessed = group.size() > 1u || command.guess;
+        goal.approach = command.guess || command.engages;
         if (unit->motion.hover && (command.guess || command.engages || command.inFormation)) {
           // An aircraft on patrol turns back before its point, one on an attack-move circles what it meets, and one
           // in a formation follows its place in it: the data shows all three.
           goal.kind = EGoal::Other;
-        }
-        if (mPlanner && !unit->motion.hover) {
+        } else if (first != nullptr) {
+          // It goes for that first, and stands where it is when that is in reach (an engineer among trees, which was
+          // drawn driving off towards the point for a second and then back).
+          AimApproach(id, *unit, at, first->x, first->y, first->z, first->reach, goal);
+        } else if (mPlanner && !unit->motion.hover) {
           mPlanner(id, at.px, at.pz, goal.x, goal.z, goal.route);
           goal.routeFrom = {at.px, at.pz};
           if (goal.route.size() > kMostRouteCorners) {
@@ -700,33 +742,11 @@ namespace scfa::remote::client
           continue;
         }
         SGoal goal;
-        goal.kind = EGoal::Other;
         goal.command = sequence;
         goal.real = command.expectedBeat;
         goal.beat = OrderTick(goal.real);
-        // (A hover aircraft circles what it attacks: no point to fly it to.)
-        const float reach = command.approach && member < command.reach.size() && !found->second.motion.hover
-          ? command.reach[member]
-          : -1.0f;
-        const float dx = command.x - at.px;
-        const float dz = command.z - at.pz;
-        const float distance = PlaneLength(dx, dz);
-        if (reach >= 0.0f && distance > reach + kApproachMargin) {
-          goal.kind = EGoal::Move;
-          goal.x = command.x - dx / distance * reach;
-          goal.y = command.y;
-          goal.z = command.z - dz / distance * reach;
-          goal.guessed = true;
-          goal.approach = true;
-          if (mPlanner) {
-            mPlanner(id, at.px, at.pz, goal.x, goal.z, goal.route);
-            goal.routeFrom = {at.px, at.pz};
-            if (goal.route.size() > kMostRouteCorners) {
-              goal.route.resize(kMostRouteCorners);
-            }
-            mStats.routesGuessed += goal.route.empty() ? 0u : 1u;
-          }
-        }
+        const float reach = command.approach && member < command.reach.size() ? command.reach[member] : -1.0f;
+        AimApproach(id, found->second, at, command.x, command.y, command.z, reach, goal);
         found->second.goals.push_back(std::move(goal));
       }
     } else if (command.stop && mConfig.enabled) {
@@ -1495,7 +1515,7 @@ namespace scfa::remote::client
         cruising = stepLength >= 0.3f * motion.maxSpeed * dt && std::abs(off) < kPi * 0.25f &&
           stepGain <= 0.01f * motion.maxSpeed * dt;
       }
-      if (stepLength < 0.3f * motion.maxSpeed * dt && mNewest - destination->beat < kStartGraceBeats) {
+      if (stepLength < 0.3f * motion.maxSpeed * dt && mNewest - destination->beat < grace) {
         forDestination = true; // getting going: a path search, a turn on the spot
       }
     }

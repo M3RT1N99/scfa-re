@@ -15,7 +15,7 @@
 #
 # ASAN=ON (the memory preset) also allows the runtime of AddressSanitizer.
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 #
 # api-ms-win-core-synch-l1-2-0.dll is kernel32's WaitOnAddress/WakeByAddress* API set, not UI.

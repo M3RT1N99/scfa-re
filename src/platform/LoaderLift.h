@@ -4,16 +4,12 @@
 
 #include "platform/PlatformDefines.h"
 
-#if SCFA_PLATFORM_POSIX
 #include <memory>
-#endif
 
 namespace platform
 {
-#if SCFA_PLATFORM_POSIX
-  /** What a thread that loads and the threads that wait for it share (posix/LoaderLift.cpp). */
+  /** What a thread that loads and the threads that wait for it share; each system's own. */
   struct SLoader;
-#endif
 
   /** @brief The thread at work on a file or a shader, kept beside the flag that says so. */
   class LoaderId
@@ -24,9 +20,7 @@ namespace platform
 
   private:
     friend class LoaderLift;
-#if SCFA_PLATFORM_POSIX
     std::shared_ptr<SLoader> mLoader;
-#endif
   };
 
   /**
@@ -37,8 +31,9 @@ namespace platform
    *
    * - macOS: the caller's quality-of-service class: https://developer.apple.com/videos/play/tech-talks/110147/
    * - Linux and Android: the ordinary policy in place of the batch one (platform::posix::SetThreadWork).
-   * - Windows: nothing yet. The system lifts the owner of a lock by itself, not a thread one waits for with a condition
-   *   variable, as here: https://learn.microsoft.com/windows/win32/procthread/priority-inversion
+   * - Windows: the caller's thread priority, where it is the higher one. The system lifts the owner of a lock by
+   *   itself, not a thread one waits for with a condition variable, as here:
+   *   https://learn.microsoft.com/windows/win32/procthread/priority-inversion
    */
   class LoaderLift
   {
@@ -48,27 +43,11 @@ namespace platform
     LoaderLift(const LoaderLift&) = delete;
     LoaderLift& operator=(const LoaderLift&) = delete;
 
-#if SCFA_PLATFORM_POSIX
   private:
     std::shared_ptr<SLoader> mLoader;
 #if SCFA_PLATFORM_MACOS // quality-of-service overrides
     /// The override.
     void* mLift = nullptr;
 #endif
-#endif
   };
-
-#if !SCFA_PLATFORM_POSIX
-  inline LoaderId LoaderId::Current() noexcept
-  {
-    return {};
-  }
-
-  inline LoaderLift::LoaderLift(
-    const LoaderId&
-  )
-  {}
-
-  inline LoaderLift::~LoaderLift() {}
-#endif
 } // namespace platform

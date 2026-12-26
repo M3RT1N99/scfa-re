@@ -9619,6 +9619,9 @@ namespace scfa::editor
       gTestRun = IsTestRunCommandLine();
       ImGuiIO& io = ImGui::GetIO();
       io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
+      // Lines and circles lie where they did before Dear ImGui 1.93, which moved them by half a pixel: our icons, plots
+      // and marks are drawn for that place. https://github.com/ocornut/imgui/issues/9504
+      io.ConfigDebugDrawListDefaultsToStrokeLegacy = true;
       const std::filesystem::path settings = EditorSettingsFolder();
       if (settings.empty()) {
         io.IniFilename = nullptr;

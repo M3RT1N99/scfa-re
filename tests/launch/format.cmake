@@ -2,7 +2,7 @@
 # formatter of the test, tests/launch/formatter.cmake with MODE. That one reads its input, or with OPENS the file by its
 # path. With TEXT that file is the new text instead. Prints "formatted", "nothing to do", or why the file stays as it is.
 # For the test Programs.FormattingAPartKeepsTheRest.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 cmake_path(SET SCFA_ROOT NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(SCFA_HOST linux-x64)
 include("${SCFA_ROOT}/cmake/launch/steps.cmake")

@@ -555,3 +555,275 @@ TEST_F(
   input.Moved(0);
   EXPECT_EVENTS();
 }
+
+namespace
+{
+  struct ScrollEndRecorder final : PageInput::Mouse
+  {
+    std::vector<float> scrollEnds;
+
+    void Move(
+      float,
+      float
+    ) override
+    {}
+    void Press(
+      float,
+      float
+    ) override
+    {}
+    void Release(
+      float,
+      float
+    ) override
+    {}
+    void Tap(
+      float,
+      float
+    ) override
+    {}
+    void RightClick(
+      float,
+      float
+    ) override
+    {}
+    void LookForList(
+      float,
+      float
+    ) override
+    {}
+    void Scroll(
+      float
+    ) override
+    {}
+    void ScrollEnd(
+      const float velocityY
+    ) override
+    {
+      scrollEnds.push_back(velocityY);
+    }
+    void Held() override {}
+    void Leave() override {}
+    void LeaveSoon() override {}
+    void Stay() override {}
+    void StartTimer(
+      Millis
+    ) override
+    {}
+    void StopTimer() override {}
+  };
+} // namespace
+
+TEST(
+  PageScrollVelocity,
+  FastUpwardSwipeEmitsNegativeFlingVelocity
+)
+{
+  ScrollEndRecorder mouse;
+  PageInput input{mouse, 10};
+  input.Down(3, 100, 300, 0, true);
+  input.Move(3, 100, 280);
+  input.Moved(16);
+  input.Move(3, 100, 250);
+  input.Moved(32);
+  input.Up(3, 40, true);
+  ASSERT_EQ(mouse.scrollEnds.size(), 1u);
+  EXPECT_LT(mouse.scrollEnds[0], -100.0f);
+}
+
+TEST(
+  PageScrollVelocity,
+  FastDownwardSwipeEmitsPositiveFlingVelocity
+)
+{
+  ScrollEndRecorder mouse;
+  PageInput input{mouse, 10};
+  input.Down(3, 100, 200, 0, true);
+  input.Move(3, 100, 220);
+  input.Moved(16);
+  input.Move(3, 100, 260);
+  input.Moved(32);
+  input.Up(3, 40, true);
+  ASSERT_EQ(mouse.scrollEnds.size(), 1u);
+  EXPECT_GT(mouse.scrollEnds[0], 100.0f);
+}
+
+TEST(
+  PageScrollVelocity,
+  PausedScrollEmitsZeroFlingVelocity
+)
+{
+  ScrollEndRecorder mouse;
+  PageInput input{mouse, 10};
+  input.Down(3, 100, 200, 0, true);
+  input.Move(3, 100, 220);
+  input.Moved(16);
+  input.Move(3, 100, 260);
+  input.Moved(32);
+  input.Up(3, 32 + PageInput::kFlingMilliseconds, true);
+  ASSERT_EQ(mouse.scrollEnds.size(), 1u);
+  EXPECT_FLOAT_EQ(mouse.scrollEnds[0], 0.0f);
+}
+
+TEST(
+  PageScrollVelocity,
+  ShortLiftWithinFlingWindowStillEmitsVelocity
+)
+{
+  ScrollEndRecorder mouse;
+  PageInput input{mouse, 10};
+  input.Down(3, 100, 200, 0, true);
+  input.Move(3, 100, 220);
+  input.Moved(16);
+  input.Move(3, 100, 260);
+  input.Moved(32);
+  input.Up(3, 32 + 80, true);
+  ASSERT_EQ(mouse.scrollEnds.size(), 1u);
+  EXPECT_GT(mouse.scrollEnds[0], 100.0f);
+}
+
+TEST(
+  PageScrollVelocity,
+  SwipeVelocityIsConsistentBetween60HzAnd240Hz
+)
+{
+  const auto swipeAt = [](const Millis stepMs) {
+    ScrollEndRecorder mouse;
+    PageInput input{mouse, 10};
+    input.Down(3, 100, 200, 0, true);
+    float lastY = 200.0f;
+    Millis lastT = 0;
+    for (Millis t = stepMs; t <= 100; t += stepMs) {
+      lastY = 200.0f + 2.0f * static_cast<float>(t); // 2000 px/s downward
+      lastT = t;
+      input.Move(3, 100, lastY);
+      input.Moved(t);
+    }
+    input.Up(3, lastT + 8, true);
+    return mouse.scrollEnds.empty() ? 0.0f : mouse.scrollEnds[0];
+  };
+
+  const float v60 = swipeAt(16);
+  const float v240 = swipeAt(4);
+  EXPECT_GT(v60, 1500.0f);
+  EXPECT_GT(v240, 1500.0f);
+  EXPECT_NEAR(v60, v240, v60 * 0.15f);
+}
+
+TEST(
+  PageScrollVelocity,
+  CancelMidScrollEmitsZeroFlingVelocity
+)
+{
+  ScrollEndRecorder mouse;
+  PageInput input{mouse, 10};
+  input.Down(3, 100, 200, 0, true);
+  input.Move(3, 100, 220);
+  input.Moved(16);
+  input.Move(3, 100, 260);
+  input.Moved(32);
+  input.Cancel();
+  ASSERT_EQ(mouse.scrollEnds.size(), 1u);
+  EXPECT_FLOAT_EQ(mouse.scrollEnds[0], 0.0f);
+}
+
+TEST(
+  PageScrollVelocity,
+  SameMillisecondMovesContributeToFlingVelocity
+)
+{
+  // Batched same-ms move (-30 at t=16, another -30 at t=16, -30 at t=32) should match a single -60 at t=32.
+  ScrollEndRecorder batchedMouse;
+  PageInput batched{batchedMouse, 10};
+  batched.Down(3, 100, 300, 0, true);
+  batched.Move(3, 100, 270);
+  batched.Moved(16);
+  batched.Move(3, 100, 240);
+  batched.Moved(16);
+  batched.Move(3, 100, 210);
+  batched.Moved(32);
+  batched.Up(3, 36, true);
+
+  ScrollEndRecorder singleMouse;
+  PageInput single{singleMouse, 10};
+  single.Down(3, 100, 300, 0, true);
+  single.Move(3, 100, 270);
+  single.Moved(16);
+  single.Move(3, 100, 210);
+  single.Moved(32);
+  single.Up(3, 36, true);
+
+  ASSERT_EQ(batchedMouse.scrollEnds.size(), 1u);
+  ASSERT_EQ(singleMouse.scrollEnds.size(), 1u);
+  EXPECT_FLOAT_EQ(batchedMouse.scrollEnds[0], singleMouse.scrollEnds[0]);
+
+  // Trailing same-ms move folded at lift time (t=24 > mScrollTime=16) must contribute too.
+  ScrollEndRecorder trailingMouse;
+  PageInput trailing{trailingMouse, 10};
+  trailing.Down(3, 100, 300, 0, true);
+  trailing.Move(3, 100, 280);
+  trailing.Moved(16);
+  trailing.Move(3, 100, 240);
+  trailing.Moved(16);
+  trailing.Up(3, 24, true);
+
+  ScrollEndRecorder noTrailingMouse;
+  PageInput noTrailing{noTrailingMouse, 10};
+  noTrailing.Down(3, 100, 300, 0, true);
+  noTrailing.Move(3, 100, 280);
+  noTrailing.Moved(16);
+  noTrailing.Up(3, 24, true);
+
+  ASSERT_EQ(trailingMouse.scrollEnds.size(), 1u);
+  ASSERT_EQ(noTrailingMouse.scrollEnds.size(), 1u);
+  EXPECT_LT(trailingMouse.scrollEnds[0], noTrailingMouse.scrollEnds[0] * 1.5f);
+
+  // Same-ms moves followed by a pause >= kFlingMilliseconds must NOT trigger a phantom fling.
+  for (const Millis liftTime : {16 + PageInput::kFlingMilliseconds, static_cast<Millis>(516)}) {
+    ScrollEndRecorder pausedMouse;
+    PageInput paused{pausedMouse, 10};
+    paused.Down(3, 100, 300, 0, true);
+    paused.Move(3, 100, 280);
+    paused.Moved(16);
+    paused.Move(3, 100, 220);
+    paused.Moved(16);
+    paused.Up(3, liftTime, true);
+    ASSERT_EQ(pausedMouse.scrollEnds.size(), 1u);
+    EXPECT_FLOAT_EQ(pausedMouse.scrollEnds[0], 0.0f);
+  }
+}
+
+TEST(
+  PageScrollVelocity,
+  ShortPauseDecaysFlingVelocitySmoothly
+)
+{
+  const auto liftAfter = [](const Millis pauseMs) {
+    ScrollEndRecorder mouse;
+    PageInput input{mouse, 10};
+    input.Down(3, 100, 200, 0, true);
+    input.Move(3, 100, 230);
+    input.Moved(16);
+    input.Move(3, 100, 260);
+    input.Moved(32);
+    input.Up(3, 32 + pauseMs, true);
+    return mouse.scrollEnds.empty() ? 0.0f : mouse.scrollEnds[0];
+  };
+
+  const float vImmediate = liftAfter(8);
+  const float vShortPause = liftAfter(50);
+  EXPECT_GT(vShortPause, 0.0f);
+  EXPECT_LT(vShortPause, vImmediate);
+
+  // Non-monotonic lift timestamp before last move must emit 0 velocity.
+  ScrollEndRecorder backMouse;
+  PageInput backInput{backMouse, 10};
+  backInput.Down(3, 100, 200, 0, true);
+  backInput.Move(3, 100, 230);
+  backInput.Moved(16);
+  backInput.Move(3, 100, 260);
+  backInput.Moved(32);
+  backInput.Up(3, 20, true);
+  ASSERT_EQ(backMouse.scrollEnds.size(), 1u);
+  EXPECT_FLOAT_EQ(backMouse.scrollEnds[0], 0.0f);
+}

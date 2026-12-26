@@ -78,8 +78,8 @@ namespace moho
   inline std::atomic<std::int32_t> gSimBeatOrigin{0};
 
   /**
-   * Room for a keyframe packed by `compress2`: above zlib 1.2.3's `compressBound` (0.1% over the size
-   * plus 12 bytes), which both architectures link (issue #406).
+   * Room for a keyframe packed by `compress2`: above what zlib's `compressBound` asks for, which is less
+   * than 0.1% over the size.
    */
   [[nodiscard]] constexpr unsigned long SIM_KeyframePackBound(
     const unsigned long size

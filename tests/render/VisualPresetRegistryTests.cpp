@@ -5,6 +5,7 @@
 // features off their Enhanced default. The same for what each class of device starts on (issue #666). Linked with the
 // engine, so the registrations are the shipped ones.
 
+#include <algorithm>
 #include <string>
 #include <gtest/gtest.h>
 
@@ -85,6 +86,23 @@ namespace
       ASSERT_LT(static_cast<std::size_t>(level), detail->states.size());
       EXPECT_EQ(detail->states[static_cast<std::size_t>(level)].key, preset == VisualPreset::Enhanced ? "1" : "0");
     }
+  }
+
+  // Render resolution's Default is stored and set as -1, which RenderScale.h draws at DefaultRenderShare.
+  TEST(
+    VisualPresetRegistry,
+    ANewProfileOnAComputerSetsTheDefaultRenderResolution
+  )
+  {
+    const moho::render::Feature* const feature = FindFeature("render_scale");
+    ASSERT_NE(feature, nullptr);
+    const auto state = std::ranges::find(feature->states, std::string("-1"), &moho::render::FeatureState::key);
+    ASSERT_NE(state, feature->states.end());
+    EXPECT_EQ(state->value, "-1");
+    EXPECT_NE(state->detail, nullptr) << "the option does not say which size Default draws";
+#if !SCFA_PLATFORM_ANDROID // a phone's screen is its own size, 100 %
+    EXPECT_STREQ(StartingStateKey("render_scale", DeviceClass::High), "-1");
+#endif
   }
 
   // A key no state has would quietly leave the registered default, on a Low device the unlimited one.

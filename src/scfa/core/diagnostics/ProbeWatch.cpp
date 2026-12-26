@@ -620,6 +620,14 @@ namespace scfa::diag
 
   } // namespace
 
+  void ClearWatches()
+  {
+    for (Watch& watch : PwState().watches) {
+      watch = Watch{};
+    }
+    BroadcastDebugRegs();
+  }
+
   bool ParseWatchSpec(
     const char* const spec
   )
@@ -629,10 +637,7 @@ namespace scfa::diag
     }
     ProbeWatchState& s = PwState();
 
-    // A request replaces the whole watch set (FADeepProbe semantics).
-    for (int i = 0; i < kMaxWatches; ++i) {
-      s.watches[i] = Watch{};
-    }
+    ClearWatches(); // a request replaces the whole watch set (FADeepProbe semantics), also one that arms nothing
 
     int armedCount = 0;
     const char* p = spec;
@@ -797,6 +802,7 @@ namespace scfa::diag
     PwLog("selftest: writing 0x42");
     scratch = 0x42; // must produce one watch-write report
     PwLog("selftest: wrote, scratch=%X", static_cast<unsigned>(scratch));
+    ClearWatches(); // the stack slot belongs to other code from here on
   }
 
 } // namespace scfa::diag

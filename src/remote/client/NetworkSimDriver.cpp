@@ -54,6 +54,7 @@
 #include "moho/ui/IUIManager.h"
 #include "remote/SeatRoster.h"
 #include "remote/AnimationTracks.h"
+#include "remote/client/FirstTargets.h"
 #include "remote/client/PredictMotion.h"
 #include "remote/client/WalkPhase.h"
 #include "remote/client/ServerConnect.h"
@@ -795,6 +796,18 @@ namespace scfa::remote::client
     return true;
   }
 
+  namespace
+  {
+    /** The map the active session shows; null without one. */
+    [[nodiscard]] moho::STIMap* SessionMap() noexcept
+    {
+      moho::CWldSession* const session = moho::WLD_GetActiveSession();
+      return session != nullptr && session->mWldMap != nullptr && session->mWldMap->mTerrainRes != nullptr
+        ? session->mWldMap->mTerrainRes->mMap
+        : nullptr;
+    }
+  } // namespace
+
   void CNetworkSimDriver::GuessRoute(
     const std::uint32_t id,
     const float fromX,
@@ -805,12 +818,8 @@ namespace scfa::remote::client
   )
   {
     corners.clear();
-    moho::CWldSession* const session = moho::WLD_GetActiveSession();
-    if (!mViews || session == nullptr || session->mWldMap == nullptr || session->mWldMap->mTerrainRes == nullptr) {
-      return;
-    }
-    const moho::STIMap* const map = session->mWldMap->mTerrainRes->mMap;
-    if (map == nullptr) {
+    const moho::STIMap* const map = SessionMap();
+    if (!mViews || map == nullptr) {
       return;
     }
     (void)mGuesser.Guess(*map, mViews->Rebuilder(), mViewsTaken, id, fromX, fromZ, toX, toZ, corners);
@@ -2501,6 +2510,10 @@ namespace scfa::remote::client
         }
       }
       if (!order.ids.empty()) {
+        if (order.move && mViews) {
+          // An engineer on an attack-move or a patrol reclaims what is on its way first.
+          FillFirstTargets(mViews->Rebuilder(), SessionMap(), mViews->Armies(), mViews->Info().army, type, order);
+        }
         order.expectedBeat = (mLastBeat < 0 ? 0 : mLastBeat) + PredictLead();
         mNextCommand = std::move(order);
       }

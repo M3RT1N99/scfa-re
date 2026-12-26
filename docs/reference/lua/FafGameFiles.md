@@ -2,7 +2,7 @@
 
 # Lua: `FafGameFiles_` functions
 
-6 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+7 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## FafGameFiles_ApplyNow
 
@@ -18,6 +18,25 @@ Puts the staged FAF game files into place and mounts them, no restart (no game r
 
 1. `boolean` **ok**: true when it worked
 2. `string` **why**: the reason when it did not
+
+## FafGameFiles_InstallMod
+
+```lua
+bool, string FafGameFiles_InstallMod( string mod )
+```
+
+*Interface · since next release · [source](../../../src/moho/app/LauncherUpdates.cpp)*
+
+Downloads and installs an add-on featured mod's latest files alongside the loaded FAF game files (FafGameFiles_State).
+
+**Arguments**
+
+1. `string` **mod**
+
+**Returns**
+
+1. `bool`
+2. `string`
 
 ## FafGameFiles_Prepare
 

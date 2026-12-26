@@ -71,13 +71,13 @@ namespace scfa::editor
         ImVec2(1.0f, v0 + aspect),
         IM_COL32_WHITE,
         round,
-        ImDrawFlags_RoundCornersTop
+        ImDrawFlags_RoundTop
       );
     } else {
-      dl->AddRectFilled(at, p1, ChipU32(), round, ImDrawFlags_RoundCornersTop);
+      dl->AddRectFilled(at, p1, ChipU32(), round, ImDrawFlags_RoundTop);
     }
     if (picked) {
-      dl->AddRect(at, to, AccentU32(), round, 0, 2.0f);
+      dl->AddRect(at, to, AccentU32(), round, 2.0f);
     } else {
       dl->AddRect(
         at, to, ImGui::GetColorU32(result.hovered ? ImGuiCol_TextDisabled : ImGuiCol_TableBorderLight), round

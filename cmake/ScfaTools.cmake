@@ -9,7 +9,7 @@
 #                                                                          RELEASE as <system>-<name>=<value>
 #   cmake "-DPACKAGES=ninja numpy" -DREQUIREMENTS=<file> -P cmake/ScfaTools.cmake    for pip, with this system's digests
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 # Sets <names> to the rows of <text>, a tools.cmake, as "<SYSTEM> <name>", and <out>_<SYSTEM>_<name>_<KEY> to each value.
 # A library's system is LIBRARY, that of a server's image IMAGE.
@@ -18,13 +18,15 @@ cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so
 #   Why: Replay check and Nightly release take the versions of the commit that they build, with rights that the commit's
 #     author does not have. An included file runs whatever is in it.
 #   Guard: ToolRules.NobodyRunsTheFile in https://github.com/Draiget/scfa-re/blob/master/tests/launch/ToolRules.cpp
-function(scfa_read_tools text names out)
+function(scfa_read_tools text names out) # OF_ANOTHER_COMMIT behind them: a word that this commit does not know is passed over
   string(REGEX REPLACE "\n *#[^\n]*" "" text "\n${text}") # a comment between the words of a row too
+  # And one behind a word, as CMake reads it: else it would belong to the address or digest before it.
+  string(REGEX REPLACE "(\n([^\"\n#]|\"[^\"\n]*\")*[^ \n#]) +#[^\n]*" "\\1" text "${text}")
   string(REPLACE ";" "," text "${text}")
   string(REGEX REPLACE "\nscfa_library\\(" "\nscfa_tool(LIBRARY " text "${text}")
   string(REGEX REPLACE "\nscfa_image\\(" "\nscfa_tool(IMAGE " text "${text}")
   string(REGEX MATCHALL "(^|\n)scfa_tool\\([^\n]+(\n  [A-Z0-9]+ [^\n]+)*" rows "${text}")
-  set(several SHA256 URL MIRROR FOLDER FILE PATCH) # words that a row can have more than once
+  set(several SHA256 URL MIRROR FOLDER FILE PATCH JUDGED) # words that a row can have more than once
   set(all "")
   foreach(row IN LISTS rows)
     if(NOT row MATCHES "scfa_tool\\(([A-Z]+) ([A-Za-z0-9-]+) (RELEASE [^\n]+.*)\\)[ \n]*$")
@@ -40,11 +42,14 @@ function(scfa_read_tools text names out)
       string(REGEX MATCH "^([A-Z0-9]+) \"?([^\"]*)" _ "${word}")
       set(key "${CMAKE_MATCH_1}")
       set(value "${CMAKE_MATCH_2}")
+      if(key STREQUAL "JUDGED") # an id, then a text in quotes
+        string(REGEX REPLACE "^JUDGED +|\"" "" value "${word}")
+      endif()
       if(key IN_LIST several)
         list(APPEND all_${key} "${value}")
-      elseif(key MATCHES "^(RELEASE|FLOOR|NOFLOOR|NEWEST|HELD|PACKAGE|SIGNED|UNCHECKED|LICENSE|FOR|SUBMODULE|COMMIT)$")
+      elseif(key MATCHES "^(RELEASE|NEWEST|HELD|PACKAGE|SIGNED|UNCHECKED|UNASKED|LICENSE|FOR|SUBMODULE|COMMIT|TAG|FREE|PROOF|NOTES)$")
         set("${place}_${key}" "${value}" PARENT_SCOPE)
-      else()
+      elseif(NOT "${ARGN}" STREQUAL "OF_ANOTHER_COMMIT")
         message(FATAL_ERROR "cmake/settings/tools.cmake, ${name}: no such word as in `${word}`")
       endif()
     endforeach()
@@ -71,7 +76,7 @@ function(_scfa_load_tools)
   scfa_read_tools("${text}" names tool)
   foreach(name IN LISTS names)
     string(REPLACE " " "_" place "${name}")
-    foreach(key IN ITEMS RELEASE FLOOR NOFLOOR NEWEST HELD PACKAGE SIGNED UNCHECKED LICENSE FOR SUBMODULE COMMIT SHA256
+    foreach(key IN ITEMS RELEASE NEWEST HELD PACKAGE SIGNED UNCHECKED UNASKED LICENSE FOR SUBMODULE COMMIT TAG FREE PROOF NOTES SHA256
         URL MIRROR FOLDER FILE PATCH)
       set_property(GLOBAL PROPERTY "SCFA_TOOL_${place}_${key}" "${tool_${place}_${key}}")
     endforeach()
@@ -175,20 +180,20 @@ function(scfa_clang_version out banner)
   set(${out} "${CMAKE_MATCH_1}" PARENT_SCOPE)
 endfunction()
 
-# Sets <out> to what is wrong with <found>, the version that this computer has of a row's tool: "" from its FLOOR on, with
+# Sets <out> to what is wrong with <found>, the version that this computer has of a row's tool: "" from its RELEASE on, with
 # no upper end. <what> names the tool for people, <install> the command that brings it.
 #
 # GUARDED(design): a version is only ever a minimum.
 #   Why: https://github.com/Draiget/scfa-re/blob/master/docs/rules/a-version-is-a-minimum.md
 #   Guard: ToolRules.AVersionIsOnlyAMinimum in https://github.com/Draiget/scfa-re/blob/master/tests/launch/ToolRules.cpp
 function(scfa_too_old out system name found what install)
-  scfa_tool_of(floor ${system} ${name} FLOOR)
+  scfa_tool_of(release ${system} ${name} RELEASE)
   _scfa_version_parts(number early "${found}")
   set(${out} "" PARENT_SCOPE)
   if(found STREQUAL "")
-    set(${out} "${what} ${floor} or newer, and none is here. To install it:\n  ${install}" PARENT_SCOPE)
-  elseif(number VERSION_LESS floor OR (early AND NOT number VERSION_GREATER floor))
-    set(${out} "${what} ${floor} or newer, and this one is ${found}. To install it:\n  ${install}" PARENT_SCOPE)
+    set(${out} "${what} ${release} or newer, and none is here. To install it:\n  ${install}" PARENT_SCOPE)
+  elseif(number VERSION_LESS release OR (early AND NOT number VERSION_GREATER release))
+    set(${out} "${what} ${release} or newer, and this one is ${found}. To install it:\n  ${install}" PARENT_SCOPE)
   endif()
 endfunction()
 
@@ -292,6 +297,20 @@ function(scfa_tools_for_pip file packages)
   file(WRITE "${file}" "${lines}")
 endfunction()
 
+# Sets <out> to this file's rows in <commit>, "" when it has no such file yet. Anything else that gives no text stops: the
+# versions of another commit would be taken for its own.
+function(_scfa_rows_of_commit out git commit)
+  include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ScfaGitVariables.cmake")
+  set(file cmake/settings/tools.cmake)
+  execute_process(COMMAND "${git}" ls-tree --full-tree --name-only "${commit}" -- "${file}" OUTPUT_VARIABLE there
+    COMMAND_ERROR_IS_FATAL ANY)
+  set(text "")
+  if(there)
+    execute_process(COMMAND "${git}" show "${commit}:${file}" OUTPUT_VARIABLE text COMMAND_ERROR_IS_FATAL ANY)
+  endif()
+  set(${out} "${text}" PARENT_SCOPE)
+endfunction()
+
 # For a workflow: every RELEASE as an output, of <commit> when one is given. One from before the file gets this one's.
 function(_scfa_tools_for_workflow file commit)
   _scfa_prove_plain()
@@ -306,13 +325,25 @@ function(_scfa_tools_for_workflow file commit)
     if(missing)
       execute_process(COMMAND "${git}" fetch --quiet --depth=1 origin "${commit}" COMMAND_ERROR_IS_FATAL ANY)
     endif()
-    execute_process(COMMAND "${git}" show "${commit}:cmake/settings/tools.cmake" OUTPUT_VARIABLE theirs
-      RESULT_VARIABLE missing ERROR_QUIET)
-    if(NOT missing)
+    _scfa_rows_of_commit(theirs "${git}" "${commit}")
+    if(theirs)
       set(text "${theirs}")
     endif()
   endif()
-  scfa_read_tools("${text}" names tool)
+  _scfa_workflow_outputs(outputs "${text}")
+  file(TO_CMAKE_PATH "${file}" file)
+  file(APPEND "${file}" "${outputs}")
+  message("${outputs}")
+  if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND DEFINED ENV{GITHUB_ACTIONS})
+    scfa_tool_of(sdk MACOS sdk RELEASE) # of this commit: an older one has no such row
+    _scfa_choose_xcode("${sdk}")
+  endif()
+endfunction()
+
+# Sets <out> to the lines of outputs for <text>, the file of any commit: an open pull request can be of a time with other
+# words in its rows, and each workflow of master reads it.
+function(_scfa_workflow_outputs out text)
+  scfa_read_tools("${text}" names tool OF_ANOTHER_COMMIT)
   set(outputs "")
   list(FILTER names EXCLUDE REGEX "^(LIBRARY|IMAGE) ") # no workflow takes one of these
   foreach(name IN LISTS names)
@@ -329,25 +360,33 @@ function(_scfa_tools_for_workflow file commit)
     string(TOLOWER "${name}" name)
     string(APPEND outputs "${name}=${value}\n")
   endforeach()
-  string(REGEX MATCH "windows-x64 ([0-9a-f]+)" _ "${tool_WINDOWS_llvm_SHA256}")
-  string(APPEND outputs "windows-llvm-sha256=${CMAKE_MATCH_1}\n")
-  string(REGEX MATCH "linux-x64 ([0-9a-f]+)" _ "${tool_ANDROID_ndk_SHA256}")
-  string(APPEND outputs "android-ndk-sha256=${CMAKE_MATCH_1}\n")
-  file(TO_CMAKE_PATH "${file}" file)
-  file(APPEND "${file}" "${outputs}")
-  message("${outputs}")
-  if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND DEFINED ENV{GITHUB_ACTIONS})
-    _scfa_choose_xcode("${tool_MACOS_clang_RELEASE}")
+  if(NOT "${tool_WINDOWS_llvm_SHA256}" MATCHES "zst-windows-x64 ([0-9a-f]+)")
+    string(REGEX MATCH "windows-x64 ([0-9a-f]+)" _ "${tool_WINDOWS_llvm_SHA256}") # a row from before the second archive
   endif()
+  set(windows_llvm "${CMAKE_MATCH_1}")
+  string(REGEX MATCH "linux-x64 ([0-9a-f]+)" _ "${tool_ANDROID_ndk_SHA256}")
+  set(android_ndk "${CMAKE_MATCH_1}")
+  foreach(digest IN ITEMS windows_llvm android_ndk)
+    string(LENGTH "${${digest}}" length)
+    if(NOT length EQUAL 64) # empty, it would go into the steps as if there were nothing to compare
+      message(FATAL_ERROR "cmake/settings/tools.cmake of this commit has no digest for ${digest}")
+    endif()
+    string(REPLACE "_" "-" name "${digest}")
+    string(APPEND outputs "${name}-sha256=${${digest}}\n")
+  endforeach()
+  set(${out} "${outputs}" PARENT_SCOPE)
 endfunction()
 
-# The image of a Mac has several, and the active one changes with the image: the steps after this one get the newest with
-# the compiler of RELEASE.
+# The image of a Mac has several, and the active one changes with the image: the steps after this one get that with the SDK
+# of RELEASE, which a release is built with too, else the newest with a newer one.
 function(_scfa_choose_xcode version)
   include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ScfaXcode.cmake")
   scfa_find_xcode(folder others "${version}" RELEASED)
   if(NOT folder)
-    message(FATAL_ERROR "No Xcode here has Apple clang ${version}: ${others}")
+    scfa_find_xcode(folder others "${version}")
+  endif()
+  if(NOT folder)
+    message(FATAL_ERROR "No Xcode here has the macOS SDK ${version}: ${others}")
   endif()
   execute_process(COMMAND sudo xcode-select --switch "${folder}" COMMAND_ERROR_IS_FATAL ANY)
 endfunction()

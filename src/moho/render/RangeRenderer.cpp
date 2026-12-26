@@ -868,24 +868,39 @@ namespace
     const moho::GeomCamera3& cameraView = camera.CameraGetView();
     const float zoomScale = camera.CameraGetTargetZoom() / camera.GetMaxZoom();
 
-    // Added in our engine implementation (render scale): the world is drawn into a smaller target, so a band that is
-    // one pixel wide at the window's size is a fraction of a texel there and the rasteriser keeps only some of its
-    // pixels (the ring turns into dots). The band's thickness grows by 1 / scale to keep its width in source texels.
-    const float worldScale = moho::REN_GetWorldDrawScale();
-    const float scaledThickness = (worldScale > 0.0f && worldScale < 0.999f) ? 1.0f / worldScale : 1.0f;
-
-    const float innerThicknessOffset =
-      ((((innerRingParams.thicknessScalar * moho::range_InnerThicknessCoeff) * playableMapSpan) -
-        innerRingParams.radius) *
-         zoomScale +
+    float innerThicknessOffset =
+      (((innerRingParams.thicknessScalar * moho::range_InnerThicknessCoeff) * playableMapSpan) -
        innerRingParams.radius) *
-      scaledThickness;
-    const float outerThicknessOffset =
-      ((((outerRingParams.thicknessScalar * moho::range_OuterThicknessCoeff) * playableMapSpan) -
-        outerRingParams.radius) *
-         zoomScale +
+        zoomScale +
+      innerRingParams.radius;
+    float outerThicknessOffset =
+      (((outerRingParams.thicknessScalar * moho::range_OuterThicknessCoeff) * playableMapSpan) -
        outerRingParams.radius) *
-      scaledThickness;
+        zoomScale +
+      outerRingParams.radius;
+
+    // Added in our engine implementation (render scale): the world is drawn into a smaller target, so a band thinner
+    // than ~1.25 source texels can drop pixels and break into dots. Lift only bands below that floor instead of
+    // scaling every ring up by 1 / worldScale.
+    const float worldScale = moho::REN_GetWorldDrawScale();
+    if (worldScale > 0.0f && worldScale < 0.999f) {
+      const moho::math::Vector3f targetPos = camera.GetTargetPosition();
+      const moho::Vector4f& widthRow = cameraView.viewport.r[0];
+      const float frustumWidth =
+        (targetPos.x * widthRow.x) + (targetPos.y * widthRow.y) + (targetPos.z * widthRow.z) + widthRow.w;
+      const float viewportWidth = cameraView.viewport.r[3].z;
+      if (viewportWidth > 0.0f && frustumWidth > 0.0f) {
+        constexpr float kMinScaledRingTexels = 1.25f;
+        const float minSourceTexelWidth = (kMinScaledRingTexels * (frustumWidth / viewportWidth)) / worldScale;
+        if (std::isfinite(minSourceTexelWidth)) {
+          const auto clampFloor = [worldScale, minSourceTexelWidth](const float base) noexcept {
+            return base > 0.0f ? std::max(base, std::min(minSourceTexelWidth, base / worldScale)) : base;
+          };
+          innerThicknessOffset = clampFloor(innerThicknessOffset);
+          outerThicknessOffset = clampFloor(outerThicknessOffset);
+        }
+      }
+    }
 
     RangeExtractionPayloadVector fillPayloads;
     RangeExtractionPayloadVector edgePayloads;

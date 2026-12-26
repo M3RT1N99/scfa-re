@@ -24,6 +24,27 @@ table.insert(globalOpts, {
     },
 })
 
+-- Build from range (EScfaSimFix::BuildFromReach, src/moho/unit/tasks/BuildReach.h): an engineer stops at the edge of its
+-- build range, where it reaches as many of its queued buildings as it can. A game option for the same reason.
+table.insert(globalOpts, {
+    default = 1,
+    label = "Build From Range",
+    help = "Engineers build from as far away as they can reach. For several buildings in a row they stop on the way where they reach the most of them, so they drive less often. Every player needs this engine.",
+    key = 'ScfaBuildFromReach',
+    values = {
+        {
+            text = "Off",
+            help = "An engineer that doesn't reach the next building drives right up to it, as in the original game.",
+            key = 'Off',
+        },
+        {
+            text = "On",
+            help = "Engineers stop at the edge of their build range, where they reach the most of what they have queued.",
+            key = 'On',
+        },
+    },
+})
+
 -- Player handicap (src/moho/sim/FafGameVersion.h, EScfaSimFix::ResourceBonus): with it on, the host can give a player
 -- more income from the player's menu (lobby.lua), to even out a game. It changes what the sim computes, so the launch
 -- carries it as it does instant assist. Off in every new lobby, whatever the host's last one had.

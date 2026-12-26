@@ -126,6 +126,12 @@ namespace scfa::probe
     return mState && mState->client ? &mState->client->Rebuilder() : nullptr;
   }
 
+  std::span<const remote::wire::SArmyRecord> CProbeRebuild::Armies() const noexcept
+  {
+    return mState && mState->client ? std::span<const remote::wire::SArmyRecord>(mState->client->Armies())
+                                    : std::span<const remote::wire::SArmyRecord>{};
+  }
+
   CProbeRebuild::CProbeRebuild() = default;
   CProbeRebuild::~CProbeRebuild() = default;
 

@@ -14,6 +14,8 @@ runs:
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ steps.tools.outputs.python }}
+    - shell: bash
+      run: cmake -DUSED=python -P "$GITHUB_ACTION_PATH/../../../cmake/ScfaJobTools.cmake"
     - if: inputs.packages != ''
       shell: bash
       env:

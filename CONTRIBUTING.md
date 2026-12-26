@@ -40,6 +40,7 @@ One file in [`docs/rules`](docs/rules) for each, and **its name is the rule**, s
 - [Every gain stays and the cause is cured](docs/rules/every-gain-stays-and-the-cause-is-cured.md)
 - [Every possible optimization is on by default](docs/rules/every-possible-optimization-is-on-by-default.md)
 - [Every program fails early, loudly and never stalls](docs/rules/every-program-fails-early-loudly-and-never-stalls.md)
+- [Every raise brings its new abilities](docs/rules/every-raise-brings-its-new-abilities.md)
 - [Every script passes its linter](docs/rules/every-script-passes-its-linter.md)
 - **[Every version stands in one file](docs/rules/every-version-stands-in-one-file.md)**: `cmake/settings/tools.cmake`, for tools, libraries, images and SDKs.
 - [No compiler option may change simulation results](docs/rules/no-compiler-option-may-change-simulation-results.md)
@@ -110,7 +111,7 @@ It fetches that clang-format by its digest, once, and leaves the one of your com
 
 ### Language level
 
-The code is C++23. Windows builds use clang-cl with Microsoft's standard library. Linux builds use an older clang and its libc++, the row `LINUX llvm` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake), which has less of the C++23 library. Use only what both have; the Linux jobs fail otherwise.
+The code is C++23. Each system compiles it with the standard library of its own compiler, in the versions of [`tools.cmake`](cmake/settings/tools.cmake): Microsoft's on Windows, libc++ on Linux, macOS and Android, which has less of the C++23 library. Use only what all have; the jobs of the others fail otherwise.
 
 Prefer the C++23 spelling where it fits:
 
@@ -120,7 +121,7 @@ Prefer the C++23 spelling where it fits:
 - An explicit object parameter (`template <class Self> auto& Get(this Self& self)`) instead of a const and a mutable copy of the same method, or a CRTP base.
 - A function that can fail returns `std::expected<T, std::string>` (`std::expected<void, std::string>` when there is no value), not a `bool` and an error out-parameter: the engine's own code does this throughout. Success text that the old message parameter also carried goes in the value (`std::expected<std::string, std::string>`). `std::optional`'s `and_then`, `transform` and `or_else`. `std::ranges::to`. `if consteval`.
 
-That libc++ lacks `std::flat_map`, `std::move_only_function`, `std::generator`, `std::stacktrace`, `std::out_ptr`, `std::bind_back`, `std::spanstream`, `std::ranges::contains`, `std::ranges::fold_left`, and `views::zip`, `views::enumerate`, `views::chunk` and `views::stride`. That clang lacks `[[assume]]`. It does support explicit object parameters but leaves `__cpp_explicit_this_parameter` undefined, so don't test that macro.
+[libc++'s status page](https://libcxx.llvm.org/Status/Cxx23.html) says which release brought what. No release has `std::move_only_function`, `std::generator`, `std::stacktrace`, `std::spanstream` and `views::chunk` yet. The NDK's and Xcode's libc++ is older than the one for Linux: `views::zip`, `views::enumerate`, `views::stride` and `std::ranges::fold_left` came late and may lack there.
 
 Keep `SCFA_UNREACHABLE`, which reports an error and carries on. For a point no input can reach, such as the end of a switch that returns for every value of an enum the engine itself produces, use `SCFA_UNREACHABLE()` (`scfa/core/utils/Unreachable.h`): `std::unreachable()` in release builds, a report and an abort otherwise. Never use it where the value can come from a replay, the network, Lua or a file.
 
@@ -218,7 +219,7 @@ feat(lua): GetDepositsAroundPoint in the UI state
 docs(switches): sim_Workers takes effect on the next dispatch
 ```
 
-The body says why, and for a fix to match the original game, what shows the difference: a replay and the beat, a log, a side-by-side comparison. Check your titles before pushing (with Node.js):
+The body says why, and for a fix to match the original game, what shows the difference: a replay and the beat, a log, a side-by-side comparison. Check your titles before pushing (with Node.js, from `RELEASE` of [`tools.cmake`](cmake/settings/tools.cmake) on):
 
 ```powershell
 node .github/scripts/commit-lint.js --range origin/master..HEAD

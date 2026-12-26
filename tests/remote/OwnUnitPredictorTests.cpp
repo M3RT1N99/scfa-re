@@ -3750,3 +3750,138 @@ TEST(
   EXPECT_EQ(run.drawn, 0u);
   EXPECT_EQ(run.snaps, 0u);
 }
+
+namespace
+{
+  /**
+   * A unit that the server leaves at (0, 0) on an attack-move to (30, 0) given at wall beat 20, going in at beat 22:
+   * how far it was shown gone at most and at the end. `group`: two more units stand by and get the order too.
+   */
+  struct SStays
+  {
+    float most = 0.0f;
+    float last = 0.0f;
+    std::uint64_t snaps = 0;
+  };
+
+  [[nodiscard]] SStays StaysOnAnAttackMove(
+    const bool group,
+    const std::optional<COwnUnitPredictor::SSentCommand::SFirstTarget>& first
+  )
+  {
+    constexpr std::int32_t kClick = 20;
+    constexpr std::int32_t kApplied = 22;
+    SRig rig;
+    rig.place = [](std::int32_t) {
+      return At(0.0f, 0.0f);
+    };
+    rig.onBeat = [&rig, group](const std::int32_t beat) {
+      for (std::uint32_t other = 1; group && other <= 2; ++other) {
+        rig.predictor.OnServerTransform(beat, kTank + other, At(0.0f, static_cast<float>(other)), rig.motion);
+      }
+    };
+    (void)Travel(rig, 3, kClick);
+    COwnUnitPredictor::SSentCommand command;
+    command.move = true;
+    command.engages = true;
+    command.ids = group ? std::vector<std::uint32_t>{kTank, kTank + 1, kTank + 2} : std::vector<std::uint32_t>{kTank};
+    command.first.assign(command.ids.size(), std::nullopt);
+    command.first[0] = first;
+    command.x = 30.0f;
+    command.expectedBeat = kApplied;
+    rig.predictor.OnCommandSent(command);
+    const STravel travel = Travel(rig, kClick, kClick + 60, [&](const std::int32_t now) {
+      if (now == kClick + 2) {
+        rig.predictor.OnCommandAnswered(kApplied);
+      }
+    });
+    return {std::max(travel.most, std::abs(travel.last)), travel.last, rig.predictor.Stats().snaps};
+  }
+} // namespace
+
+// Engineers that reclaim, sent on an attack-move past more to reclaim: the server's stay and go on reclaiming. With a
+// tree in reach the unit isn't moved at all; before, it was drawn driving off towards the point and then back.
+TEST(
+  OwnUnitPredictor,
+  AnEngineerWithSomethingToReclaimInReachStaysOnAnAttackMove
+)
+{
+  for (const bool group : {false, true}) {
+    const SStays stays =
+      StaysOnAnAttackMove(group, COwnUnitPredictor::SSentCommand::SFirstTarget{-4.0f, 0.0f, 0.0f, 5.0f});
+    EXPECT_FLOAT_EQ(stays.most, 0.0f) << "group " << group;
+    EXPECT_FLOAT_EQ(stays.last, 0.0f) << "group " << group;
+    EXPECT_EQ(stays.snaps, 0u);
+  }
+}
+
+// Nothing the client knows of keeps the unit there (an enemy it stays to fight): the start shown is taken back once an
+// order's usual time to show has passed, not after a second of driving on.
+TEST(
+  OwnUnitPredictor,
+  AnAttackMoveTheUnitDoesNotFollowIsTakenBackSoon
+)
+{
+  for (const bool group : {false, true}) {
+    const SStays stays = StaysOnAnAttackMove(group, std::nullopt);
+    RecordProperty(group ? "mostGroup" : "mostAlone", std::to_string(stays.most));
+    // At full speed at once for the answer's two beats, the reaction's two, the grace's three and the lead's six at
+    // most; a move's grace showed it 3.6 units gone.
+    EXPECT_GT(stays.most, 0.05f) << "group " << group;
+    EXPECT_LE(stays.most, 2.2f) << "group " << group;
+    EXPECT_NEAR(stays.last, 0.0f, 0.01f) << "group " << group;
+    EXPECT_EQ(stays.snaps, 0u);
+  }
+}
+
+// The nearest thing to reclaim lies behind the unit and out of reach: it is shown going there, not towards the point.
+TEST(
+  OwnUnitPredictor,
+  AnEngineerOnAnAttackMoveGoesForWhatItReclaimsFirst
+)
+{
+  constexpr std::int32_t kClick = 20;
+  constexpr std::int32_t kApplied = 22;
+  SRig rig;
+  rig.place = [](const std::int32_t beat) {
+    return At(-kSpeed * 0.1f * static_cast<float>(std::clamp(beat - kApplied - 2, 0, 20)), 0.0f);
+  };
+  (void)Travel(rig, 3, kClick);
+  COwnUnitPredictor::SSentCommand command;
+  command.move = true;
+  command.engages = true;
+  command.ids = {kTank};
+  command.first = {COwnUnitPredictor::SSentCommand::SFirstTarget{-11.0f, 0.0f, 0.0f, 5.0f}};
+  command.x = 30.0f;
+  command.expectedBeat = kApplied;
+  rig.predictor.OnCommandSent(command);
+  float most = 0.0f;
+  float early = 0.0f;
+  for (std::int32_t now = kClick; now < kClick + 60; ++now) {
+    if (now == kClick + 2) {
+      rig.predictor.OnCommandAnswered(kApplied);
+    }
+    rig.Tick(now);
+    most = std::max(most, rig.shown.back().px);
+    early = now == kClick + 4 ? rig.shown.back().px : early;
+  }
+  EXPECT_LE(most, 0.01f); // never towards the order's point
+  EXPECT_LT(early, -0.05f);
+  EXPECT_NEAR(rig.shown.back().px, -6.0f, 0.05f);
+}
+
+// The area the sim searches on the way: as wide as the unit's scan radius to each side, and as far past both ends.
+TEST(
+  OwnUnitPredictor,
+  TheSearchAreaLiesAlongTheWay
+)
+{
+  using scfa::remote::client::InSearchArea;
+  EXPECT_TRUE(InSearchArea(0.0f, 0.0f, 100.0f, 0.0f, 26.0f, -25.0f, 0.0f)); // behind the unit
+  EXPECT_FALSE(InSearchArea(0.0f, 0.0f, 100.0f, 0.0f, 26.0f, -27.0f, 0.0f));
+  EXPECT_TRUE(InSearchArea(0.0f, 0.0f, 100.0f, 0.0f, 26.0f, 50.0f, 25.0f)); // beside the way
+  EXPECT_FALSE(InSearchArea(0.0f, 0.0f, 100.0f, 0.0f, 26.0f, 50.0f, -27.0f));
+  EXPECT_TRUE(InSearchArea(0.0f, 0.0f, 100.0f, 0.0f, 26.0f, 125.0f, 0.0f)); // past the point
+  EXPECT_FALSE(InSearchArea(0.0f, 0.0f, 100.0f, 0.0f, 26.0f, 127.0f, 0.0f));
+  EXPECT_TRUE(InSearchArea(5.0f, 5.0f, 5.0f, 5.0f, 26.0f, 20.0f, 20.0f)); // ordered where it stands
+}

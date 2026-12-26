@@ -122,7 +122,7 @@ namespace scfa::editor
       if (filled) {
         draw->AddConvexPolyFilled(points, 4, color);
       } else {
-        draw->AddPolyline(points, 4, color, ImDrawFlags_Closed, 1.5f);
+        draw->AddPolyline(points, 4, color, 1.5f, ImDrawFlags_Closed);
       }
     }
 
@@ -143,7 +143,7 @@ namespace scfa::editor
       const float h = size * 0.2f;
       draw->PathArcTo(ImVec2(c.x, c.y + h * 1.6f), w * 1.25f, -IM_PI * 0.78f, -IM_PI * 0.22f, 10);
       draw->PathArcTo(ImVec2(c.x, c.y - h * 1.6f), w * 1.25f, IM_PI * 0.22f, IM_PI * 0.78f, 10);
-      draw->PathStroke(ink, ImDrawFlags_Closed, 1.4f);
+      draw->PathStroke(ink, 1.4f, ImDrawFlags_Closed);
       draw->AddCircleFilled(c, h * 0.75f, ink);
       if (hidden) {
         draw->AddLine(ImVec2(c.x - w, c.y + w * 0.8f), ImVec2(c.x + w, c.y - w * 0.8f), ink, 1.6f);

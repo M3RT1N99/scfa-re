@@ -192,9 +192,14 @@ function LauncherSections(data)
     return sections
 end
 
+-- The views Model made that still exist: this page and the in-game options window (game/optionsglass.lua). Each has its
+-- root control as `root` and paints itself with `Repaint`.
+local views = setmetatable({}, { __mode = 'k' })
+
 --- The option values of `view` (its data, tab and Paint): load, change, apply, revert and defaults. The launcher's
 --- options page and the game's compact options window share it; `view.Hush` is called before a change.
 function Model(view)
+    views[view] = true
     --- The values as they are saved, and the ones being edited.
     function view:Load()
         local ok, current = pcall(Logic().GetCurrent)
@@ -1115,5 +1120,32 @@ function Build(launcher, page)
         self:Paint()
     end
 
+    view.root = page
+    function view:Repaint()
+        if self.pending and self.tab ~= 'keys' and self.tab ~= 'phone' then
+            self:Paint()
+        end
+    end
     return view
+end
+
+--- The window has another size: what an option says of it (Render resolution's Default) is read again.
+function OnWindowResized()
+    local isDestroyed = rawget(_G, 'IsDestroyed')
+    local shown = {}
+    local alive = false
+    for view in views do
+        if view.root and not (isDestroyed and isDestroyed(view.root)) then
+            alive = true
+            if not view.root:IsHidden() then
+                table.insert(shown, view)
+            end
+        end
+    end
+    if alive then
+        pcall(Logic().GetOptionsData) -- a hidden view shows the new text once it is up again
+    end
+    for _, view in shown do
+        view:Repaint()
+    end
 end

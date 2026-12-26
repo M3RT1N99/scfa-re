@@ -121,7 +121,7 @@ function Find-CMake {
             return $exe
         }
     }
-    throw "cmake not found: put CMake and Ninja on PATH (from their FLOOR in cmake/settings/tools.cmake on), " +
+    throw "cmake not found: put CMake and Ninja on PATH (from their RELEASE in cmake/settings/tools.cmake on), " +
     "or install Visual Studio 2022 with 'C++ CMake tools for Windows'."
 }
 

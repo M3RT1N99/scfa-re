@@ -1291,6 +1291,9 @@ local function RefreshOnline(launcher)
     elseif status.match == 'preparing' or status.match == 'running' then
         footer = status.matchMessage ~= '' and status.matchMessage or T('Starting the game')
         footerColor = C.accent
+    elseif launcher.modInstall then
+        footer = launcher.modInstall.message
+        footerColor = C.accent
     elseif status.match == 'failed' and status.matchMessage ~= '' then
         footer = status.matchMessage
         footerColor = C.bad
@@ -1722,7 +1725,7 @@ local function OpenHostDialog(launcher)
         end)
         choice.id = id
         local ready, why = ModFiles(id, status)
-        choice.enabled = ready
+        choice.enabled = ready or (GameCards.CanInstallMod and GameCards.CanInstallMod(id, status) and true or false)
         choice.why = why
         choice.selected = id == chosenMod
         choice:Paint(false)
@@ -2542,7 +2545,8 @@ function Launcher:PlayCoopAlone(folder)
         local session = import('/lua/singleplayerlaunch.lua').SetupCampaignSession(scenario, difficulty, faction)
         local players = {}
         for _, player in session.teamInfo do
-            if player.Human or not string.find(player.ArmyName or '', '^Coop%d') then
+            local army = player.ArmyName or ''
+            if player.Human or (not string.find(army, '^Coop%d') and not string.find(army, '^Player%d')) then
                 table.insert(players, player)
             end
         end
@@ -2608,9 +2612,112 @@ function Launcher:ApplyGameFiles(after)
     return false
 end
 
+--- Downloads an add-on featured mod's missing game files (FafGameFiles_InstallMod), tracks progress in
+--- `self.modInstall`, clears the cached ModFiles entry when ready, and retries RestartOn with `installed = true`.
+function Launcher:InstallModAndRestart(mod, action)
+    if self.modInstall then
+        if self.modInstall.mod == mod then
+            self.modInstall.action = action
+            return true
+        end
+        return false, T("Already downloading %s's game files.", ModName(self.modInstall.mod))
+    end
+    local key = 'mod-' .. mod
+    local existing = rawget(_G, 'FafGameFiles_State') and FafGameFiles_State() or nil
+    if not (existing and existing.state == 'working' and existing.key == key) then
+        local started, why = FafGameFiles_InstallMod(mod)
+        if not started then
+            return false, T("Can't download %s's game files: %s", ModName(mod), tostring(why))
+        end
+    end
+    self.modInstall = { mod = mod, action = action, message = T("Downloading %s's game files...", ModName(mod)) }
+    local function ReportError(text)
+        self.lastError = text
+        if self.coopView then
+            self.coopView.statusText = text
+            self.coopView.statusColor = C.bad
+        end
+        if self.Refresh then
+            self:Refresh()
+        end
+    end
+    ForkThread(function()
+        local state = FafGameFiles_State()
+        while state and state.state == 'working' and state.key == key do
+            if self.left or (current and current ~= self) then
+                return
+            end
+            local pct = nil
+            if state.total and state.total > 0 then
+                pct = math.floor((state.received or 0) * 100 / state.total)
+                if pct >= 100 and (state.received or 0) < state.total then
+                    pct = 99
+                end
+                pct = math.min(100, pct)
+            end
+            local multi = (state.count or 0) > 1
+            local index = math.max(1, state.index or 1)
+            if multi and pct then
+                self.modInstall.message = T("Downloading %s's game files (%d/%d)... %d %%", ModName(mod), index,
+                    state.count, pct)
+            elseif multi then
+                self.modInstall.message = T("Downloading %s's game files (%d/%d)...", ModName(mod), index, state.count)
+            elseif pct then
+                self.modInstall.message = T("Downloading %s's game files... %d %%", ModName(mod), pct)
+            else
+                self.modInstall.message = T("Downloading %s's game files...", ModName(mod))
+            end
+            WaitSeconds(0.25)
+            state = FafGameFiles_State()
+        end
+        local install = self.modInstall
+        self.modInstall = nil
+        if self.left or (current and current ~= self) then
+            return
+        end
+        if not state or state.key ~= key or state.state ~= 'ready' then
+            local why
+            if state and state.key ~= key then
+                why = T('another download took its place')
+            else
+                why = state and state.message and state.message ~= '' and tostring(state.message) or
+                    T("no answer from FAF's content server")
+            end
+            ReportError(T("Can't download %s's game files: %s", ModName(mod), why))
+            return
+        end
+        if GameCards.ForgetModFiles then
+            GameCards.ForgetModFiles(mod)
+        end
+        local nowStatus = rawget(_G, 'FafOnline_Status') and FafOnline_Status() or {}
+        if nowStatus.match == 'preparing' or nowStatus.match == 'running' then
+            ReportError(T("%s's game files are installed; not switching, as a game started meanwhile.", ModName(mod)))
+            return
+        end
+        -- The menu battle that still loads is nothing the player does.
+        while Battle.Loading() and not Battle.InBattle() do
+            WaitSeconds(0.25)
+            if self.left or (current and current ~= self) then
+                return
+            end
+        end
+        -- It took a while: a lobby, changed options or a dialog the player opened meanwhile stays.
+        if self.updates and not self.updates:SafeToRebuild() then
+            ReportError(T("%s's game files are installed; not switching while you are doing something else. Choose it again to switch.",
+                ModName(mod)))
+            return
+        end
+        local ok, why = self:RestartOn(mod, install.action, true)
+        if not ok and why then
+            ReportError(tostring(why))
+        end
+    end)
+    return true
+end
+
 --- Goes to the files of the featured mod `mod` and on with `action` there (Resume): in place where that is possible
 --- (switchmod.lua), else with a new start of the game. False and why when it can't.
-function Launcher:RestartOn(mod, action)
+function Launcher:RestartOn(mod, action, installed)
     -- Asked first: the menu battle doesn't end for a change that can't be made. Matches play on FAF's usual files, so
     -- the way to those stays open during a search.
     local first = mod ~= 'faf' and SearchFirst(FafOnline_Status())
@@ -2620,6 +2727,22 @@ function Launcher:RestartOn(mod, action)
     if rawget(_G, 'FafOnline_FeaturedModFiles') then
         local files, missing = FafOnline_FeaturedModFiles(mod)
         if not files then
+            local addon
+            if GameCards.IsAddonMod then
+                addon = GameCards.IsAddonMod(mod)
+            else
+                addon = mod ~= '' and mod ~= 'faf' and mod ~= 'fafbeta' and mod ~= 'fafdevelop'
+            end
+            if not installed and rawget(_G, 'FafGameFiles_InstallMod') and addon and GameCards.CanReachMod(mod) then
+                local status = rawget(_G, 'FafOnline_Status') and FafOnline_Status() or {}
+                if (status.loadedMod or '') ~= '' then
+                    if status.signIn ~= 'signedin' then
+                        return false, T("Can't switch to %s: sign in to FAF first so its game files can be downloaded.",
+                            ModName(mod))
+                    end
+                    return self:InstallModAndRestart(mod, action)
+                end
+            end
             return false, T("Can't switch to %s: %s", ModName(mod), tostring(missing))
         end
     end
@@ -2638,6 +2761,9 @@ function Launcher:RestartOn(mod, action)
             return true
         end
         LOG('LAUNCHER: not on the files of ' .. mod .. ' in place: ' .. tostring(refused))
+        if Look.Platform() == 'android' then -- the app can't start itself again
+            return false, T("Can't switch to %s: %s", ModName(mod), tostring(refused))
+        end
     end
     if not rawget(_G, 'FafOnline_RestartOn') then
         return false, T("This build can't switch featured mod.")
@@ -4012,7 +4138,8 @@ end
 --- Whether the player is in the middle of something a rebuild of the UI would close: a screen (a lobby, Options),
 --- a dialog (a profile, a report) or the exit question. The battle's load waits for it (battle.lua, HoldLoadEnd).
 function Launcher:Busy()
-    return (self.screen and true or false) or self.exitDialog ~= nil and self.exitDialog ~= false or
+    return (self.screen and true or false) or (self.modInstall and true or false) or
+        self.exitDialog ~= nil and self.exitDialog ~= false or
         Widgets.OpenModals() > 0
 end
 

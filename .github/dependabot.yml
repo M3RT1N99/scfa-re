@@ -1,5 +1,5 @@
 # The actions and the packages that have a lock file, one pull request a week for each kind. The other tools stand in
-# cmake/settings/tools.cmake, and tool-updates.yml says when a newer one is out. docs/development/TOOLCHAINS.md
+# cmake/settings/tools.cmake, which Dependabot cannot read, and tool-updates.yml raises them. docs/development/TOOLCHAINS.md
 # Dependabot refuses YAML anchors and aliases, so each entry repeats its settings.
 version: 2
 updates:
@@ -12,8 +12,8 @@ updates:
     groups:
       all:
         patterns: ["*"]
-  - package-ecosystem: pip # the linters, and what unpacks replays
-    directories: [/cmake/launch/linters, /cmake/launch/replays]
+  - package-ecosystem: pip # the linters
+    directories: [/cmake/launch/linters]
     schedule:
       interval: weekly
     commit-message:

@@ -19,6 +19,11 @@ namespace moho
   class STIMap;
 }
 
+namespace scfa::remote::wire
+{
+  struct SArmyRecord;
+}
+
 namespace scfa::remote::client
 {
   class CSyncRebuilder;
@@ -99,6 +104,8 @@ namespace scfa::probe
      * (GuessRoute.h). */
     [[nodiscard]] const moho::STIMap* Map() const noexcept;
     [[nodiscard]] const remote::client::CSyncRebuilder* Rebuilder() const noexcept;
+    /** The armies' records as the client holds them (its own army's stores among them). */
+    [[nodiscard]] std::span<const remote::wire::SArmyRecord> Armies() const noexcept;
 
     /** The rebuild's counts, one line each. */
     void Report(int uid) const;

@@ -1,6 +1,6 @@
 # Runs a step beside the reader of its log, as in a workflow, with a line each second: with WORKS=ON one that counts on,
 # else one that stands. For the test Programs.AWorkflowTellsAStepThatStandsFromOneThatWorks.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 if(STEP)
   message("[1/9] first ${ODD}")
   foreach(number RANGE 2 5)

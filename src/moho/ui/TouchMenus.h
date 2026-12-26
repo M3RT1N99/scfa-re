@@ -28,7 +28,15 @@ namespace moho::touch::menus
   [[nodiscard]] int ListAnswer();
   // This much of a finger's drag, in the picture's pixels positive downwards, for the last finger's list.
   void ScrollList(float drag);
+  // The scroll ended at `velocity` picture pixels per second positive downwards (0 when paused/cancelled).
+  void FlingList(float velocity);
+  // Whether the last finger that came down stopped a list that was gliding: its tap clicks nothing. Main thread.
+  [[nodiscard]] bool FingerStoppedList();
 
   // Whether a press here lands on a scroll bar itself, not on one of its arrows. Main thread.
   [[nodiscard]] bool OnScrollBar(float x, float y);
+
+  // Whether `(x, y)` (in picture pixels) lies inside an open in-game dialog/panel whose touches should use menu
+  // fingers (`PageInput`) rather than game fingers (`TouchInput`). Any thread.
+  [[nodiscard]] bool InMenuBox(float x, float y);
 } // namespace moho::touch::menus

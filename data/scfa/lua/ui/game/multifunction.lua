@@ -6,7 +6,7 @@ do
     local fafCreateDropoutBG = CreateDropoutBG
     function CreateDropoutBG(createConnector)
         local background = fafCreateDropoutBG(createConnector)
-        if background and rawget(_G, 'Griff_Wanted') and Griff_Wanted() then
+        if background and ((rawget(_G, 'Touch_Screen') and Touch_Screen()) or (rawget(_G, 'Griff_Wanted') and Griff_Wanted())) then
             import('/scfa/modules/lua/ui/griff/opened.lua').Add(background)
         end
         return background

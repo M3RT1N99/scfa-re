@@ -59,14 +59,14 @@ ZLibOutputFilterStream::ZLibOutputFilterStream(
   std::memset(&mZStream, 0, sizeof(mZStream));
 
   if (operation == FLOP_Inflate) {
-    if (inflateInit2_(&mZStream, -14, "1.2.3", sizeof(z_stream)) != Z_OK) {
+    if (inflateInit2(&mZStream, -14) != Z_OK) {
       throw std::runtime_error(kInflateInitFailedMessage);
     }
     return;
   }
 
   if (operation == FLOP_Deflate) {
-    if (deflateInit2_(&mZStream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -14, 8, 0, "1.2.3", sizeof(z_stream)) != Z_OK) {
+    if (deflateInit2(&mZStream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -14, 8, 0) != Z_OK) {
       throw std::runtime_error(kDeflateInitFailedMessage);
     }
     return;

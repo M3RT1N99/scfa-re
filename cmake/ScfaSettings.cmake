@@ -12,7 +12,7 @@
 #
 # docs/development/BUILDING.md, "Settings", explains how to add a setting, a system, a processor and a mode.
 include_guard(GLOBAL)
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 
@@ -499,7 +499,7 @@ function(scfa_processor_to_play out system architecture)
 endfunction()
 
 # Sets <out> to the name that the profile of a row has in cmake/pgo, whether it is there or not. The floor's is that of
-# the architecture, which every row above it takes when it has none of its own. The compiler, as appleclang-21, may stand
+# the architecture, which every row above it takes when it has none of its own. The compiler, as clang-<major>, may stand
 # behind the system: another one gives a function other counters, and finds none of its counts.
 function(scfa_processor_profile_name out name system)
   get_property(architecture GLOBAL PROPERTY "SCFA_PROCESSOR_${name}_ARCH")

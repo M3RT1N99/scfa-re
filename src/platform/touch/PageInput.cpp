@@ -5,6 +5,7 @@
 
 #include "platform/touch/PageInput.h"
 
+#include <algorithm>
 #include <cmath>
 
 platform::touch::PageInput::PageInput(
@@ -46,6 +47,14 @@ void platform::touch::PageInput::Down(
   }
 }
 
+float platform::touch::PageInput::StepSeconds(
+  const Millis from,
+  const Millis to
+)
+{
+  return static_cast<float>((std::max)(kMinVelocityStepMilliseconds, to - from)) / 1000.0f;
+}
+
 void platform::touch::PageInput::StartPending(
   const int id,
   const float x,
@@ -59,6 +68,9 @@ void platform::touch::PageInput::StartPending(
   mStartX = x;
   mStartY = y;
   mStartTime = time;
+  mScrollTime = time;
+  mVelocityY = 0;
+  mPendingVelocityDy = 0;
   mMouse.Move(x, y);
   mMouse.LookForList(x, y);
   mMouse.StartTimer(kRestMilliseconds);
@@ -78,7 +90,7 @@ void platform::touch::PageInput::Move(
 }
 
 void platform::touch::PageInput::Moved(
-  const Millis /*time*/
+  const Millis time
 )
 {
   switch (mState) {
@@ -88,6 +100,13 @@ void platform::touch::PageInput::Moved(
       if (std::abs(mY - mStartY) >= std::abs(mX - mStartX)) {
         mMouse.Leave();
         mLastY = mY;
+        mScrollTime = time;
+        mPendingVelocityDy = 0;
+        if (time > mStartTime) {
+          mVelocityY = (mY - mStartY) / StepSeconds(mStartTime, time);
+        } else {
+          mVelocityY = 0;
+        }
         mState = State::kScrolling;
       } else {
         StartDrag();
@@ -103,7 +122,16 @@ void platform::touch::PageInput::Moved(
     break;
   case State::kScrolling:
     if (mY != mLastY) {
-      mMouse.Scroll(mY - mLastY);
+      const float dy = mY - mLastY;
+      mPendingVelocityDy += dy;
+      if (time > mScrollTime) {
+        const float seconds = StepSeconds(mScrollTime, time);
+        const float alpha = 1.0f - std::exp(-seconds / kVelocityTimeConstant);
+        mVelocityY += alpha * ((mPendingVelocityDy / seconds) - mVelocityY);
+        mPendingVelocityDy = 0;
+        mScrollTime = time;
+      }
+      mMouse.Scroll(dy);
       mLastY = mY;
     }
     break;
@@ -149,7 +177,19 @@ void platform::touch::PageInput::Up(
       mMouse.Release(mX, mY);
       mState = State::kSpent;
       break;
-    case State::kScrolling:
+    case State::kScrolling: {
+      const bool moving = time >= mScrollTime && (time - mScrollTime) < kFlingMilliseconds;
+      if (moving && time > mScrollTime) {
+        const float seconds = StepSeconds(mScrollTime, time);
+        const float alpha = 1.0f - std::exp(-seconds / kVelocityTimeConstant);
+        mVelocityY += alpha * ((mPendingVelocityDy / seconds) - mVelocityY);
+      }
+      mMouse.ScrollEnd(moving ? kFlingSpeed * mVelocityY : 0.0f);
+      mVelocityY = 0;
+      mPendingVelocityDy = 0;
+      mState = State::kSpent;
+      break;
+    }
     case State::kTwo:
       mState = State::kSpent;
       break;
@@ -189,7 +229,11 @@ void platform::touch::PageInput::EndGesture()
   mMouse.StopTimer();
   if (mState == State::kDragging) {
     mMouse.Release(mX, mY);
+  } else if (mState == State::kScrolling) {
+    mMouse.ScrollEnd(0.0f);
   }
+  mVelocityY = 0;
+  mPendingVelocityDy = 0;
   FinishClick();
   mState = State::kSpent;
 }

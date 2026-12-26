@@ -11,6 +11,7 @@ local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local GameCards = import('/scfa/modules/lua/ui/launcher/gamecards.lua')
 local News = import('/scfa/modules/lua/ui/launcher/newspage.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -215,7 +216,7 @@ function Build(launcher, page)
         end
         if rawget(_G, 'FafOnline_FeaturedModFiles') then
             local ok, why = FafOnline_FeaturedModFiles('tutorials')
-            if not ok then
+            if not ok and not GameCards.CanInstallMod('tutorials', status) then
                 return nil, T("FAF's tutorials can't start here: %s", tostring(why))
             end
         end

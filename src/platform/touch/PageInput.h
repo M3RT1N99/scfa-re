@@ -43,6 +43,12 @@ namespace platform::touch
       virtual void LookForList(float x, float y) = 0;
       /// The finger that came down last went this far on the screen, positive downwards, as a scroll.
       virtual void Scroll(float dy) = 0;
+      /// The scroll ended (at lift or cancel); `velocityY` is picture pixels per second positive downwards, 0 when
+      /// paused or cancelled.
+      virtual void ScrollEnd(
+        float /*velocityY*/
+      )
+      {}
       /// A finger rested: what it does now is different, which the user should feel.
       virtual void Held() = 0;
       /// The pointer leaves what it is over, now.
@@ -60,6 +66,10 @@ namespace platform::touch
     static constexpr Millis kRestMilliseconds = 300;
     /// How long a finger stays before it lifts for a click of the right button.
     static constexpr Millis kRightClickMilliseconds = 500;
+    /// How soon after the last scroll move a lift still counts as a fling.
+    static constexpr Millis kFlingMilliseconds = 100;
+    /// Multiplier on tracked finger velocity at lift for menu/list flings.
+    static constexpr float kFlingSpeed = 1.15f;
 
     /// `slop`: how far a finger may wander in the screen's pixels and still count as staying.
     PageInput(Mouse& mouse, float slop);
@@ -120,6 +130,14 @@ namespace platform::touch
     Millis mStartTime = 0;
     /// Where the scroll has come to.
     float mLastY = 0;
+    /// Computes the elapsed step duration (seconds), floored at `kMinVelocityStepMilliseconds`.
+    [[nodiscard]] static float StepSeconds(Millis from, Millis to);
+    /// Time constant (seconds) for exponential smoothing of finger velocity (frame/sample-rate independent).
+    static constexpr float kVelocityTimeConstant = 0.030f;
+    static constexpr Millis kMinVelocityStepMilliseconds = 2;
+    Millis mScrollTime = 0;
+    float mVelocityY = 0;
+    float mPendingVelocityDy = 0;
     bool mClickWaits = false;
     TouchInput::ClickPlace mClick;
   };

@@ -768,7 +768,7 @@ namespace moho
       inflateState.next_out = reinterpret_cast<Bytef*>(uncompressedBytes.data());
       inflateState.avail_out = static_cast<uInt>(entry.mUncompressedSize);
 
-      if (inflateInit2_(&inflateState, -15, "1.2.3", sizeof(z_stream)) != Z_OK) {
+      if (inflateInit2(&inflateState, -15) != Z_OK) {
         scfa::Logf("%s(%s): inflateInit2 errors", mPath.c_str(), entry.mName.c_str());
         return {};
       }

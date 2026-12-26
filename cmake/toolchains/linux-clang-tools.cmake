@@ -11,7 +11,7 @@
 #   the rest  CMake and Ninja of their own releases, as Ubuntu's are older; Python 3, binutils and make (FFmpeg's
 #             build) are Ubuntu's
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/../ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../ScfaGlob.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/../ScfaTools.cmake")
@@ -34,6 +34,9 @@ function(scfa_find_linux_llvm out)
   file(GLOB others "/usr/lib/llvm-*")
   list(SORT others COMPARE NATURAL ORDER DESCENDING)
   set(there "")
+  if(EXISTS "$ENV{LLVM_ROOT}/bin/clang++") # what a command of scfa fetched, or your own
+    list(APPEND there "$ENV{LLVM_ROOT}")
+  endif()
   foreach(folder IN ITEMS "/usr/lib/llvm-${major}" LISTS others)
     if(EXISTS "${folder}/bin/clang++")
       list(APPEND there "${folder}")

@@ -2,15 +2,16 @@
 # Installs the Linux toolchain: clang, lld, libc++ and the profile and sanitizer runtimes of LLVM from apt.llvm.org, and
 # CMake and Ninja of their own releases. Every Linux build uses it: the CI jobs (in the container of LINUX image),
 # tools/linux/Dockerfile and anyone building by hand, on any Debian or Ubuntu that apt.llvm.org knows. The versions are
-# those of cmake/settings/tools.cmake. What is here already and new enough (FLOOR there) stays, and no other LLVM is
+# those of cmake/settings/tools.cmake. What is here already and new enough (RELEASE there) stays, and no other LLVM is
 # replaced: each has a folder of its own.
 #
 #   tools/linux/toolchain.sh            the toolchain
 #   tools/linux/toolchain.sh --client   plus the headers SDL3 builds its X11, Wayland and audio
 #                                       backends against (SCFA_LINUX_CLIENT), the packaging tools and ccache
 #
-# Why that old a system: cmake/settings/tools.cmake, at LINUX image. Its own archive has no new enough clang, so LLVM comes
-# from LLVM's archive, in the image as one build of it; the archive key's fingerprint is checked before it is trusted.
+# Why that old a system: cmake/settings/tools.cmake, at LINUX image. Its own archive has no new enough clang, so there LLVM
+# comes from its release, whose digest is checked, and only what a build uses is unpacked. Another system gets the packages
+# of apt.llvm.org; the archive key's fingerprint is checked before it is trusted.
 set -euo pipefail
 shopt -s inherit_errexit
 
@@ -20,7 +21,7 @@ shopt -s inherit_errexit
 tools=$(cd "$(dirname "$0")/../.." && pwd)/cmake/settings/tools.cmake
 tool() {
   awk -v row="scfa_tool($1 $2 " -v key="$3 " '
-    { sub(/\r$/, "") }
+    { sub(/\r$/, ""); sub(/ +#[^"]*$/, "") }
     /^scfa_[a-z_]+\(/ { inside = index($0, row) == 1; $0 = substr($0, length(row) + 1) }
     inside {
       sub(/^ +/, "")
@@ -32,19 +33,16 @@ tool() {
   }
 }
 llvm_release=$(tool LINUX llvm RELEASE)
-llvm_package=$(tool LINUX llvm PACKAGE)
+llvm_sha256=$(tool LINUX llvm "SHA256 zst-linux-x64")
 llvm_key=$(tool LINUX llvm SIGNED)
 llvm=${llvm_release%%.*}
 image=$(tool LINUX image RELEASE)
 ubuntu=${image#ubuntu:}
 ubuntu=${ubuntu%%@*}
 cmake=$(tool ALL cmake RELEASE)
-cmake_oldest=$(tool ALL cmake FLOOR)
 cmake_sha256=$(tool ALL cmake "SHA256 linux-x64")
 ninja=$(tool ALL ninja RELEASE)
-ninja_oldest=$(tool ALL ninja FLOOR)
 ninja_sha256=$(tool ALL ninja "SHA256 linux-x64")
-ccache_oldest=$(tool ALL ccache FLOOR)
 CCACHE_VERSION=$(tool ALL ccache RELEASE)
 CCACHE_SHA256=$(tool ALL ccache "SHA256 linux-x64")
 
@@ -62,14 +60,6 @@ if ! command -v apt-get > /dev/null; then
     "its own packages: a build takes them when they are new enough, and scfa health says so" >&2
   exit 1
 fi
-# The image's LLVM is one named build, so that each release is made with the same. Another system gets the newest of that
-# LLVM which its archive has.
-if [ "${ID:?}" == ubuntu ] && [ "${VERSION_ID:?}" == "$ubuntu" ]; then
-  llvm_package="=$llvm_package"
-else
-  llvm_package=
-fi
-
 sudo=""
 [ "$(id -u)" = 0 ] || sudo=sudo
 export DEBIAN_FRONTEND=noninteractive
@@ -80,36 +70,82 @@ export DEBIAN_FRONTEND=noninteractive
 downloads=$(mktemp -d)
 trap 'rm -rf "$downloads"' EXIT
 
-$sudo apt-get update
-$sudo apt-get install -y --no-install-recommends \
-  ca-certificates curl gnupg git make python3 binutils file xz-utils
+# What a former run has set up for LLVM goes before apt is called: its key ring can hold more keys than the one below, and apt
+# would believe them.
+ring=/usr/share/keyrings/apt-llvm.gpg
+for list in /etc/apt/sources.list.d/llvm-*.list; do
+  if grep -qsF "signed-by=$ring]" "$list"; then
+    $sudo rm -f "$list"
+  fi
+done
+$sudo rm -f "$ring"
 
 # fetch <file> <url>: a server that refuses for the moment, or a connection that breaks, is asked again.
 fetch() {
   curl --retry 5 --retry-all-errors -fsSL -o "$1" "$2"
 }
 
-fetch "$downloads/llvm.asc" https://apt.llvm.org/llvm-snapshot.gpg.key
-keys=$(gpg --batch --with-colons --show-keys --with-fingerprint "$downloads/llvm.asc")
-if ! grep -q "^fpr:::::::::${llvm_key}:" <<< "$keys"; then
-  echo "toolchain.sh: apt.llvm.org's key is not the expected one (${llvm_key})" >&2
-  exit 1
-fi
-gpg --batch --yes --dearmor -o "$downloads/apt-llvm.gpg" "$downloads/llvm.asc"
-$sudo install -m 0644 "$downloads/apt-llvm.gpg" /usr/share/keyrings/apt-llvm.gpg
-echo "deb [signed-by=/usr/share/keyrings/apt-llvm.gpg] http://apt.llvm.org/${VERSION_CODENAME:?}/ llvm-toolchain-${VERSION_CODENAME:?}-$llvm main" |
-  $sudo tee "/etc/apt/sources.list.d/llvm-$llvm.list" > /dev/null
 $sudo apt-get update
-v="$llvm_package"
 $sudo apt-get install -y --no-install-recommends \
-  "clang-$llvm$v" "lld-$llvm$v" "llvm-$llvm$v" "libclang-rt-$llvm-dev$v" \
-  "libc++-$llvm-dev$v" "libc++abi-$llvm-dev$v" "libunwind-$llvm-dev$v" \
-  "libclang-common-$llvm-dev$v" "libclang-cpp$llvm$v" "libllvm$llvm$v" \
-  "libc++1-$llvm$v" "libc++abi1-$llvm$v" "libunwind-$llvm$v"
+  ca-certificates curl gnupg git make python3 binutils file xz-utils zstd
+
+# The image gets one named release, so that each game is made with the same. Another system gets the newest build of that
+# LLVM which its archive has.
+if [ "${ID:?}" == ubuntu ] && [ "${VERSION_ID:?}" == "$ubuntu" ]; then
+  $sudo apt-get install -y --no-install-recommends libc6-dev libstdc++-11-dev
+  # shellcheck disable=SC2312 # without a clang there is no version, and sed has nothing to fail at
+  installed=$("/usr/lib/llvm-$llvm/bin/clang" --version 2> /dev/null |
+    sed -n '1s/^clang version \([0-9.]*\).*/\1/p' || true)
+  if ! dpkg --compare-versions "${installed:-0}" ge "$llvm_release"; then
+    archive="LLVM-$llvm_release-Linux-X64.tar.zst"
+    fetch "$downloads/$archive" \
+      "https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvm_release/$archive"
+    echo "$llvm_sha256  $downloads/$archive" | sha256sum -c -
+    wanted=()
+    for program in clang clang++ "clang-$llvm" lld ld.lld wasm-ld llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-strip \
+      llvm-objdump llvm-readobj llvm-readelf llvm-profdata llvm-cov llvm-symbolizer llvm-addr2line llvm-cxxfilt \
+      llvm-dis llvm-bcanalyzer; do
+      wanted+=("*/bin/$program")
+    done
+    mkdir "$downloads/llvm"
+    # --long: it is packed with a window that zstd asks for by name
+    tar --use-compress-program="zstd --long=31" -xf "$downloads/$archive" -C "$downloads/llvm" --strip-components=1 \
+      --wildcards --no-wildcards-match-slash "${wanted[@]}" '*/lib/clang' '*/lib/x86_64-unknown-linux-gnu' \
+      '*/include/c++' '*/include/x86_64-unknown-linux-gnu'
+    rm "$downloads/$archive"
+    # It gets its name last, when it is whole and root's: the next run takes what has that name as it is, and with another
+    # owner any program of this user could change the compiler.
+    $sudo rm -rf "/usr/lib/llvm-$llvm.new"
+    $sudo mv "$downloads/llvm" "/usr/lib/llvm-$llvm.new"
+    $sudo chown -R root:root "/usr/lib/llvm-$llvm.new"
+    $sudo chmod -R a+rX,go-w "/usr/lib/llvm-$llvm.new"
+    $sudo rm -rf "/usr/lib/llvm-$llvm"
+    $sudo mv "/usr/lib/llvm-$llvm.new" "/usr/lib/llvm-$llvm"
+  fi
+else
+  fetch "$downloads/llvm.asc" https://apt.llvm.org/llvm-snapshot.gpg.key
+  keys=$(gpg --batch --with-colons --show-keys --with-fingerprint "$downloads/llvm.asc")
+  if ! grep -q "^fpr:::::::::${llvm_key}:" <<< "$keys"; then
+    echo "toolchain.sh: apt.llvm.org's key is not the expected one (${llvm_key})" >&2
+    exit 1
+  fi
+  # Only that key: the file may hold others, and apt would believe each of them.
+  mkdir -m 700 "$downloads/keys"
+  gpg --homedir "$downloads/keys" --batch --quiet --import "$downloads/llvm.asc"
+  gpg --homedir "$downloads/keys" --batch --export "$llvm_key" > "$downloads/apt-llvm.gpg"
+  $sudo install -m 0644 "$downloads/apt-llvm.gpg" "$ring"
+  echo "deb [signed-by=$ring] http://apt.llvm.org/${VERSION_CODENAME:?}/ llvm-toolchain-${VERSION_CODENAME:?}-$llvm main" |
+    $sudo tee "/etc/apt/sources.list.d/llvm-$llvm.list" > /dev/null
+  $sudo apt-get update
+  $sudo apt-get install -y --no-install-recommends \
+    "clang-$llvm" "lld-$llvm" "llvm-$llvm" "libclang-rt-$llvm-dev" \
+    "libc++-$llvm-dev" "libc++abi-$llvm-dev" "libunwind-$llvm-dev" \
+    "libclang-common-$llvm-dev" "libclang-cpp$llvm" "libllvm$llvm" # the C++ library itself comes with its -dev
+fi
 
 # shellcheck disable=SC2312 # without a CMake there is no version, and sed has nothing to fail at
 installed=$(cmake --version 2> /dev/null | sed -n '1s/^cmake version \([0-9.]*\).*/\1/p' || true)
-if ! dpkg --compare-versions "${installed:-0}" ge "$cmake_oldest"; then
+if ! dpkg --compare-versions "${installed:-0}" ge "$cmake"; then
   fetch "$downloads/cmake.tar.gz" \
     "https://github.com/Kitware/CMake/releases/download/v${cmake}/cmake-${cmake}-linux-x86_64.tar.gz"
   echo "${cmake_sha256}  $downloads/cmake.tar.gz" | sha256sum -c -
@@ -120,7 +156,7 @@ if ! dpkg --compare-versions "${installed:-0}" ge "$cmake_oldest"; then
 fi
 
 installed=$(ninja --version 2> /dev/null || true)
-if ! dpkg --compare-versions "${installed:-0}" ge "$ninja_oldest"; then
+if ! dpkg --compare-versions "${installed:-0}" ge "$ninja"; then
   fetch "$downloads/ninja.zip" "https://github.com/ninja-build/ninja/releases/download/v${ninja}/ninja-linux.zip"
   echo "${ninja_sha256}  $downloads/ninja.zip" | sha256sum -c -
   (cd "$downloads" && cmake -E tar xf ninja.zip)
@@ -134,7 +170,7 @@ if [ "$client" = 1 ]; then
     libdrm-dev libgbm-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev
   # shellcheck disable=SC2312 # without a ccache there is no version, and sed has nothing to fail at
   installed=$(ccache --version 2> /dev/null | sed -n '1s/^ccache version \([0-9.]*\).*/\1/p' || true)
-  if ! dpkg --compare-versions "${installed:-0}" ge "$ccache_oldest"; then
+  if ! dpkg --compare-versions "${installed:-0}" ge "$CCACHE_VERSION"; then
     ccache="ccache-${CCACHE_VERSION}-linux-x86_64-musl-static"
     fetch "$downloads/ccache.tar.xz" \
       "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/$ccache.tar.xz"
@@ -144,6 +180,12 @@ if [ "$client" = 1 ]; then
   fi
 fi
 
+# A job builds with the versions of the file, and stops when it would not. A computer of your own may have older ones.
+if [ "${GITHUB_ACTIONS:-}" == true ]; then
+  used="cmake ninja"
+  [ "$client" == 0 ] || used="$used ccache"
+  cmake "-DUSED=$used" -P "${tools%/settings/tools.cmake}/ScfaJobTools.cmake"
+fi
 "/usr/lib/llvm-$llvm/bin/clang" --version | head -n 1
 getconf GNU_LIBC_VERSION
 cmake --version | head -n 1

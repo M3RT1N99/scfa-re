@@ -2189,7 +2189,7 @@ namespace scfa::editor
         ImVec2(points[i].x, end.y - 1.0f), points[i], points[i + 1], ImVec2(points[i + 1].x, end.y - 1.0f), fill
       );
     }
-    draw->AddPolyline(points, kSamples + 1, line, ImDrawFlags_None, 2.0f);
+    draw->AddPolyline(points, kSamples + 1, line, 2.0f);
     draw->AddRect(at, end, ImGui::GetColorU32(ImGuiCol_Border), rounding);
     if (ImGui::IsItemHovered()) {
       EdSetTooltip("The brush's strength across its middle: full in the middle, fading by the falloff to its edge.");

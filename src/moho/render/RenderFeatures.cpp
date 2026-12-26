@@ -240,8 +240,9 @@ namespace moho::render
       return StartingLevel(feature, api, Gpu().device.deviceClass);
     }
 
-    // { lowest = key, low = key, medium = key, high = key } for each option that doesn't start the same in every class:
-    // the registered features the API supports, then the game's own options of DeviceClass.cpp.
+    // { lowest = key, low = key, medium = key, high = key, former = { class = { key, ... } } } for each option that
+    // doesn't start the same in every class: the registered features the API supports, then the game's own options of
+    // DeviceClass.cpp. `former`: what a class started on in earlier versions.
     LuaPlus::LuaObject StartingOptions(
       LuaPlus::LuaState* const state,
       const Api api
@@ -255,9 +256,19 @@ namespace moho::render
         }
         LuaPlus::LuaObject entry;
         entry.AssignNewTable(state, 0, 0);
+        LuaPlus::LuaObject former;
+        former.AssignNewTable(state, 0, 0);
         for (std::size_t index = 0; index < keys.size(); ++index) {
           entry.SetString(DeviceClassKey(static_cast<DeviceClass>(index)), keys[index].c_str());
+          LuaPlus::LuaObject list;
+          list.AssignNewTable(state, 0, 0);
+          int count = 0;
+          for (const std::string_view key : FormerStartingStateKeys(option, static_cast<DeviceClass>(index))) {
+            list.SetString(++count, std::string(key).c_str());
+          }
+          former.SetObject(DeviceClassKey(static_cast<DeviceClass>(index)), list);
         }
+        entry.SetObject("former", former);
         options.SetObject(option.c_str(), entry);
       };
       std::array<std::string, kDeviceClassCount> keys;
@@ -465,7 +476,9 @@ namespace moho::render
         for (int level = 0; level <= top; ++level) {
           LuaPlus::LuaObject stateEntry;
           stateEntry.AssignNewTable(state, 0, 0);
-          stateEntry.SetString("text", feature.states[static_cast<std::size_t>(level)].text.c_str());
+          const FeatureState& shown = feature.states[static_cast<std::size_t>(level)];
+          const std::string text = shown.detail != nullptr ? shown.text + shown.detail() : shown.text;
+          stateEntry.SetString("text", text.c_str());
           stateEntry.SetString("key", feature.states[static_cast<std::size_t>(level)].key.c_str());
           stateEntry.SetString("value", feature.states[static_cast<std::size_t>(level)].value.c_str());
           stateEntry.SetNumber("level", static_cast<float>(level));

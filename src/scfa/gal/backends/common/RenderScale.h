@@ -34,7 +34,7 @@ namespace scfa::gal
     const float requested
   ) noexcept
   {
-    if (!(requested < 1.0f)) {
+    if (!(requested < 0.999f)) { // one pixel less in a thousand is not worth an upscale
       return 1.0f;
     }
     return requested < 0.5f ? 0.5f : requested;
@@ -55,6 +55,37 @@ namespace scfa::gal
   {
     const float pixels = width * height;
     return pixels > kAutomaticRenderPixels ? std::sqrt(kAutomaticRenderPixels / pixels) : 1.0f;
+  }
+
+  /** @brief The share of each side of the window that Default (`ren_RenderScale` below 0) draws, before its limit. */
+  inline constexpr float kDefaultRenderShare = 0.75f;
+
+  /**
+   * @brief Default's share of each side of a window: kDefaultRenderShare, but at least Full HD, and never more than the
+   * window has.
+   *
+   * The long side is held to 1920 pixels and the short one to 1080, so a display turned on its side counts as the same
+   * one, and a very wide one keeps 1080 lines. One share for both sides keeps the picture's shape.
+   *
+   * | Window | Picture |
+   * |---|---|
+   * | 3840x2160 | 2880x1620 |
+   * | 3440x1440 | 2580x1080 |
+   * | 2560x1440 | 1920x1080 |
+   * | 1920x1080 and smaller | the window's own size |
+   */
+  [[nodiscard]] inline float DefaultRenderShare(
+    const int windowWidth,
+    const int windowHeight
+  ) noexcept
+  {
+    const int longSide = std::max(windowWidth, windowHeight);
+    const int shortSide = std::min(windowWidth, windowHeight);
+    if (shortSide <= 0) {
+      return 1.0f;
+    }
+    const float fullHd = std::max(1920.0f / static_cast<float>(longSide), 1080.0f / static_cast<float>(shortSide));
+    return std::min(1.0f, std::max(kDefaultRenderShare, fullHd));
   }
 
   /** @brief The size chosen for the 3D picture as a share of the window's, for each side: 1 without such a size. */
@@ -84,24 +115,70 @@ namespace scfa::gal
   }
 
   /**
-   * @brief The render scale a view asks for, before RenderScaleFactorFor's limits.
-   * @param setting `ren_RenderScale`: a share of the view, or 0 (Automatic).
-   * @param picture PictureShare of the window. A share of the player's applies to the picture size, as it applied to a
-   * display switched to that size; Automatic takes the smaller picture of the two.
+   * @brief Whether the depth the world left behind fits what is drawn over the view afterwards.
+   *
+   * A world drawn smaller fills only the upper left part of the depth. Its picture is then brought to the view's size,
+   * its depth is not, so a point of the view would be compared with another point of the world.
+   * @param worldWidth,worldHeight The size the world was drawn at, in pixels.
+   * @param viewWidth,viewHeight The view's size, at which its order lines and outlines are drawn.
+   */
+  [[nodiscard]] constexpr bool WorldDepthFitsView(
+    const int worldWidth,
+    const int worldHeight,
+    const int viewWidth,
+    const int viewHeight
+  ) noexcept
+  {
+    return worldWidth == viewWidth && worldHeight == viewHeight;
+  }
+
+  /**
+   * @brief The render scale a view asks for, before RenderScaleWithin's limits.
+   *
+   * The size chosen for full screen comes first, as if the display had been switched to it. The setting is a share of
+   * that picture.
+   * @param setting `ren_RenderScale`: a share, 0 (Automatic) or below 0 (Default).
+   * @param picture PictureShare of the window. Automatic takes the smaller of its own picture and this one.
+   * @param windowWidth,windowHeight The window's size in pixels, from which Default works out its share.
+   * @param viewWidth,viewHeight The view's size in pixels, which Automatic goes by.
    */
   [[nodiscard]] inline float RequestedRenderScale(
     const float setting,
     const PictureSizeShare picture,
+    const int windowWidth,
+    const int windowHeight,
     const float viewWidth,
     const float viewHeight
   ) noexcept
   {
-    return setting <= 0.0f ? std::min(AutomaticRenderScale(viewWidth, viewHeight), picture.ofWindow)
-                           : setting * picture.ofWindow;
+    if (setting == 0.0f) {
+      return std::min(AutomaticRenderScale(viewWidth, viewHeight), picture.ofWindow);
+    }
+    if (setting > 0.0f) {
+      return setting * picture.ofWindow;
+    }
+    const auto side = [picture](const int pixels) {
+      return static_cast<int>(std::lround(static_cast<float>(pixels) * picture.ofWindow));
+    };
+    return picture.ofWindow * DefaultRenderShare(side(windowWidth), side(windowHeight));
   }
 
-  /** @brief Refused: a bare second number does not say what it is a share of. */
-  float RequestedRenderScale(float setting, float share, float viewWidth, float viewHeight) = delete;
+  /**
+   * @brief RenderScaleFactorFor's limits for a share of the window, taken from the picture that was chosen.
+   *
+   * The world is drawn at half of the picture at least, not at half of the window: a picture of 1280x720 on a display
+   * of 3840x2160 is a third of it, and must not be drawn at 1920x1080.
+   * @param requested RequestedRenderScale, or less.
+   * @param picture PictureShare of the window.
+   */
+  [[nodiscard]] inline float RenderScaleWithin(
+    const float requested,
+    const PictureSizeShare picture
+  ) noexcept
+  {
+    const float share = RenderScaleFactorFor(requested / picture.ofWindow) * picture.ofWindow;
+    return share < 0.999f ? share : 1.0f;
+  }
 
   /**
    * Whether ren_RenderScaleFast's one pass may stand in for the upscale, its sharpening, FXAA and Post, at any scale
@@ -244,7 +321,7 @@ float4 UpscalePS(ScaleVertex v) : SV_Target0
     {
         // diagnostic (ren_RenderScaleSharpness = -1): the texels of the scaled world as they are, no filter
         int2 lo0 = int2(uSource.xy);
-        return float4(scfa_scene.Load(int3(clamp(int2(floor(uv)), lo0, lo0 + int2(uSource.zw) - 1), 0)).rgb, 1.0);
+        return scfa_scene.Load(int3(clamp(int2(floor(uv)), lo0, lo0 + int2(uSource.zw) - 1), 0));
     }
     float2 f = uv - 0.5;
     float2 base = floor(f);
@@ -255,12 +332,15 @@ float4 UpscalePS(ScaleVertex v) : SV_Target0
 
     float3 c[16];
     float l[16];
+    float glow[16];
     [unroll] for (int j = 0; j < 4; ++j)
     {
         [unroll] for (int i = 0; i < 4; ++i)
         {
             int2 p = clamp(origin + int2(i, j), lo, hi);
-            float3 s = scfa_scene.Load(int3(p, 0)).rgb;
+            float4 texel = scfa_scene.Load(int3(p, 0));
+            float3 s = texel.rgb;
+            glow[j * 4 + i] = texel.a;
             c[j * 4 + i] = s;
             l[j * 4 + i] = ScaleLuma(s);
         }
@@ -316,7 +396,10 @@ float4 UpscalePS(ScaleVertex v) : SV_Target0
     // No ringing: stay inside the range of the four texels the sample point lies between.
     float3 mn = min(min(c[5], c[6]), min(c[9], c[10]));
     float3 mx = max(max(c[5], c[6]), max(c[9], c[10]));
-    return float4(clamp(result, mn, mx), 1.0);
+    // Alpha is the glow that bloom takes from the finished frame: the nearest texel's, as temporal anti-aliasing takes it.
+    float2 column = fr.x < 0.5 ? float2(glow[5], glow[9]) : float2(glow[6], glow[10]);
+    float alpha = fr.y < 0.5 ? column.x : column.y;
+    return float4(clamp(result, mn, mx), alpha);
 }
 
 float4 SharpenPS(ScaleVertex v) : SV_Target0
@@ -324,7 +407,8 @@ float4 SharpenPS(ScaleVertex v) : SV_Target0
     int2 pixel = int2(floor(v.position.xy));
     int2 lo = int2(uDest.xy);
     int2 hi = lo + int2(uDest.zw) - 1;
-    float3 cc = scfa_scene.Load(int3(pixel, 0)).rgb;
+    float4 centre = scfa_scene.Load(int3(pixel, 0));
+    float3 cc = centre.rgb;
     float3 cn = scfa_scene.Load(int3(clamp(pixel + int2(0, -1), lo, hi), 0)).rgb;
     float3 cs = scfa_scene.Load(int3(clamp(pixel + int2(0, 1), lo, hi), 0)).rgb;
     float3 cw = scfa_scene.Load(int3(clamp(pixel + int2(-1, 0), lo, hi), 0)).rgb;
@@ -338,7 +422,7 @@ float4 SharpenPS(ScaleVertex v) : SV_Target0
     float3 lobes = max(-hitMin, hitMax);
     float lobe = max(-0.1875, min(max(lobes.r, max(lobes.g, lobes.b)), 0.0)) * uParams.x;
     float3 result = (lobe * (cn + cs + cw + ce) + cc) / (4.0 * lobe + 1.0);
-    return float4(saturate(result), 1.0);
+    return float4(saturate(result), centre.a);
 }
 )hlsl";
 
@@ -355,7 +439,7 @@ float4 FastScalePS(ScaleVertex v) : SV_Target0
     texel += (eased - phase) * saturate(2.0 * uParams.x);
     float2 bounded = clamp(texel, uSource.xy, uSource.xy + uSource.zw - 1.0);
     float2 uv = (bounded + 0.5) * uParams.yz;
-    return float4(scfa_scene.SampleLevel(FastSampler, uv, 0).rgb, 1.0);
+    return scfa_scene.SampleLevel(FastSampler, uv, 0); // alpha too: the glow that bloom reads
 }
 )hlsl";
 

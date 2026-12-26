@@ -364,6 +364,7 @@ namespace
     void RightClick(float x, float y) override;
     void LookForList(float x, float y) override;
     void Scroll(float dy) override;
+    void ScrollEnd(float velocityY) override;
     void Held() override;
     void Leave() override;
     void LeaveSoon() override;
@@ -486,7 +487,9 @@ namespace
       FollowGame();
       Finger finger;
       finger.sdl = sdl;
-      const int piece = mGriff && mInGame ? PieceAt(x, y, time) : -1;
+      const bool onMenu =
+        mInGame && moho::touch::menus::InMenuBox(static_cast<float>(PictureX(x)), static_cast<float>(PictureY(y)));
+      const int piece = mGriff && mInGame && !onMenu ? PieceAt(x, y, time) : -1;
       if (piece >= 0) {
         finger.layers = false;
         finger.piece.piece = piece;
@@ -499,7 +502,8 @@ namespace
       const bool first = LayersDown() == 0;
       if (first) {
         // A game's start or end changes whose they are, not under them.
-        mLayer = mInGame ? &mTouch : static_cast<platform::touch::Fingers*>(&mPage);
+        // A gesture started inside an open in-game dialog/panel uses menu fingers (tap, slider drag, scroll/fling).
+        mLayer = (mInGame && !onMenu) ? &mTouch : static_cast<platform::touch::Fingers*>(&mPage);
         mCanceled = false;
       }
       finger.id = mNextId;
@@ -855,12 +859,23 @@ namespace
       PassDrag();
     }
 
+    void ScrollEnd(
+      const float velocityY
+    )
+    {
+      mHasPendingFling = true;
+      mPendingFling = velocityY;
+      PassDrag();
+    }
+
     void LookForList(
       const float x,
       const float y
     )
     {
       mUnsentDrag = 0;
+      mHasPendingFling = false;
+      mPendingFling = 0;
       mWheelDrag = platform::touch::list_drag::WheelDrag{};
       mListX = PictureX(x);
       mListY = PictureY(y);
@@ -1448,18 +1463,26 @@ namespace
     /// that nothing is, nothing takes it.
     void PassDrag()
     {
-      if (mUnsentDrag == 0) {
+      if (mUnsentDrag == 0 && !mHasPendingFling) {
         return;
       }
       const int answer = moho::touch::menus::ListAnswer();
+      if (answer == moho::touch::menus::kNotKnownYet) {
+        return;
+      }
       if (answer == moho::touch::menus::kList) {
-        moho::touch::menus::ScrollList(mUnsentDrag);
-      } else if (answer == moho::touch::menus::kWheel) {
+        if (mUnsentDrag != 0) {
+          moho::touch::menus::ScrollList(mUnsentDrag);
+        }
+        if (mHasPendingFling) {
+          moho::touch::menus::FlingList(mPendingFling);
+        }
+      } else if (answer == moho::touch::menus::kWheel && mUnsentDrag != 0) {
         TurnWheel(mUnsentDrag);
       }
-      if (answer != moho::touch::menus::kNotKnownYet) {
-        mUnsentDrag = 0;
-      }
+      mUnsentDrag = 0;
+      mHasPendingFling = false;
+      mPendingFling = 0;
     }
 
     /// A drag as the wheel's notches where the finger came down, each a turn of its own, as FAF's UI and the launcher's
@@ -1505,6 +1528,8 @@ namespace
     bool mCanceled = false;
     /// What a finger has gone and nobody has taken yet: the game has not said what list is under it.
     float mUnsentDrag = 0;
+    bool mHasPendingFling = false;
+    float mPendingFling = 0;
     /// Where the finger that scrolls came down, and its way on a list that only the wheel scrolls.
     int mListX = 0;
     int mListY = 0;
@@ -2019,7 +2044,7 @@ namespace
     const float y
   )
   {
-    moho::touch::mouse::Tap(
+    moho::touch::mouse::MenuTap(
       mLayer.FingerX(x), mLayer.FingerY(y), mLayer.PictureMm(kTapReachMm), mLayer.PictureMm(kTapSmallMm)
     );
   }
@@ -2047,6 +2072,13 @@ namespace
   )
   {
     mLayer.Scroll(dy);
+  }
+
+  void PageMouse::ScrollEnd(
+    const float velocityY
+  )
+  {
+    mLayer.ScrollEnd(velocityY);
   }
 
   void PageMouse::Held()

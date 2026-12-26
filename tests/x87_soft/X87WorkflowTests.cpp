@@ -493,13 +493,18 @@ namespace
   {
     const Node& jobs = Workflow()["jobs"];
     // The list goes from the program to a step's output, the job's, and the matrix. It is empty only when the base has
-    // the same program and the same digests; every failure on the way there leaves the whole list.
+    // the same program, digests and NDK; every failure on the way there leaves the whole list.
     const std::vector<Node>& steps = jobs["build"]["steps"].items;
     ASSERT_FALSE(steps.empty());
     EXPECT_EQ(steps.back()["id"].value, "parts")
       << "it replaces the sources and the build, so it must be the last step";
     EXPECT_EQ(steps.back()["env"]["BEFORE"].value, "${{ github.event.before }}");
-    EXPECT_EQ(steps.back()["run"].value, R"(parts=$("$X64/scfa_x87_soft_digest" --parts)
+    EXPECT_EQ(steps.back()["run"].value, R"sh(parts=$("$X64/scfa_x87_soft_digest" --parts)
+ndk() {
+cmake "-DTOOL=ANDROID ndk RELEASE" -P cmake/ScfaTools.cmake
+cmake "-DTOOL=ANDROID ndk SHA256 linux-x64" -P cmake/ScfaTools.cmake
+}
+ours=$(ndk)
 base=
 case "$GITHUB_EVENT_NAME" in
 pull_request) git rev-parse --verify HEAD^2 && base=$(git rev-parse --verify HEAD^1) || base= ;;
@@ -509,12 +514,13 @@ if [ -n "$base" ] &&
 git show "$base:tests/x87_reference/digests.txt" | cmp - tests/x87_reference/digests.txt &&
 mv "$ARM64" build/head &&
 git checkout --force --detach "$base" &&
+[ "$(ndk)" = "$ours" ] &&
 ./scfa check x87-reference &&
 cmp "$ARM64/scfa_x87_soft_digest" build/head/scfa_x87_soft_digest
 then
 parts='[]'
 fi
-echo "parts=$parts" | tee -a "$GITHUB_OUTPUT")");
+echo "parts=$parts" | tee -a "$GITHUB_OUTPUT")sh");
     EXPECT_EQ(jobs["build"]["outputs"]["parts"].value, "${{ steps.parts.outputs.parts }}");
     EXPECT_EQ(jobs["compare"]["needs"].value, "build");
     EXPECT_EQ(jobs["compare"]["strategy"]["matrix"]["part"].value, "${{ fromJSON(needs.build.outputs.parts) }}");

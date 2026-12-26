@@ -146,4 +146,24 @@ namespace
       "GAME FILES 3810 FOR A REPLAY"
     );
   }
+
+  TEST_F(
+    LuaLauncherDownloads,
+    AFeaturedModsGameFilesNameTheMod
+  )
+  {
+    EXPECT_EQ(
+      Str(
+        "return Heading({ files = { state = 'working', key = 'mod-coop', item = 'lobby.cop', index = 1, count = 2 } })"
+      ),
+      "CO-OP GAME FILES  1/2"
+    );
+    EXPECT_EQ(
+      Str(
+        "return Heading({ files = { state = 'working', key = 'mod-tutorials', item = 'init_tutorials.lua', "
+        "index = 1, count = 1 } })"
+      ),
+      "TUTORIALS GAME FILES"
+    );
+  }
 } // namespace

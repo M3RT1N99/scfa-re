@@ -2,7 +2,7 @@
 #
 #   cmake -DSCFA_ROOT=<checkout> -DWORK=<empty folder> -P tests/release/BuildInfoTests.cmake
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 find_program(GIT git REQUIRED)
 set(_repo "${WORK}/repo")
 set(_out "${WORK}/out/BuildInfoGenerated.h")

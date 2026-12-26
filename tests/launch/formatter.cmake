@@ -3,7 +3,7 @@
 # braces:  the same, and an opening brace stands behind the line before it
 # sorted:  lines next to each other that begin with #include are sorted
 # strings: each two spaces in a line become one, also inside quotes
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 # CMake cannot read its input itself; as a difference to nothing git writes each line behind a plus.
 file(WRITE "${WORK}/nothing" "")
 # With FILE it opens that file instead, as the formatter of PowerShell does.

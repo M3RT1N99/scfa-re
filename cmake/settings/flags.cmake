@@ -32,6 +32,7 @@ set(SCFA_TAKE_WITH build play debug perf test package check profile)
 scfa_flags(${SCFA_TAKE_WITH} FLAGS --trust=<name>)
 set(SCFA_WITHOUT_update "it moves this checkout, and pull requests go to a folder beside it, always on the newest master. \
 Write the command that you want to run, such as `play release with 947`")
+set(SCFA_WITHOUT_fetch "it is about this computer, not about the code. Leave them out")
 set(SCFA_WITHOUT_path "it is about the terminal, not about the code. Leave them out")
 set(SCFA_WITHOUT_setup "it is about this computer, not about the code. Leave them out")
 set(SCFA_WITHOUT_health "it is about this computer, not about the code. Leave them out")

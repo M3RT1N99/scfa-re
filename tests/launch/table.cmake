@@ -1,7 +1,7 @@
 # Looks at the table of cmake/settings/parts.cmake: prints each combination without a cell, with two, without
 # its build preset, or with a reason that sends somebody to a line that does not run. For the test PartRules.EachCombinationRunsOrSaysWhy, whose planted rows
 # come with -DPLANT=<code>.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 cmake_path(SET SCFA_ROOT NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(SCFA_COMMAND scfa)
 set(SCFA_HOST linux-x64)

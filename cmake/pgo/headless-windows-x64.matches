@@ -1,13 +1,16 @@
-# Counted by cmake/ScfaPgoShare.cmake on 2026-12-22, windows x64, LLVM version 22.1.7, with the sources of https://github.com/Draiget/scfa-re/pull/863.
-# The games were recorded for commit 0cdfd3cd3 of 2026-12-16, and nobody wrote these numbers down then.
-40 src/online/FafServerSession.cpp
+# Counted by cmake/ScfaPgoShare.cmake on 2026-12-26, windows x64, LLVM version 22.1.7.
+# Recorded on 2026-12-26 with 3 sim workers, each game as a server and as a player: 26902315 26881085 26930624 26943656 26883423 26989770 26928211 27004084.
+# The recorded build was commit 61b430a89 with these files of src otherwise: SimJobStream.cpp, SimWorkerPool.cpp, LuaObject.cpp and LuaObjectPlusRefs.inl (the collector's parallel marking), HeadlessMain.cpp, all for a switch in SimWorkerOrder.cpp that was off, and ProbeWatch.cpp without its last fix.
+# Eight functions did not fit and were taken out. Of these, CSimJobStream's Enqueue, Finish, FinishAll and Publish and CSimWorkerPool's FinishAsync have the counts of the profile before, doubled; CSimWorkerPool's Run and StartAsync and HEADLESS_Main have none.
+41 src/online/FafServerSession.cpp
+61 src/update/PhoneShareApk.cpp
 11 src/moho/app/NetDetailsLua.cpp
-21 src/moho/render/d3d/CD3DEffectTechnique.cpp
+24 src/moho/render/d3d/CD3DEffectTechnique.cpp
 0 src/moho/render/SimpleRenderWorldView.cpp
 0 src/moho/net/INetConnector.cpp
-3 src/moho/render/lights/LightGrid.cpp
+5 src/moho/render/lights/LightGrid.cpp
 15 src/moho/task/CWaitForTask.cpp
-51 src/moho/lua/SCR_Math.cpp
+50 src/moho/lua/SCR_Math.cpp
 16 src/moho/audio/CSndVar.cpp
 5 src/moho/animation/CAniSkelTypeInfo.cpp
 5 src/moho/ai/IAiCommandDispatchTypeInfo.cpp
@@ -19,7 +22,7 @@
 1 src/moho/serialization/SBuildReserveInfo.cpp
 7 src/moho/unit/ECommandEventTypeInfo.cpp
 7 src/moho/sim/CArmyImplTypeInfo.cpp
-6 src/moho/console/CConAlias.cpp
+10 src/moho/console/CConAlias.cpp
 6 src/moho/entity/intel/CIntelPosHandleTypeInfo.cpp
 23 src/moho/entity/Shield.cpp
 1 src/moho/ui/EMauiScrollAxisTypeInfo.cpp
@@ -28,8 +31,8 @@
 2 src/moho/ui/CMauiHistogramTypeInfo.cpp
 20 src/moho/net/LauncherLink.cpp
 5 src/moho/net/CLocalClient.cpp
-54 src/moho/app/OutsideLaunch.cpp
+56 src/moho/app/OutsideLaunch.cpp
 6 src/scfa/gal/ContextInterfaces.cpp
 8 src/remote/wire/PathLane.cpp
-90 src/headless/ReplayRunner.cpp
+117 src/headless/ReplayRunner.cpp
 12 src/editor/ui/EdProblems.cpp

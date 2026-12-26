@@ -4,7 +4,7 @@
 #
 #   cmake -P cmake/ScfaTracyProfiler.cmake    run_tracy.bat does it before each start; the second time it only looks
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaDownloads.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaTools.cmake")
 

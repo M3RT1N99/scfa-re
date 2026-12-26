@@ -454,8 +454,15 @@ namespace
     Run("Staged() busy = true updates:PollGameFiles()");
     Run("busy = false status.match = 'preparing' updates:PollGameFiles()");
     Run("status.match = nil queues.state = 'searching' updates:PollGameFiles()");
+    // Options changed and not applied yet.
+    Run(R"(
+      queues.state, changed = 'idle', 1
+      launcher.page = 'options'
+      launcher.optionsView = { pending = {}, Changed = function() return changed end }
+      updates:PollGameFiles()
+    )");
     EXPECT_EQ(Num("return applies"), 0.0);
-    Run("queues.state = 'idle' updates:PollGameFiles()");
+    Run("changed = 0 updates:PollGameFiles()");
     EXPECT_EQ(Num("return applies"), 1.0);
   }
 

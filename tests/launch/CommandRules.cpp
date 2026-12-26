@@ -1709,6 +1709,7 @@ namespace
     // All that is in the shared cache is asked for with scfa_cache_use. A file that does so is known here with the row
     // that answers for it; one that somebody adds gets a row by its own name, which the table does not have.
     const std::map<std::string, std::string> rowsOfFiles{
+      {"cmake/ScfaBringTools.cmake", "downloads"},
       {"cmake/ScfaBuildOnceRun.cmake", "each step above"},
       {"cmake/ScfaDependencies.cmake", "downloads"},
       {"cmake/ScfaDownloads.cmake", "downloads"},

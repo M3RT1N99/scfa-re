@@ -24,12 +24,12 @@
 
 namespace moho
 {
-  // Flow-field pathing, instant assist and income bonuses are never on before a session says so (no game had them by
-  // default).
+  // Flow-field pathing and the lobby's options are never on before a session says so (no game had them by default).
   std::uint32_t gScfaSessionSimFixes =
     ~((1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing)) |
       (1u << static_cast<std::uint32_t>(EScfaSimFix::InstantAssist)) |
-      (1u << static_cast<std::uint32_t>(EScfaSimFix::ResourceBonus)));
+      (1u << static_cast<std::uint32_t>(EScfaSimFix::ResourceBonus)) |
+      (1u << static_cast<std::uint32_t>(EScfaSimFix::BuildFromReach)));
 
   namespace
   {
@@ -63,6 +63,7 @@ namespace moho
     int sim_FixPerWeaponBusy = -1;
     int sim_FixSiloLoadsWhilePaused = -1;
     int sim_FixResourceBonus = -1;
+    int sim_FixBuildFromReach = -1;
 
     /**
      * Added in our engine implementation (experimental flow-field pathing): the player's choice for the next game
@@ -138,6 +139,13 @@ namespace moho
       "with another value than it was recorded with desyncs.",
       &sim_FixInstantAssist
     );
+    TConVar<int> gTConVar_sim_FixBuildFromReach(
+      "sim_FixBuildFromReach",
+      "Building from the edge of the build range for the next session, for tests (-1 as the game's launch says, 0 off, "
+      "1 on): an engineer builds from as far away as it can reach, where it reaches as many of its queued buildings "
+      "as it can. A replay played with another value than it was recorded with desyncs.",
+      &sim_FixBuildFromReach
+    );
     TConVar<int> gTConVar_sim_FixPerWeaponBusy(
       "sim_FixPerWeaponBusy",
       "FA-Binary-Patches #179: a weapon fires unless its own fire lock (UnitWeapon:SetWeaponBusy) is set, instead of "
@@ -196,6 +204,7 @@ namespace moho
        &sim_FixSiloLoadsWhilePaused},
       // On by the launch's lobby option, below, never by a game version.
       {"sim_FixResourceBonus", "ResourceBonus", kFafGameVersionUnreleased, &sim_FixResourceBonus},
+      {"sim_FixBuildFromReach", "BuildFromReach", kFafGameVersionUnreleased, &sim_FixBuildFromReach},
     }};
 
     /// What a game's fixes follow when its launch doesn't name them.
@@ -205,6 +214,7 @@ namespace moho
       bool flowField = false;
       bool instantAssist = false;
       bool resourceBonus = false;
+      bool buildFromReach = false;
       bool recorded = false; ///< the launch records its fixes (`kFafGameVersionRecordedGames` fixes are on)
     };
 
@@ -248,6 +258,9 @@ namespace moho
         }
         if (index == static_cast<std::size_t>(EScfaSimFix::ResourceBonus)) {
           active = inputs.resourceBonus;
+        }
+        if (index == static_cast<std::size_t>(EScfaSimFix::BuildFromReach)) {
+          active = inputs.buildFromReach;
         }
         if (active) {
           fixes |= 1u << index;
@@ -552,6 +565,7 @@ namespace moho
       inputs.flowField = flowField.IsBoolean() && flowField.GetBoolean();
       inputs.instantAssist = OptionValueOn(options[kScfaInstantAssistOption]);
       inputs.resourceBonus = OptionValueOn(options[kScfaHandicapOption]);
+      inputs.buildFromReach = OptionValueOn(options[kScfaBuildFromReachOption]);
     }
     std::string forced;
     return ApplySimFixSwitches(SimFixesFor(inputs), forced);
@@ -624,6 +638,7 @@ namespace moho
       inputs.flowField = SCFA_LaunchHasFlowField(scenarioInfoText);
       inputs.instantAssist = SCFA_LaunchOptionOn(scenarioInfoText, kScfaInstantAssistOption);
       inputs.resourceBonus = SCFA_LaunchOptionOn(scenarioInfoText, kScfaHandicapOption);
+      inputs.buildFromReach = SCFA_LaunchOptionOn(scenarioInfoText, kScfaBuildFromReachOption);
       fixes = SimFixesFor(inputs);
     }
     if ((fixes & (1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing))) != 0u && !SCFA_FlowFieldBuilt()) {

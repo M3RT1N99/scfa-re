@@ -12,7 +12,7 @@
 
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
 include_guard(GLOBAL)
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 # In seconds. Only tests/launch/programs.cmake sets it to less.
 if(NOT DEFINED SCFA_SILENCE)

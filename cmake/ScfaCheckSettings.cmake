@@ -19,7 +19,7 @@
 #   Guard: this file. It plants each fault in a command of its own at every run and fails when one is not found.
 #   To change it: a setting changes in cmake/settings alone; docs/development/BUILDING.md, "Settings", says how.
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaSettings.cmake")
 
 # ---- The reader, first: a wrong row in cmake/settings is found, in each dimension ----
@@ -43,11 +43,11 @@ endfunction()
 
 set_property(GLOBAL PROPERTY SCFA_PLANTS 0)
 scfa_plant("" WINDOWS -a LINUX -b MACOS -c ANDROID -d WINDOWS+X86 -e WINDOWS+X64+x86-64-v3 -f WINDOWS+X86+RACES -g)
-scfa_plant("" CLANG_CL -a CLANG -b APPLE_CLANG -c NDK -d)
+scfa_plant("" CLANG_CL -a CLANG -b NDK -c)
 # an answer is missing
 scfa_plant("says nothing about WINDOWS" LINUX -a MACOS -a ANDROID -a)
 scfa_plant("says nothing about WINDOWS X86" X64 -a ARM64 -a)
-scfa_plant("says nothing about ANDROID [A-Z0-9]+ NDK" CLANG_CL -a CLANG -a APPLE_CLANG -a)
+scfa_plant("says nothing about ANDROID [A-Z0-9]+ NDK" CLANG_CL -a CLANG -a)
 scfa_plant("says nothing about LINUX X64 CLANG x86-64-v2" WINDOWS -a MACOS -a ANDROID -a x86-64 -a x86-64-v3 -a)
 scfa_plant("says nothing about LINUX X64 CLANG x RACES" WINDOWS -a MACOS -a ANDROID -a LINUX+PLAY -a)
 # two answers are as good as each other

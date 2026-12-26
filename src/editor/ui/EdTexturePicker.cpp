@@ -208,7 +208,6 @@ namespace scfa::editor
                   : hovered ? InkU32()
                             : LineU32(),
                 3.0f,
-                0,
                 current ? 2.5f : 1.0f
               );
               // The name, cut to the tile.

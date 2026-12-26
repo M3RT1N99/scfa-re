@@ -1024,29 +1024,164 @@ namespace
     return "staged " + std::to_string(version);
   }
 
+  /** The featured mod this game runs if `init` is one of FAF's init files (not a replay's own). */
+  std::expected<std::string, std::string> ValidateFafInit(
+    const std::filesystem::path& init
+  )
+  {
+    const std::string name = Lower(moho::PathToUtf8(init.filename()));
+    std::error_code error;
+    const std::filesystem::path root = std::filesystem::weakly_canonical(GameFilesRoot(), error);
+    const std::filesystem::path here = std::filesystem::weakly_canonical(init, error);
+    if (init.empty() || name.size() <= 9 || !name.starts_with("init_") || !name.ends_with(".lua")) {
+      return std::unexpected(std::string("the game wasn't started on a FAF init file"));
+    }
+    if (moho::PathToUtf8(here).starts_with(moho::PathToUtf8(root))) {
+      return std::unexpected(std::string("the game runs on a replay's own game files"));
+    }
+    return name.substr(5, name.size() - 9);
+  }
+
+  /**
+   * FafGameFiles_InstallMod's thread: downloads the missing or outdated files of an add-on featured mod (`coop`,
+   * `tutorials`, `nomads`, ...) into a mod-specific staging folder and installs them atomically via
+   * GAMEFILES_InstallStaged without modifying `fa_path.lua` or `.scfa-game-update`.
+   */
+  std::expected<std::string, std::string> InstallModFiles(
+    Task& task,
+    const std::string& mod,
+    const std::filesystem::path& initScript
+  )
+  {
+    std::error_code error;
+    const std::filesystem::path fafData = moho::GAMEFILES_DataFolder(initScript);
+    const std::filesystem::path startBin = std::filesystem::absolute(initScript, error).parent_path();
+    const std::filesystem::path staging = fafData / (".scfa-mod-" + mod);
+    const std::string initName = "init_" + mod + ".lua";
+
+    task.Set("working", "asking FAF for " + mod + "'s file list");
+    auto own = ModFiles(mod, "latest");
+    if (!own) {
+      return std::unexpected(own.error());
+    }
+    std::vector<ModFile> files = std::move(*own);
+    KeepLastOfEach(files);
+    std::erase_if(files, [](const ModFile& f) {
+      return scfa::update::IsEngineFile(f.name);
+    });
+    const bool hasInit = std::ranges::any_of(files, [&](const ModFile& f) {
+      return Lower(f.group) == "bin" && f.name == initName;
+    });
+    if (!hasInit) {
+      return std::unexpected("FAF's files of " + mod + " have no " + initName);
+    }
+
+    std::vector<std::string> stagedEntries;
+    std::uint64_t fetched = 0;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+      const ModFile& file = files[i];
+      if (task.stop.load()) {
+        return std::unexpected(std::string("the game is closing"));
+      }
+      const std::filesystem::path installed = fafData / file.group / file.name;
+      if (FileMd5(installed) == file.md5) {
+        if (Lower(file.group) == "bin" && FileMd5(startBin / file.name) != file.md5) {
+          if (const std::string why = moho::GAMEFILES_CopyBinFileToStart(initScript, installed); !why.empty()) {
+            return std::unexpected(why);
+          }
+        }
+        continue;
+      }
+      stagedEntries.push_back(file.group + "/" + file.name);
+      const std::filesystem::path target = staging / file.group / file.name;
+      error.clear();
+      if (std::filesystem::is_regular_file(target, error) && !error && FileMd5(target) == file.md5) {
+        continue;
+      }
+      error.clear();
+      std::filesystem::create_directories(target.parent_path(), error);
+      task.Set(
+        "working",
+        "downloading " + file.name + " (" + std::to_string(i + 1) + " of " + std::to_string(files.size()) + ")"
+      );
+      task.Item(file.name, static_cast<int>(i + 1), static_cast<int>(files.size()));
+      task.received = 0;
+      if (const auto done = Download(task, file.url, scfa::update::ModFileHeaders(file), target, {}, file.md5); !done) {
+        return std::unexpected(done.error());
+      }
+      ++fetched;
+    }
+
+    if (!stagedEntries.empty()) {
+      task.Set("working", "installing " + mod + "'s files");
+      if (const std::string why = moho::GAMEFILES_InstallStaged(initScript, staging, stagedEntries); !why.empty()) {
+        return std::unexpected(why);
+      }
+    } else {
+      error.clear();
+      std::filesystem::remove_all(staging, error);
+    }
+
+    const std::filesystem::path finalInit = startBin / initName;
+    error.clear();
+    if (!std::filesystem::is_regular_file(finalInit, error) || error) {
+      return std::unexpected("FAF's files of " + mod + " have no " + initName + " in " + moho::PathToUtf8(startBin));
+    }
+    LogLine(
+      "game files: featured mod " + mod + " ready in " + moho::PathToUtf8(fafData) + " (" +
+      std::to_string(files.size()) + " file(s), " + std::to_string(stagedEntries.size()) + " installed, " +
+      std::to_string(fetched) + " downloaded)"
+    );
+    return moho::PathToUtf8(finalInit);
+  }
+
+  /** started, why = FafGameFiles_InstallMod(mod): installs an add-on featured mod's latest files alongside faf. */
+  int InstallModBody(
+    lua_State* const L
+  )
+  {
+    const std::string mod = lua_isstring(L, 1) ? Lower(lua_tostring(L, 1)) : "";
+    if (mod.empty() || mod.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos) {
+      lua_pushboolean(L, 0);
+      lua_pushstring(L, ("not a featured mod: " + mod).c_str());
+      return 2;
+    }
+    if (IsBaseMod(mod)) {
+      lua_pushboolean(L, 0);
+      lua_pushstring(L, "only add-on featured mods can be installed alongside the loaded game files");
+      return 2;
+    }
+    const std::filesystem::path init = moho::ONLINE_InitFile();
+    const auto loaded = ValidateFafInit(init);
+    if (!loaded) {
+      lua_pushboolean(L, 0);
+      lua_pushstring(L, loaded.error().c_str());
+      return 2;
+    }
+    LogLine("game files: installing featured mod " + mod + " alongside " + *loaded);
+    const bool started = StartTask(gFiles, "mod-" + mod, [mod, init](Task& task) {
+      return InstallModFiles(task, mod, init);
+    });
+    lua_pushboolean(L, started ? 1 : 0);
+    lua_pushstring(L, started ? "" : "another game files download is already running");
+    return 2;
+  }
+
   /** started. */
   int UpdateBody(
     lua_State* const L
   )
   {
     const std::filesystem::path init = moho::ONLINE_InitFile();
-    const std::string name = Lower(moho::PathToUtf8(init.filename()));
-    std::error_code error;
-    const std::filesystem::path root = std::filesystem::weakly_canonical(GameFilesRoot(), error);
-    const std::filesystem::path here = std::filesystem::weakly_canonical(init, error);
-    const std::string why = init.empty() || name.size() <= 9 || !name.starts_with("init_") || !name.ends_with(".lua")
-      ? "the game wasn't started on a FAF init file"
-      : (moho::PathToUtf8(here).starts_with(moho::PathToUtf8(root)) ? "the game runs on a replay's own game files"
-                                                                    : "");
-    if (!why.empty()) {
+    const auto mod = ValidateFafInit(init);
+    if (!mod) {
       lua_pushboolean(L, 0);
-      lua_pushstring(L, why.c_str());
+      lua_pushstring(L, mod.error().c_str());
       return 2;
     }
-    const std::string mod = name.substr(5, name.size() - 9);
     const std::filesystem::path fafData = moho::GAMEFILES_DataFolder(init);
-    LogLine("game files: checking " + mod + " in " + moho::PathToUtf8(fafData) + " against FAF's latest");
-    const bool started = StartTask(gLatest, "latest-" + mod, [mod, fafData](Task& task) {
+    LogLine("game files: checking " + *mod + " in " + moho::PathToUtf8(fafData) + " against FAF's latest");
+    const bool started = StartTask(gLatest, "latest-" + *mod, [mod = *mod, fafData](Task& task) {
       return StageLatest(task, mod, fafData);
     });
     lua_pushboolean(L, started ? 1 : 0);
@@ -1248,6 +1383,15 @@ namespace
       "<global>",
       "bool FafGameFiles_Prepare(mod, version, modVersion) - readies FAF's game files of that version "
       "(FafGameFiles_State)."
+    );
+    static moho::CScrLuaBinder installMod(
+      moho::SCR_UserLuaInitSet(),
+      "FafGameFiles_InstallMod",
+      &Binding<&InstallModBody>,
+      nullptr,
+      "<global>",
+      "bool, string FafGameFiles_InstallMod(mod) - downloads and installs an add-on featured mod's latest files "
+      "alongside the loaded FAF game files (FafGameFiles_State)."
     );
     static moho::CScrLuaBinder filesState(
       moho::SCR_UserLuaInitSet(),

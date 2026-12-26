@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "moho/render/VisualPreset.h"
 
@@ -86,6 +87,9 @@ namespace moho::render
   // The state key option `option` starts on in the class, as text ("fps60", "0", "false"), or nullptr for an option
   // whose default is the same on every device. What the Visual presets set isn't here: StartingPreset decides that.
   [[nodiscard]] const char* StartingStateKey(std::string_view option, DeviceClass deviceClass) noexcept;
+
+  // The state keys new profiles of the class started on in earlier versions, where they are not StartingStateKey's.
+  [[nodiscard]] std::vector<std::string_view> FormerStartingStateKeys(std::string_view option, DeviceClass deviceClass);
 
   // The options StartingStateKey knows, by index.
   [[nodiscard]] std::size_t StartingOptionCount() noexcept;

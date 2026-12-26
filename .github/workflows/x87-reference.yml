@@ -64,9 +64,8 @@ on:
       - cmake/toolchains/android-x64.cmake
       - cmake/toolchains/ndk.cmake
       - cmake/toolchains/scfa-legacy-names.cmake
-      - dependencies/ffmpeg
       - dependencies/patches/**
-      - dependencies/zlib-1.2.3
+      - dependencies/zlib
       - docs/reference/SWITCHES.md
       - src/legacy/math/X87Routines.h
       - src/legacy/math/X87Soft.h
@@ -172,12 +171,19 @@ jobs:
           retention-days: 7
       # As many machines as the cases need (tools/x87-oracle/X87Parts.h), or none when the base has the same program and
       # digests. The base is the merge commit's first parent, as base.sha can be older, or master before the push.
-      # It is built in an empty folder of the same name: paths are equal, and no setting of the head stays behind.
+      # It is built in an empty folder of the same name: paths are equal, and no setting of the head stays behind. With
+      # another NDK nobody has compared the program of the base: it would be built with the newer one here, be equal, and
+      # say nothing.
       - id: parts
         env:
           BEFORE: ${{ github.event.before }}
         run: |
           parts=$("$X64/scfa_x87_soft_digest" --parts)
+          ndk() {
+            cmake "-DTOOL=ANDROID ndk RELEASE" -P cmake/ScfaTools.cmake
+            cmake "-DTOOL=ANDROID ndk SHA256 linux-x64" -P cmake/ScfaTools.cmake
+          }
+          ours=$(ndk)
           base=
           case "$GITHUB_EVENT_NAME" in
             pull_request) git rev-parse --verify HEAD^2 && base=$(git rev-parse --verify HEAD^1) || base= ;;
@@ -187,6 +193,7 @@ jobs:
             git show "$base:tests/x87_reference/digests.txt" | cmp - tests/x87_reference/digests.txt &&
             mv "$ARM64" build/head &&
             git checkout --force --detach "$base" &&
+            [ "$(ndk)" = "$ours" ] &&
             ./scfa check x87-reference &&
             cmp "$ARM64/scfa_x87_soft_digest" build/head/scfa_x87_soft_digest
           then

@@ -437,6 +437,11 @@ function Updates:SafeToRebuild()
     if not launcher or launcher:Busy() or launcher.resume then
         return false
     end
+    -- Options that are changed and not applied yet would be lost.
+    local options = launcher.page == 'options' and launcher.optionsView
+    if options and options.pending and options:Changed() > 0 then
+        return false
+    end
     -- The battle loading (or its load flag still up on the front end it just left to): once it runs, or is gone.
     if Battle.Loading and Battle.Loading() and not Battle.InBattle() then
         return false

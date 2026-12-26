@@ -3,7 +3,7 @@
 #
 #   cmake -DSCFA_ROOT=<checkout> -P tests/launch/changed.cmake
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${SCFA_ROOT}/cmake/launch/steps.cmake")
 include("${SCFA_ROOT}/cmake/launch/change.cmake")
 
@@ -18,5 +18,7 @@ if(files STREQUAL "")
 endif()
 foreach(file IN LISTS files)
   scfa_unpack(file "${file}")
-  message("changed ${file}")
+  if(EXISTS "${SCFA_ROOT}/${file}") # one that is gone has nothing to look at
+    message("changed ${file}")
+  endif()
 endforeach()

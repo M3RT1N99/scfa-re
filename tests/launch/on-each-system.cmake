@@ -12,7 +12,7 @@
 #     the next terminal reads and that nothing is left after `--remove` shows only where somebody types it.
 #   Guard: https://github.com/Draiget/scfa-re/blob/master/tests/launch/CommandRules.cpp asks for the workflow and its systems.
 #   To change it: a new shell or system gets lines of its own; none goes.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 get_filename_component(SOURCE "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 if(NOT "$ENV{GITHUB_ACTIONS}" STREQUAL "true")
@@ -145,6 +145,8 @@ foreach(shell IN LISTS shells)
     expect("${shell}: the user's PATH is as it was" "${now} (${before}) ${checkout}" "^as it was")
   else()
     file(GLOB_RECURSE files LIST_DIRECTORIES OFF "${home}/*" "${home}/.*")
+    # The cache of all checkouts, where a command puts the tools that this computer lacks, is no start file.
+    list(FILTER files EXCLUDE REGEX "/(\\.cache|Library/Caches)/")
     set(lines "")
     foreach(file IN LISTS files)
       file(STRINGS "${file}" line REGEX "scfa")
@@ -296,27 +298,6 @@ foreach(form
     ERROR_VARIABLE text)
   expect("`test replays ${options}` means the right beats" "${status} ${text}" "Looking at ${meaning}")
 endforeach()
-
-# ---- A Python that cannot unpack a recorded game ----
-
-# That of the system, which is older than the one of the workflow. Windows has none, but GitHub keeps some for its users.
-if(CMAKE_HOST_WIN32)
-  file(GLOB old "C:/hostedtoolcache/windows/Python/3.1[0-3].*/x64/python.exe")
-  list(GET old 0 old)
-  set(between ";")
-else()
-  set(old /usr/bin/python3)
-  set(between ":")
-endif()
-get_filename_component(old "${old}" DIRECTORY)
-cmake_path(NATIVE_PATH old old)
-set(before "$ENV{PATH}")
-set(ENV{PATH} "${old}${between}${before}")
-execute_process(COMMAND "${CMAKE_COMMAND}" "-DWORK=${WORK}/python" -P "${SOURCE}/tests/launch/old-python.cmake"
-  WORKING_DIRECTORY "${SOURCE}" RESULT_VARIABLE status OUTPUT_VARIABLE text ERROR_VARIABLE text)
-set(ENV{PATH} "${before}")
-expect("an older Python gets what it lacks, and nothing with a wrong digest" "${status} ${text}"
-  "^0 .*is used, in tmp/python.*3[.][0-9]+ unpacks a recorded game.*a wrong digest is refused")
 
 # ---- What the Linux toolchain reads in a checkout of Git for Windows ----
 

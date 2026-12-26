@@ -14,7 +14,7 @@
 # tests/launch/FailuresTests.cpp compares what it prints for the logs in tests/launch/logs.
 
 if(CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE)
-  cmake_minimum_required(VERSION 3.25)
+  include("${CMAKE_CURRENT_LIST_DIR}/../ScfaPolicy.cmake" NO_POLICY_SCOPE)
 endif()
 
 set(SCFA_FAILURES_SHOWN 3)

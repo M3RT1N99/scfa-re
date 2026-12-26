@@ -356,3 +356,77 @@ TEST(
   EXPECT_FALSE(moho::GAMEFILES_ReadStage(faf, read));
   std::filesystem::remove_all(faf);
 }
+
+TEST(
+  GameFilesUpdate,
+  InstallStagedInstallsModWithoutTouchingFaPathOrUpdateStage
+)
+{
+  const std::filesystem::path faf = Staged("install-mod");
+  const std::string faPathBefore = Read(faf / "fa_path.lua");
+  ASSERT_TRUE(moho::GAMEFILES_WriteStage(faf, {"faf", 3842, {"bin/init_faf.lua", "gamedata/lua.nx2"}}));
+
+  const std::filesystem::path modStage = faf / ".scfa-mod-coop";
+  Write(modStage / "bin" / "init_coop.lua", "-- coop init");
+  Write(modStage / "gamedata" / "lobby.cop", "coop lobby");
+
+  const std::string why =
+    moho::GAMEFILES_InstallStaged(faf / "bin" / "init_faf.lua", modStage, {"bin/init_coop.lua", "gamedata/lobby.cop"});
+  EXPECT_EQ(why, "");
+  EXPECT_EQ(Read(faf / "bin" / "init_coop.lua"), "-- coop init");
+  EXPECT_EQ(Read(faf / "gamedata" / "lobby.cop"), "coop lobby");
+  EXPECT_FALSE(std::filesystem::exists(modStage));
+  // Running mod's fa_path.lua and update staging folder stay untouched.
+  EXPECT_EQ(Read(faf / "fa_path.lua"), faPathBefore);
+  moho::GameFilesStage read;
+  EXPECT_TRUE(moho::GAMEFILES_ReadStage(faf, read));
+  std::filesystem::remove_all(faf);
+}
+
+TEST(
+  GameFilesUpdate,
+  InstallStagedCopiesBinFilesToSeparateStartFolder
+)
+{
+  const std::filesystem::path faf = FreshFolder("install-mod-launch");
+  const std::filesystem::path start = FreshFolder("install-mod-start");
+  Write(faf / "bin" / "init_faf.lua", "-- faf");
+  Write(start / "bin" / "init_faf.lua", "-- faf");
+  ASSERT_TRUE(LinkFolder(faf / "gamedata", start / "gamedata"));
+
+  const std::filesystem::path modStage = faf / ".scfa-mod-coop";
+  Write(modStage / "bin" / "init_coop.lua", "-- coop init");
+  Write(modStage / "gamedata" / "lobby.cop", "coop lobby");
+
+  const std::string why = moho::GAMEFILES_InstallStaged(
+    start / "bin" / "init_faf.lua", modStage, {"bin/init_coop.lua", "gamedata/lobby.cop"}
+  );
+  EXPECT_EQ(why, "");
+  EXPECT_EQ(Read(faf / "bin" / "init_coop.lua"), "-- coop init");
+  EXPECT_EQ(Read(start / "bin" / "init_coop.lua"), "-- coop init");
+  EXPECT_EQ(Read(faf / "gamedata" / "lobby.cop"), "coop lobby");
+  std::filesystem::remove_all(start);
+  std::filesystem::remove_all(faf);
+}
+
+TEST(
+  GameFilesUpdate,
+  InstallStagedRejectsInvalidAndMissingEntries
+)
+{
+  const std::filesystem::path faf = FreshFolder("install-mod-invalid");
+  Write(faf / "bin" / "init_faf.lua", "-- faf");
+  const std::filesystem::path modStage = faf / ".scfa-mod-coop";
+  Write(modStage / "bin" / "init_coop.lua", "-- coop init");
+
+  EXPECT_NE(moho::GAMEFILES_InstallStaged(faf / "bin" / "init_faf.lua", modStage, {"../outside.lua"}), "");
+  EXPECT_NE(
+    moho::GAMEFILES_InstallStaged(
+      faf / "bin" / "init_faf.lua", modStage, {"bin/init_coop.lua", "gamedata/missing.cop"}
+    ),
+    ""
+  );
+  EXPECT_FALSE(std::filesystem::exists(faf / "bin" / "init_coop.lua"));
+  EXPECT_TRUE(std::filesystem::exists(modStage / "bin" / "init_coop.lua"));
+  std::filesystem::remove_all(faf);
+}

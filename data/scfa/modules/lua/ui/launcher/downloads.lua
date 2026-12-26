@@ -49,6 +49,7 @@ local function FromTask(state, group)
 end
 
 local kLibraryGroups = { map = Mark('Map'), mod = Mark('Mod'), replay = Mark('Replay') }
+local kFeaturedModNames = { coop = Mark('Co-op'), tutorials = Mark('Tutorials'), nomads = Mark('Nomads') }
 
 --- Every download under way, from the states the engine gives (`sources`: latest, files, update, library); the
 --- first is the one the bar shows: FAF's game files, then the update, a replay's game files, the vault's.
@@ -62,8 +63,15 @@ function Entries(sources)
     Add(FromTask(sources.latest, T('FAF game files')))
     Add(FromTask(sources.update, T('Update %s', tostring(sources.update and sources.update.key or ''))))
     if sources.files then
-        local _, _, version = string.find(tostring(sources.files.key or ''), '%-(%d+)$')
-        Add(FromTask(sources.files, T('Game files %s for a replay', version or '')))
+        local key = tostring(sources.files.key or '')
+        if string.find(key, '^mod%-') then
+            local mod = string.sub(key, 5)
+            local name = kFeaturedModNames[mod] and T(kFeaturedModNames[mod]) or mod
+            Add(FromTask(sources.files, T('%s game files', name)))
+        else
+            local _, _, version = string.find(key, '%-(%d+)$')
+            Add(FromTask(sources.files, T('Game files %s for a replay', version or '')))
+        end
     end
     for _, job in sources.library or {} do
         Add({ group = T(kLibraryGroups[job.kind] or Mark('Download')), name = job.name or '', index = 0, count = 0,

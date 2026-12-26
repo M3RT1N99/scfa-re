@@ -13,7 +13,7 @@
 # init files of its own, in %LocalAppData%\scfa-re\init: they fix those two folders and run FAF's for all else. FAF's
 # files and the game data change together, also when the game installs an update and starts again: a copy would be old.
 # The exit status is the program's.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/ScfaDelete.cmake")
 
 function(fail)

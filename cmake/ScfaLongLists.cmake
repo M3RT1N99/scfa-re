@@ -11,7 +11,7 @@
 
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
 include_guard(GLOBAL)
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 # What a part may take. The rest of the line is for the program and its other arguments.
 set(SCFA_PART_LENGTH 24000)

@@ -1,6 +1,6 @@
 # SDL patch: a display goes back to the desktop's mode when a full-screen window with a mode of its own is left
 
-Baseline: the release archive of SDL (`dependencies/SDL3`, its row in `cmake/settings/tools.cmake`). `cmake/ScfaDependencies.cmake` applies the patch at configure time, after `sdl3_scfa_clipboard_window.patch`.
+Baseline: the release archive of SDL (`dependencies/SDL3`, its row in `cmake/settings/tools.cmake`). `cmake/ScfaDependencies.cmake` applies the patch at configure time, after `sdl3_scfa_android_background.patch`.
 
 ## Patch scope
 

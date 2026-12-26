@@ -31,9 +31,6 @@
 // build provides them everywhere, as the Windows build effectively does.
 #include <Windows.h>
 
-// std::atomic_ref where the C++ library lacks it (libc++ 18).
-#include "platform/posix/AtomicRefPolyfill.h"
-
 using LONGLONG = std::int64_t;
 using ULONGLONG = std::uint64_t;
 

@@ -35,8 +35,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # `check` asks what changed since master
       - uses: $/.github/actions/python
-        with:
-          packages: ninja
       - if: runner.os == 'macOS'
         run: brew install fish
       - if: runner.os == 'Linux'

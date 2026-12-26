@@ -476,7 +476,7 @@ local function MissionList(parent, opts)
     function list:Scrolled() return scroller:Scrolled() end
     function list:ScrollWheel(event) scroller:Wheel(event, 1.6) end
     function list:ScrollToFloat(first) scroller:Jump(first) end
-    list.mark = Widgets.ScrollMark(body, list)
+    list.mark = Widgets.ScrollMark(body, list, list)
     Theme.WheelArea(body, function(_, _, event) list:ScrollWheel(event) end)
     list.none = Theme.Text(body, T('No mission matches.'), 13, C.subtle)
     LayoutHelpers.AtLeftTopIn(list.none, body, 10, 8)
@@ -643,15 +643,21 @@ function Build(launcher, page)
     view.games.Left:Set(middle.Left)
     view.games.Right:Set(middle.Right)
     view.games.Top:Set(low and view.list.Top or function() return gamesCaption.Bottom() + Scale(8) end)
-    view.games.Bottom:Set(low and view.list.Bottom or function() return middle.Bottom() - Scale(26) end)
     Theme.SizeFromEdges(view.games)
     view.gamesNote = Theme.Text(middle, '', 13, C.subtle)
     view.gamesNote.Left:Set(function() return middle.Left() + Scale(10) end)
     view.gamesNote.Top:Set(function() return view.games.Top() + Scale(36) end)
-    view.status = Theme.Cell(middle, 12, C.muted)
+    view.status = Theme.Paragraph(middle, 12, C.muted)
+    view.status.maxLines = low and 3 or 2
     view.status.Left:Set(middle.Left)
     view.status.Right:Set(middle.Right)
     view.status.Bottom:Set(function() return middle.Bottom() - Scale(2) end)
+    view.status.Top:Set(function() return view.status.Bottom() - view.status.Height() end)
+    view.list.Bottom:Set(function()
+        return low and (view.status.Top() - Scale(4)) or
+            (Wide() and listArea.Bottom() or listArea.Top() + math.floor(listArea.Height() * 0.5))
+    end)
+    view.games.Bottom:Set(low and view.list.Bottom or function() return view.status.Top() - Scale(6) end)
     view.hover = GameCards.HoverCard(body, launcher)
 
     ----------------------------------------------------------------------------------------------------------------
@@ -1527,6 +1533,8 @@ function Build(launcher, page)
             line, color = T('You stay connected to the lobby. Switching games requires confirmation.'), C.accent
         elseif status.match == 'preparing' or status.match == 'running' then
             line, color = status.matchMessage ~= '' and status.matchMessage or T('Starting the game'), C.accent
+        elseif launcher.modInstall then
+            line, color = launcher.modInstall.message, C.accent
         elseif status.match == 'failed' and (status.matchMessage or '') ~= '' then
             line, color = status.matchMessage, C.bad
         elseif launcher.lastError then
@@ -1536,8 +1544,11 @@ function Build(launcher, page)
         elseif status.lobby ~= 'signedin' and count > 0 then
             line, color = T('The connection to FAF broke off: this list is from before.'), C.bad
         end
-        Theme.SetText(self.status, line)
-        Theme.SetColor(self.status, color)
+        local statusWidth = self.status.Width()
+        if self.statusShown ~= line or self.statusShownColor ~= color or self.statusWidth ~= statusWidth then
+            self.statusShown, self.statusShownColor, self.statusWidth = line, color, statusWidth
+            self.status:SetText(line, color)
+        end
         Theme.SetText(self.timesCaption, Theme.Upper(self.playersShown > 0 and
             N(self.playersShown, 'Fastest completions, %d player', 'Fastest completions, %d players') or
             T('Fastest completions')) .. (results and ('  -  ' .. table.getn(results)) or ''))

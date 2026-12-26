@@ -10,7 +10,12 @@
 // a saved profile still selects the same state; the state's `value` is what the console variable takes (ren_Sharpen is
 // a strength, ren_TextureAnisotropy a number of samples, not the index of the state).
 
+#include <algorithm>
+#include <string_view>
+
+#include "moho/render/DeviceClass.h"
 #include "moho/render/RenderFeatures.h"
+#include "moho/render/RenderScale.h"
 
 namespace moho::render
 {
@@ -121,7 +126,8 @@ namespace moho::render
           "Draws the 3D world at a fraction of the window size and scales it up before the interface is drawn, "
           "so the interface and text stay sharp. With temporal anti-aliasing on, the picture is rebuilt from the "
           "last frames; otherwise it is upscaled by a sharp filter. A cheap way to gain frame rate on a weak graphics "
-          "card or at 4K. Automatic takes the size that leaves about 1.5 million pixels, and the whole window where it "
+          "card or at 4K. Default takes 75% of each side, but at least 1920x1080, and the whole window where it is "
+          "smaller. Automatic takes the size that leaves about 1.5 million pixels, and the whole window where it "
           "has fewer. Render only, never affects the game. Takes effect at once.";
 #if SCFA_PLATFORM_ANDROID // ren_RenderScaleFps is -1 there
         feature.tip += " Automatic goes lower, down to 50%, while the frame rate limit doesn't hold otherwise.";
@@ -130,6 +136,7 @@ namespace moho::render
         feature.numericKeys = true;
         feature.after = "texture_anisotropy";
         feature.states = {
+          {"Default", "-1", "-1", &REN_DefaultPictureText},
           {"Automatic", "0", "0"},
           {"100%", "100", "1"},
           {"85%", "85", "0.85"},
@@ -137,7 +144,10 @@ namespace moho::render
           {"67%", "67", "0.67"},
           {"50%", "50", "0.5"}
         };
-        feature.defaultLevel = 1; // 100%; a Lowest or Low class device starts on Automatic (DeviceClass.cpp)
+        // DeviceClass.cpp names the default, for every class.
+        const std::string_view start = StartingStateKey(feature.key, DeviceClass::High);
+        feature.defaultLevel =
+          static_cast<int>(std::ranges::find(feature.states, start, &FeatureState::key) - feature.states.begin());
         SupportOn(feature, true, true, true);
         RegisterFeature(feature);
       }

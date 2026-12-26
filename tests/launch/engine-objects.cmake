@@ -4,7 +4,7 @@
 #   cmake -DBUILD=<a configured build folder> -DWORK=<a folder of its own> -P tests/launch/engine-objects.cmake
 #
 # It compiles a few small sources and writes a few MB, all of them into WORK.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 get_filename_component(SOURCE "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 load_cache("${BUILD}" READ_WITH_PREFIX THE_ CMAKE_TOOLCHAIN_FILE CMAKE_MAKE_PROGRAM)
@@ -18,7 +18,7 @@ endfunction()
 source(first)
 source(second)
 source(own "int main() {}\n")
-file(WRITE "${WORK}/CMakeLists.txt" "cmake_minimum_required(VERSION 3.25)\nproject(EngineObjects CXX)\n"
+file(WRITE "${WORK}/CMakeLists.txt" "cmake_minimum_required(VERSION ${CMAKE_VERSION})\nproject(EngineObjects CXX)\n"
   "include(\"${SOURCE}/cmake/ScfaTests.cmake\")\n" [[
 add_library(scfa_engine OBJECT first.cpp second.cpp)
 add_subdirectory(tests)

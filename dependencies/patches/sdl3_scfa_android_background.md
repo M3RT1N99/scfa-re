@@ -1,6 +1,6 @@
 # SDL patch: the game in an Android phone's background
 
-Baseline: the release archive of SDL (`dependencies/SDL3`, its row in `cmake/settings/tools.cmake`). `cmake/ScfaDependencies.cmake` applies the patch at configure time, after `sdl3_scfa_clipboard_window.patch`.
+Baseline: the release archive of SDL (`dependencies/SDL3`, its row in `cmake/settings/tools.cmake`). `cmake/ScfaDependencies.cmake` applies the patch at configure time.
 
 ## Patch scope
 

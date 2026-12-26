@@ -1,6 +1,6 @@
 # Prints the tests that `--rerun-failed` takes when <ASKED>, a list, are the tests of the asked parts and `server` and
 # `lua` failed last time: without ASKED all that failed. For the test PartRules.OnlyWhatFailedAndWasAskedForRunsAgain.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 cmake_path(SET checkout NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(SCFA_ROOT "${checkout}")
 set(SCFA_COMMAND scfa)

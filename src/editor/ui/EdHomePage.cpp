@@ -190,7 +190,6 @@ namespace scfa::editor
             .data(),
           3,
           ImGui::GetColorU32(AccentText()),
-          ImDrawFlags_None,
           std::max(1.5f, s * 0.14f)
         );
       } else {

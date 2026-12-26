@@ -186,6 +186,14 @@ namespace scfa::remote::client
      */
     struct SSentCommand
     {
+      /** A target a unit goes for before the order's point, and how near to it the unit surely has to come. */
+      struct SFirstTarget
+      {
+        float x = 0.0f;
+        float y = 0.0f;
+        float z = 0.0f;
+        float reach = 0.0f;
+      };
       bool move = false;
       bool stop = false;
       bool approach = false;
@@ -194,7 +202,7 @@ namespace scfa::remote::client
       // data's motion leads, as for a group's units.
       bool guess = false;
       // A move its units leave to fight what they meet (an attack-move): an aircraft circles its target, so one on
-      // such a move is left to the data.
+      // such a move is left to the data, and any other may stay where it is.
       bool engages = false;
       // A formation move: its units keep their places in the formation on the way, at the formation's pace. An
       // aircraft then flies at a place that moves, so one on such a move is left to the data.
@@ -206,6 +214,9 @@ namespace scfa::remote::client
       // An approach: per unit of `ids`, how near to the point it surely has to come (its weapon's range, its build
       // distance), world units; negative: the client doesn't predict it for that unit.
       std::vector<float> reach;
+      // An attack-move or a patrol: per unit of `ids`, what it goes for first instead of the point (an engineer
+      // reclaims what lies on the way before it goes on); empty: nothing for any of them.
+      std::vector<std::optional<SFirstTarget>> first;
       float x = 0.0f;
       float y = 0.0f;
       float z = 0.0f;
@@ -332,8 +343,9 @@ namespace scfa::remote::client
       // One unit of a group moved together: the point is a guess at its place in the formation the sim lays out
       // around the target, so once the data shows the unit acting on the order, the data's motion leads, not the point.
       bool guessed = false;
-      // The start of an order that brings the unit near a target, when it has to move at all: the point is where it
-      // comes into reach, and the data is waited for only as long as an order takes to show.
+      // The start of an order whose unit may not have to move at all (towards a target it may reach already, an
+      // attack-move or a patrol it may leave at once for what is near): the data is waited for only as long as an
+      // order takes to show.
       bool approach = false;
       // A hover aircraft's Stop: `x`, `z` are the place it flies at, taken from the data when the Stop went in.
       bool anchored = false;
@@ -378,6 +390,21 @@ namespace scfa::remote::client
       std::vector<std::uint32_t> ids;
     };
 
+    /**
+     * What a unit at `at` is shown doing on an order that brings it within `reach` of (x, z): the start of its way
+     * there (`goal` becomes a move to where it comes into reach), or nothing when it is that near already, isn't
+     * predicted (a negative `reach`) or hovers.
+     */
+    void AimApproach(
+      std::uint32_t id,
+      const SUnit& unit,
+      const SSynthTransform& at,
+      float x,
+      float y,
+      float z,
+      float reach,
+      SGoal& goal
+    );
     /** The server's transform of `unit` at `beat` (its latest at or before); false: none that old. */
     [[nodiscard]] static bool AuthAt(const SUnit& unit, std::int32_t beat, SSynthTransform& out);
     /** The server's newest transform of `unit` before `beat`, and how many beats before it lies; 0: none. */

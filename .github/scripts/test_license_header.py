@@ -52,7 +52,7 @@ class IsChecked(unittest.TestCase):
 
     def test_other_peoples_files_and_other_languages_are_not(self):
         for path in (
-            "dependencies/zlib-1.2.3/zlib.h",
+            "dependencies/zlib/zlib.h",
             "tools/replay_test.py",
             "CMakeLists.txt",
             "docs/reference/SWITCHES.md",

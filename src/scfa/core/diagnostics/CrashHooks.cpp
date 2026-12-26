@@ -267,9 +267,8 @@ namespace scfa::diag
       DiagLine("[CRTDIAG] abort() raised");
       DiagLogStack("abort");
       // abort() is a process-killing path too (the CRT raises it for the
-      // debug-heap reports and for failed runtime checks - verified by
-      // /crashtest intdiv, where the divide never becomes SEH in a Debug
-      // CRT). The full fatal path: report, dump, dialog.
+      // debug-heap reports and for failed runtime checks; /crashtest watch
+      // ends in one). The full fatal path: report, dump, dialog.
       CrashReportContext reportContext{};
       reportContext.reason = "abort() raised (CRT fatal or runtime check)";
       HandleFatalPath(reportContext);

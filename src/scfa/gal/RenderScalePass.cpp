@@ -3,6 +3,7 @@
 #include "scfa/gal/RenderScalePass.h"
 
 #include <algorithm>
+#include <iterator>
 #include <string>
 
 #include "scfa/core/utils/Logging.h"
@@ -42,12 +43,9 @@ namespace scfa::gal
 
   void RenderScalePass::ReleaseTargets()
   {
-    mColor.reset();
-    mDepth.reset();
-    mMiddle.reset();
-    mWidth = mHeight = 0U;
-    mWindowWidth = mWindowHeight = 0U;
-    mMiddleWidth = mMiddleHeight = 0U;
+    for (HeadTargets& targets : mHeads) {
+      targets = {};
+    }
   }
 
   void RenderScalePass::Release()
@@ -83,7 +81,7 @@ namespace scfa::gal
       desc.pixelEntry = pixelEntry;
       desc.sampler = GpuSampler::PointClamp;
       desc.blend = GpuBlend::Opaque;
-      desc.colorWriteMask = 0x07U; // the alpha channel of the back buffer is left alone
+      desc.colorWriteMask = 0x0FU; // alpha too: the world's glow, which bloom reads from the finished frame
       return device.CreateGpuProgram(desc);
     };
     mUpscale = make("RenderScaleUpscale", "UpscalePS");
@@ -119,7 +117,7 @@ namespace scfa::gal
       desc.pixelEntry = "FastScalePS";
       desc.sampler = GpuSampler::LinearClamp;
       desc.blend = GpuBlend::Opaque;
-      desc.colorWriteMask = 0x07U;
+      desc.colorWriteMask = 0x0FU; // as above
       mFast = device.CreateGpuProgram(desc);
       if (!mFast) {
         scfa::Warnf("Render scale: no program for Fast scaling, the usual passes stay");
@@ -130,12 +128,13 @@ namespace scfa::gal
 
   bool RenderScalePass::Prepare(
     Device& device,
+    const std::uint32_t head,
     const std::uint32_t windowWidth,
     const std::uint32_t windowHeight,
     const float factor
   )
   {
-    if (mFailed && mDevice == &device) {
+    if (head >= std::size(mHeads) || (mFailed && mDevice == &device)) {
       return false;
     }
     if ((device.GetGpuDrivenFeatures() & kGpuFeatureVertexPulling) == 0U) {
@@ -150,38 +149,60 @@ namespace scfa::gal
     if (!EnsureProgram(device)) {
       return false;
     }
+    mHead = head;
+    HeadTargets& targets = mHeads[head];
     if (
-      mColor != nullptr && mDepth != nullptr && mWindowWidth == windowWidth && mWindowHeight == windowHeight &&
-      mWidth == RenderScaleExtent(windowWidth, factor) && mHeight == RenderScaleExtent(windowHeight, factor)
+      targets.color != nullptr && targets.depth != nullptr && targets.windowWidth == windowWidth &&
+      targets.windowHeight == windowHeight && targets.width == RenderScaleExtent(windowWidth, factor) &&
+      targets.height == RenderScaleExtent(windowHeight, factor)
     ) {
       return true;
     }
 
     const std::uint32_t width = RenderScaleExtent(windowWidth, factor);
     const std::uint32_t height = RenderScaleExtent(windowHeight, factor);
+    // The heads are drawn one after the other, so two of one size take the same pair.
+    for (const HeadTargets& other : mHeads) {
+      if (
+        &other != &targets && other.color != nullptr && other.depth != nullptr && other.width == width &&
+        other.height == height
+      ) {
+        targets.color = other.color;
+        targets.depth = other.depth;
+        targets.width = width;
+        targets.height = height;
+        targets.windowWidth = windowWidth;
+        targets.windowHeight = windowHeight;
+        return true;
+      }
+    }
+    if (targets.failedWidth == width && targets.failedHeight == height) {
+      return false; // not tried again every frame
+    }
     // Creating a target resets the device's viewport on some backends; the caller sets its own afterwards.
     D3DVIEWPORT9 savedViewport{};
     device.GetViewport(&savedViewport);
-    mColor.reset();
-    mDepth.reset();
+    targets.color.reset();
+    targets.depth.reset();
     const RenderTargetContext colorContext(width, height, kColorFormat);
-    mColor = device.CreateRenderTarget(&colorContext);
+    targets.color = device.CreateRenderTarget(&colorContext);
     // Created sampled (field 0x10), like the head's: the passes that read the bound depth (ren_Ao, the lights) still
     // can.
     const DepthStencilTargetContext depthContext(width, height, kDepthFormat, true);
-    mDepth = device.CreateDepthStencilTarget(&depthContext);
+    targets.depth = device.CreateDepthStencilTarget(&depthContext);
     device.SetViewport(&savedViewport);
-    if (mColor == nullptr || mDepth == nullptr) {
-      mColor.reset();
-      mDepth.reset();
-      mFailed = true;
-      scfa::Warnf("Render scale disabled: no %ux%u render target", width, height);
+    if (targets.color == nullptr || targets.depth == nullptr) {
+      targets.color.reset();
+      targets.depth.reset();
+      targets.failedWidth = width;
+      targets.failedHeight = height;
+      scfa::Warnf("Render scale disabled on display %u: no %ux%u render target", head + 1U, width, height);
       return false;
     }
-    mWidth = width;
-    mHeight = height;
-    mWindowWidth = windowWidth;
-    mWindowHeight = windowHeight;
+    targets.width = width;
+    targets.height = height;
+    targets.windowWidth = windowWidth;
+    targets.windowHeight = windowHeight;
     scfa::Logf(
       "Render scale: world drawn at %ux%u for a %ux%u window (%.0f%%)",
       width,
@@ -202,9 +223,13 @@ namespace scfa::gal
     const bool fast
   )
   {
+    if (head >= std::size(mHeads)) {
+      return false;
+    }
+    HeadTargets& targets = mHeads[head];
     if (
-      mFailed || mColor == nullptr || mUpscale == nullptr || source.width < 1 || source.height < 1 || dest.width < 1 ||
-      dest.height < 1
+      mFailed || targets.color == nullptr || mUpscale == nullptr || source.width < 1 || source.height < 1 ||
+      dest.width < 1 || dest.height < 1
     ) {
       return false;
     }
@@ -224,13 +249,13 @@ namespace scfa::gal
     if (sharpen) {
       const std::uint32_t backWidth = back->GetContext()->width_;
       const std::uint32_t backHeight = back->GetContext()->height_;
-      if (mMiddle == nullptr || mMiddleWidth != backWidth || mMiddleHeight != backHeight) {
-        mMiddle.reset();
+      if (targets.middle == nullptr || targets.middleWidth != backWidth || targets.middleHeight != backHeight) {
+        targets.middle.reset();
         const RenderTargetContext context(backWidth, backHeight, kColorFormat);
-        mMiddle = device.CreateRenderTarget(&context);
-        mMiddleWidth = backWidth;
-        mMiddleHeight = backHeight;
-        if (mMiddle == nullptr) {
+        targets.middle = device.CreateRenderTarget(&context);
+        targets.middleWidth = backWidth;
+        targets.middleHeight = backHeight;
+        if (targets.middle == nullptr) {
           scfa::Warnf(
             "Render scale: no %ux%u target for the sharpening pass; drawing without it", backWidth, backHeight
           );
@@ -244,10 +269,10 @@ namespace scfa::gal
     const std::shared_ptr<DepthStencilTarget>& backDepth = (saved.surface == back) ? saved.depthStencil : noDepth;
     RenderScaleConstants constants = BuildRenderScaleConstants(source, dest, sharpness);
     if (useFast) {
-      constants.params[1] = 1.0f / static_cast<float>(mWidth);
-      constants.params[2] = 1.0f / static_cast<float>(mHeight);
+      constants.params[1] = 1.0f / static_cast<float>(targets.width);
+      constants.params[2] = 1.0f / static_cast<float>(targets.height);
     }
-    const bool twoPasses = sharpen && mMiddle != nullptr;
+    const bool twoPasses = sharpen && targets.middle != nullptr;
 
     const auto draw =
       [&](GpuProgram* const program, const std::shared_ptr<RenderTarget>& output, RenderTarget* const input) {
@@ -265,9 +290,9 @@ namespace scfa::gal
       device.DrawGpuProgram(call);
     };
 
-    draw(useFast ? mFast.get() : mUpscale.get(), twoPasses ? mMiddle : back, mColor.get());
+    draw(useFast ? mFast.get() : mUpscale.get(), twoPasses ? targets.middle : back, targets.color.get());
     if (twoPasses) {
-      draw(mSharpen.get(), back, mMiddle.get());
+      draw(mSharpen.get(), back, targets.middle.get());
     }
 
     device.ClearTarget(&saved);

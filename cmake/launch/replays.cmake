@@ -21,67 +21,17 @@ function(scfa_find_forged_alliance out)
 endfunction()
 
 include("${SCFA_ROOT}/cmake/ScfaTools.cmake")
-include("${SCFA_ROOT}/cmake/launch/packages.cmake")
 include("${SCFA_ROOT}/cmake/launch/stretch.cmake")
 
-# Stops when there is no python3, or one that is too old for tools/parity-data. For one that cannot unpack FAF's replays,
-# which are packed with zstd, fetches the package that can.
+# Stops when there is no python3 of the row: since 3.14 it unpacks FAF's replays, which are packed with zstd, by itself.
 function(_scfa_replays_python)
   scfa_program(python3 python)
-  execute_process(COMMAND "${python}" -c "
-import platform, sys, sysconfig
-try:
-    from compression import zstd # since Python 3.14
-except ImportError:
-    try:
-        import zstandard as zstd
-    except ImportError:
-        zstd = None
-print(sys.executable, sysconfig.get_platform() + '-' + platform.machine(), '%d.%d' % sys.version_info[:2], bool(zstd), sep='|')"
-    RESULT_VARIABLE status OUTPUT_VARIABLE answer ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE)
-  if(NOT status EQUAL 0 OR NOT answer MATCHES "^(.+)[|](.+)[|]([0-9.]+)[|](True|False)$")
-    scfa_install_command(python3 install)
-    message("The recorded games need python3, which does not start here. To install it: ${install}")
+  scfa_install_command(python install)
+  scfa_python_lacks(wrong "${python}" "${install}")
+  if(wrong)
+    message("The recorded games need ${wrong}")
     scfa_exit(1)
   endif()
-  file(TO_CMAKE_PATH "${CMAKE_MATCH_1}" path) # uv takes another Python for a name than the shell does
-  set(platform "${CMAKE_MATCH_2}")
-  set(version "${CMAKE_MATCH_3}")
-  set(unpacks "${CMAKE_MATCH_4}")
-  scfa_tool_of(floor ALL python FLOOR)
-  if(version VERSION_LESS floor)
-    scfa_install_command(python install)
-    message("The recorded games need Python ${floor} or newer, and ${path} is ${version}. To install one: ${install}")
-    scfa_exit(1)
-  endif()
-  if(unpacks STREQUAL "True")
-    return()
-  endif()
-
-  set(pins "${SCFA_ROOT}/cmake/launch/replays/requirements.txt")
-  file(SHA256 "${pins}" digest)
-  string(SUBSTRING "${digest}" 0 32 digest)
-  string(REGEX REPLACE "[^A-Za-z0-9.]+" "-" platform "${platform}")
-  scfa_lock(tmp/python)
-  scfa_print("Python ${version} cannot unpack zstd, so the package zstandard is used, in tmp/python")
-  scfa_made_folder(folder missing python "zstandard-${version}-${platform}-${digest}" scfa_install_packages "${path}"
-    "${pins}")
-  scfa_unlock(tmp/python)
-  if(missing)
-    scfa_install_command(python install)
-    message("${missing}.\nA Python of 3.14 or newer needs no such package. To install one: ${install}")
-    scfa_exit(1)
-  endif()
-  # The user's own places stay behind it.
-  cmake_path(CONVERT "${folder}" TO_NATIVE_PATH_LIST places)
-  if(NOT "$ENV{PYTHONPATH}" STREQUAL "")
-    set(between ":")
-    if(CMAKE_HOST_WIN32)
-      set(between ";")
-    endif()
-    string(APPEND places "${between}$ENV{PYTHONPATH}")
-  endif()
-  set_property(GLOBAL PROPERTY SCFA_REPLAYS_PYTHONPATH "${places}")
 endfunction()
 
 # Sets <out> to why no recorded game can be played on this computer, or to "".
@@ -122,11 +72,6 @@ endfunction()
 # beats are looked at. Such a run has results of its own, and the last ones of whole games stay beside them. So has each
 # <kind>, the build that plays.
 function(scfa_play_replays kind set ids slots headless options forged_alliance version again_command)
-  get_property(places GLOBAL PROPERTY SCFA_REPLAYS_PYTHONPATH) # not before the build, whose scripts need no package
-  if(places)
-    set(ENV{PYTHONPATH} "${places}")
-  endif()
-
   # ---- What to play ----
   set(tools tools/parity-data)
   set(work tmp/replays)

@@ -29,6 +29,7 @@ runs:
       uses: $/.github/actions/tools
       with:
         commit: ${{ inputs.commit }}
+        more: ${{ inputs.ccache == 'true' && 'ccache' || '' }}
     # .github/workflows/cache-downloads.yml fills it.
     - if: inputs.downloads == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -40,24 +41,32 @@ runs:
         restore-keys: windows-downloads-${{ steps.tools.outputs.windows-llvm }}-
     - uses: $/.github/actions/python
       with:
-        packages: ninja ${{ inputs.packages }}
+        packages: ${{ inputs.packages }}
     - shell: pwsh
       env:
         LLVM_VERSION: ${{ steps.tools.outputs.windows-llvm }}
         LLVM_SHA256: ${{ steps.tools.outputs.windows-llvm-sha256 }}
         OWN_FOLDER: ${{ inputs.own-folder }}
       run: |- # zizmor: ignore[github-env] # the version in it was found plain, so it writes no other variable
-        $exe = & "$env:GITHUB_ACTION_PATH/get-llvm.ps1"
+        $file = & "$env:GITHUB_ACTION_PATH/get-llvm.ps1"
+        $folder = "$env:ProgramFiles\LLVM"
         if ($env:OWN_FOLDER -eq "true") {
           $folder = "C:\llvm-$env:LLVM_VERSION"
-          Start-Process -FilePath $exe -ArgumentList "/S", "/D=$folder" -Wait
+        }
+        if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
+        if ($file.EndsWith(".exe")) {
+          Start-Process -FilePath $file -ArgumentList "/S", "/D=$folder" -Wait
         } else {
-          $folder = "$env:ProgramFiles\LLVM"
-          Start-Process -FilePath $exe -ArgumentList "/S" -Wait
+          $archive = (Resolve-Path $file).Path
+          New-Item -ItemType Directory -Force C:\llvm-unpack | Out-Null
+          # It is packed with a window that CMake's own zstd does not take.
+          zstd -d --long=31 $archive -o C:\llvm.tar
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -E chdir C:\llvm-unpack cmake -E tar xf C:\llvm.tar
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item C:\llvm.tar
+          Move-Item (Get-ChildItem C:\llvm-unpack | Select-Object -First 1).FullName $folder
         }
         & "$folder\bin\clang-cl.exe" --version
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         "LLVM_ROOT=$folder" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-    - if: inputs.ccache == 'true'
-      shell: pwsh
-      run: '& "$env:GITHUB_ACTION_PATH/get-ccache.ps1" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH' # zizmor: ignore[github-env] # a folder that the script made

@@ -77,25 +77,34 @@ The parser scans at most the first 64 KiB (including, but not limited to, bases 
 
 ## FFmpeg dependency and build
 
-- **Source**: `dependencies/ffmpeg` is a Git submodule of [Draiget/ffmpeg-mirror](https://github.com/Draiget/ffmpeg-mirror): the official FFmpeg release tarball (`LIBRARY ffmpeg` of [`tools.cmake`](../../cmake/settings/tools.cmake)), unmodified, plus a `faf/` folder with a CMake build. `cmake/ScfaDependencies.cmake` initialises it with the other submodules.
-- **Build**: `src/CMakeLists.txt` adds `dependencies/ffmpeg/faf` and links `FFmpeg::FFmpeg`. avutil, swresample, swscale, avcodec and avformat are compiled with clang-cl for the target architecture as static libraries, with FFmpeg's own flags, the engine's `scfa_codegen` rules and the static C runtime, and linked into `main_x64.exe` / `main.exe`.
-- **No binaries**: there are no FFmpeg DLLs, import libraries or prebuilt packages; nothing is downloaded or staged next to the executable, and the executables import no FFmpeg DLL.
-- **Generated configuration**: `faf/x64/` and `faf/x86/` hold what FFmpeg's `configure` generated for the configuration below (`config.h`, `config_components.h`, `libavutil/avconfig.h`, the component lists) and `sources.cmake`, the per-library source lists evaluated from FFmpeg's own Makefiles. `faf/generate.sh` in the submodule regenerates them; the mirror's README explains how.
-- **License**: LGPL v2.1 or later; nothing from `--enable-gpl` or `--enable-nonfree` is enabled. The engine links FFmpeg statically, which LGPL v2.1 section 6 allows because scfa-re's complete source and the FFmpeg source in the submodule let anyone relink the engine against a modified FFmpeg. Distributing a build requires FFmpeg's notices; see [FFmpeg's license checklist](https://ffmpeg.org/legal.html).
-
-The configuration (`faf/generate.sh` adds the clang-cl toolchain options, `--target-os=win32`, the architecture and `--disable-debug`):
-
-```sh
---disable-x86asm --disable-everything --disable-programs --disable-doc --disable-network
---enable-static --disable-shared
---enable-avcodec --enable-avformat --enable-avutil --enable-swscale --enable-swresample
---enable-decoder=mpeg1video,mpeg2video,adpcm_adx,mp1,mp2,mp3
---enable-parser=mpegvideo,mpegaudio,adx
---enable-demuxer=mpegps,mpegvideo,adx,mp3
---enable-protocol=file
+```mermaid
+flowchart LR
+  row["row LIBRARY ffmpeg<br/>release and digest"] --> archive["official archive<br/>in the shared cache"]
+  options["cmake/deps/ffmpeg/Options.cmake<br/>which parts"] --> posix
+  options --> made["cmake/deps/ffmpeg/generated"]
+  archive --> posix["Linux, macOS, Android:<br/>FFmpeg's configure and make"]
+  archive --> windows["Windows: clang-cl,<br/>cmake/deps/ffmpeg/CMakeLists.txt"]
+  made --> windows
 ```
 
-The elementary video/audio demuxers are needed for FFmpeg's stream probing even though the player opens the MPEG-PS demuxer. The component set is the one the former shared build had, with `--enable-static --disable-shared` in place of `--enable-shared --disable-static`.
+- **Source**: the archive that [FFmpeg releases](https://ffmpeg.org/releases/), unchanged. The release and its digest stand in the row `LIBRARY ffmpeg` of [`tools.cmake`](../../cmake/settings/tools.cmake), and `cmake/ScfaDependencies.cmake` unpacks it into the [cache that your checkouts share](../reference/SWITCHES.md#shared-cache), once for all of them. No copy of it is in a repository.
+- **Which parts**: [`Options.cmake`](../../cmake/deps/ffmpeg/Options.cmake), for all systems: MPEG-1 and MPEG-2 video, ADX and MP1 to MP3 sound, MPEG-PS, files. No network, no encoder, no library of the computer that builds. The demuxers beside MPEG-PS are there because FFmpeg finds out with them what a stream is.
+- **Linux, macOS, Android**: FFmpeg's own configure script and makefiles run in the build ([`ScfaPosixClient.cmake`](../../cmake/ScfaPosixClient.cmake)).
+- **Windows**: these need a shell and make, so their answers for x64 and x86 are kept in [`generated/`](../../cmake/deps/ffmpeg/generated), and [`CMakeLists.txt`](../../cmake/deps/ffmpeg/CMakeLists.txt) there compiles five static libraries with clang-cl, FFmpeg's own flags, and the engine's `scfa_codegen` rules.
+- **No binaries**: there are no FFmpeg DLLs, import libraries or prebuilt packages.
+- **License**: LGPL v2.1 or later; nothing from `--enable-gpl` or `--enable-nonfree` is enabled. The engine links FFmpeg statically, which LGPL v2.1 section 6 allows because scfa-re's complete source and the FFmpeg source, which the build fetches, let anyone relink the engine against a modified FFmpeg. Distributing a build requires FFmpeg's notices; see [FFmpeg's license checklist](https://ffmpeg.org/legal.html).
+
+### Raising FFmpeg
+
+1. **The row** gets the release and the SHA-256 of its archive. By hand, check the signature first, `ffmpeg-<release>.tar.xz.asc` beside the archive: `gpg --verify` has to name FFmpeg's release key `FCF986EA15E6E293A5644F10B4322F04D67658D8` ([its page](https://ffmpeg.org/download.html)).
+2. **`generated/`** stays as it is when the release changes neither FFmpeg's configure script nor its makefiles nor its lists of parts. Else the build for Windows stops and names the command, which runs on Windows and gives the same files each time:
+
+   ```bat
+   cmake -P cmake/deps/ffmpeg/Generate.cmake
+   ```
+
+   Commit what it wrote, the digest `generated` in the row too. The same after a change in `Options.cmake`.
+3. **Proof**: decode every movie of the game with the old and the new release and compare each picture, its time and the sound. Whatever differs is explained and looked at.
 
 Build the engine as described in the [README](../../README.md#build):
 

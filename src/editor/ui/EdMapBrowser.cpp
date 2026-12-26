@@ -158,7 +158,7 @@ namespace scfa::editor
           ImVec2(at.x + radius + std::cos(a) * (radius - 2.0f), at.y + radius + std::sin(a) * (radius - 2.0f))
         );
       }
-      draw->PathStroke(ImGui::GetColorU32(AccentColor()), 0, std::max(2.0f, radius * 0.22f));
+      draw->PathStroke(ImGui::GetColorU32(AccentColor()), std::max(2.0f, radius * 0.22f));
     }
 
     /** A small rounded label (a map's size, players); `onPicture` gives it a dark backing to read over a picture. */
@@ -1388,7 +1388,6 @@ namespace scfa::editor
           ImVec2(at.x + boxW, at.y + boxH),
           ImGui::GetColorU32(ImVec4(AccentColor().x, AccentColor().y, AccentColor().z, 0.6f)),
           ImGui::GetFrameHeight() * 0.3f,
-          0,
           1.5f
         );
         ImGui::GetWindowDrawList()->AddText(

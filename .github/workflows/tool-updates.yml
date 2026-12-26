@@ -1,10 +1,13 @@
 name: Tool updates
 
-# Each week: which tools of cmake/settings/tools.cmake have a newer stable release. It keeps one issue with the answer and
-# changes no version. Actions and packages with a lock file are Dependabot's (.github/dependabot.yml).
+# Each night: which releases in cmake/settings/tools.cmake have a newer one, and which known vulnerabilities they have.
+# One issue has the answer. Two pull requests raise the rows, one for those that are free to go up and one for those that
+# need a proof first, and somebody merges them: nothing here merges, and nothing here stops a build. Actions and packages
+# with a lock file are Dependabot's (.github/dependabot.yml), which cannot read that file.
+# docs/development/TOOLCHAINS.md#changing-a-version
 on:
   schedule:
-    - cron: "17 6 * * 1"
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -15,28 +18,126 @@ concurrency:
 
 cache-mode: none
 jobs:
+  # It meets the answers of foreign servers, so it can only read.
   look:
-    if: github.repository == 'Draiget/scfa-re'
+    # A run by hand from another branch would write with the code of that branch.
+    if: github.repository == 'Draiget/scfa-re' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      issues: write # the one issue
+    outputs:
+      raises: ${{ steps.tell.outputs.raises }}
+      answers: ${{ steps.releases.outcome }} # success: every source of a release answered
+      report: ${{ steps.tell.outputs.report }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: look
+      - uses: $/.github/actions/tools
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          cmake "-DREPORT=$RUNNER_TEMP/advisories.md" "-DNOTES=$RUNNER_TEMP/notes.md" -P cmake/ScfaToolAdvisories.cmake
+      # Also when a source gave no answer: the others did, and the step before stays red.
+      - id: releases
+        if: "!cancelled()"
         env:
           GH_TOKEN: ${{ github.token }}
-        run: cmake "-DREPORT=$RUNNER_TEMP/report.md" -P cmake/ScfaToolUpdates.cmake
-      # Also when a source gave no answer: the others did, and the step above stays red.
-      - if: "!cancelled()"
-        env:
+        run: >-
+          cmake "-DREPORT=$RUNNER_TEMP/releases.md" "-DRAISES=$RUNNER_TEMP/raises.txt" -P cmake/ScfaToolUpdates.cmake
+      - id: tell
+        if: "!cancelled()"
+        run: |-
+          end=$(openssl rand -hex 16)
+          {
+            echo "raises<<$end"
+            cat "$RUNNER_TEMP/raises.txt"
+            echo "$end"
+            echo "report<<$end"
+            cat "$RUNNER_TEMP/advisories.md" "$RUNNER_TEMP/releases.md"
+            # What is judged or not asked for keeps no issue open: it stands behind what there is to do, and in the log.
+            [ ! -s "$RUNNER_TEMP/advisories.md" ] && [ ! -s "$RUNNER_TEMP/releases.md" ] || cat "$RUNNER_TEMP/notes.md"
+            echo "$end"
+          } >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/notes.md"
+
+  # It runs the code of master alone, and takes from the job before nothing but lines that ScfaToolRaise.cmake checks one
+  # by one. GitHub starts the checks of its pull requests when a maintainer approves the workflows to run.
+  # When every source answered it runs for an empty list too: a pull request of before has nothing left then, and is closed.
+  raise:
+    needs: look
+    if: "!cancelled() && (needs.look.outputs.raises != '' || needs.look.outputs.answers == 'success')"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the two branches bot/tools-*
+      pull-requests: write # their pull requests
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: FREE
+            branch: bot/tools-free
+            title: "build(deps): raise tools and libraries to their newest releases"
+          - kind: PROOF
+            branch: bot/tools-proof
+            title: "build(deps): raise tools and libraries that need a proof before the merge"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/tools
+      - env:
           GH_TOKEN: ${{ github.token }}
+          RAISES: ${{ needs.look.outputs.raises }}
+          ANSWERS: ${{ needs.look.outputs.answers }}
+          KIND: ${{ matrix.kind }}
+          BRANCH: ${{ matrix.branch }}
+          TITLE: ${{ matrix.title }}
+        run: bash .github/scripts/raise-tools.sh
+
+  tell:
+    needs: [look, raise]
+    if: "!cancelled() && needs.look.result != 'skipped'"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # the one issue
+      pull-requests: read # whether the branches have theirs
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPORT: ${{ needs.look.outputs.report }}
+          LOOKED: ${{ needs.look.result }}
           TITLE: "Build: newer releases of the tools are out"
         run: |-
           report="$RUNNER_TEMP/report.md"
-          test -e "$report"
+          printf '%s' "$REPORT" > "$report"
+          for branch in bot/tools-free bot/tools-proof; do
+            if gh api "repos/$GH_REPO/branches/$branch" --silent 2> /dev/null &&
+              [ -z "$(gh pr list --head "$branch" --state open --limit 100 --json number,isCrossRepository \
+                --jq 'map(select(.isCrossRepository | not))[].number')" ]; then
+              {
+                echo
+                echo "**The branch \`$branch\` is ready, and this repository does not let a workflow open a pull request**"
+                echo "(Settings, Actions, General: \"Allow GitHub Actions to create and approve pull requests\"). By hand:"
+                echo "\`gh pr create --head $branch --fill\`"
+              } >> "$report"
+            fi
+            # The newest one of the branch here, merged or not: a raise is done when its new abilities are taken in. A
+            # fork's branch of this name is somebody else's.
+            waits=$(gh pr list --head "$branch" --state all --limit 100 --json number,body,state,isCrossRepository \
+              --jq 'map(select(.isCrossRepository | not))[0] // empty
+              | select(.state != "CLOSED" and (.body | contains("- [ ] **New abilities taken:**"))) | .number')
+            if [ -n "$waits" ]; then
+              printf '\n**#%s waits for its new abilities:** nobody has written yet which are taken, and which not and why.\n' \
+                "$waits" >> "$report"
+            fi
+          done
+          if [ -s "$report" ] && [ "$LOOKED" != success ]; then
+            printf '\n**Not every source has answered,** so more can be behind: %s\n' \
+              "$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID" >> "$report"
+          fi
           issue=$(gh issue list --state open --author app/github-actions --limit 100 --json number,title \
             --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
           if [ -s "$report" ]; then
@@ -45,6 +146,8 @@ jobs:
             else
               gh issue create --title "$TITLE" --body-file "$report"
             fi
+          elif [ "$LOOKED" != success ]; then
+            echo "::warning::The look has failed, so nobody knows whether something is behind. The issue stays as it is"
           elif [ -n "$issue" ]; then
-            gh issue close "$issue" --comment "Every tool is the newest one."
+            gh issue close "$issue" --comment "Every tool is the newest one, and no known vulnerability is open. What is judged and what is not asked for stands in the log: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
           fi

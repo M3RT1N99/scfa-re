@@ -459,7 +459,7 @@ void moho::WCurveEditor::DrawKeyEnvelopeSpan(
       toScreen(ProjectCurvePointToScreen(kCurveEnvelopeCurveValue, left)),
     };
     drawList.AddConvexPolyFilled(envelope, 6, kWhiteBrush);
-    drawList.AddPolyline(envelope, 6, kRedPen, ImDrawFlags_Closed, 1.0f);
+    drawList.AddPolyline(envelope, 6, kRedPen, 1.0f, ImDrawFlags_Closed);
   };
 
   const auto drawLine = [&](const CurveEnvelopeColumn& from, const CurveEnvelopeColumn& to) {

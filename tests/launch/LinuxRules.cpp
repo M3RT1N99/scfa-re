@@ -71,6 +71,17 @@ namespace
      "sh",
      {"awk", R"(sub(/\r$/,)"},
      "in WSL, on a checkout of Git for Windows, the key of LLVM would end with a carriage return and be refused"},
+    {"tools/linux/toolchain.sh",
+     "",
+     "sh",
+     {"chown", "-R", "root:root", "/usr/lib/llvm-$llvm.new"},
+     "a run that ends in the middle would leave a compiler which the user's programs can change, and the next takes "
+     "it"},
+    {"tools/linux/toolchain.sh",
+     "",
+     "sh",
+     {"mv", "/usr/lib/llvm-$llvm.new", "/usr/lib/llvm-$llvm"},
+     "a compiler that is not whole, or not root's, would have the name that the next run takes as it is"},
 
     // ---- Who uses a build folder ----
     {kPrograms,
@@ -140,5 +151,46 @@ namespace
   )
   {
     ExpectEveryWordCounts(kNeeds);
+  }
+
+  /** The first call of apt before the key ring of a former run is gone. */
+  Breaches FormerKeysInUse(
+    const Texts& texts
+  )
+  {
+    const std::string file = "tools/linux/toolchain.sh";
+    const std::string& text = texts.at(file);
+    const std::size_t apt = text.find("$sudo apt-get");
+    if (text.find("$sudo rm -f \"$ring\"") < apt) {
+      return {};
+    }
+    return {
+      {file,
+       LineAt(text, std::min(apt, text.size())),
+       "apt is called before the key ring of a former run is gone",
+       "the ring can hold more keys than LLVM's, and apt installs what they have signed",
+       "Delete it before the first `apt-get`"}
+    };
+  }
+
+  TEST(
+    LinuxRules,
+    AptBelievesNoKeyOfAFormerRun
+  )
+  {
+    ExpectKept(FormerKeysInUse);
+  }
+
+  TEST(
+    LinuxRules,
+    AptBelievesNoKeyOfAFormerRun_FindsEach
+  )
+  {
+    ExpectFound(
+      FormerKeysInUse,
+      Planted(Checkout(), "tools/linux/toolchain.sh", "$sudo rm -f \"$ring\"\n", ""),
+      "tools/linux/toolchain.sh",
+      "before the key ring"
+    );
   }
 } // namespace

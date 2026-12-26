@@ -5,7 +5,7 @@
 # "1240 of 3320" is of ninja or of ctest. When the count is that of the line before, the line names what runs, so that the
 # log alone tells a step that stands from one that works.
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 # Sets <count> to "<done> of <all>" from the end of the log, or to "", and <tests> to the tests of ctest that run.
 function(scfa_look_at_log count tests)

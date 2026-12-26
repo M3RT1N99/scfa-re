@@ -10,7 +10,7 @@
 #   It reads the finished program because only the linker decides (ThinLTO) which x87 block stands inside which caller.
 #   Cost: under two seconds for each link of a program with 9 MB of code.
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 if(NOT CMAKE_SCRIPT_MODE_FILE)
   function(scfa_check_x87_registers program)

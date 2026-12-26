@@ -762,7 +762,7 @@ namespace scfa::editor
           );
         }
         const ImU32 border = isCurrent ? AccentU32() : hovered ? InkU32() : LineU32();
-        draw->AddRect(at, ImVec2(at.x + tile, at.y + tile), border, 4.0f, 0, isCurrent ? 2.0f : 1.0f);
+        draw->AddRect(at, ImVec2(at.x + tile, at.y + tile), border, 4.0f, isCurrent ? 2.0f : 1.0f);
         std::string name = shortName(blueprint);
         while (name.size() > 3 && ImGui::CalcTextSize(name.c_str()).x > tile) {
           name.resize(name.size() - 1);

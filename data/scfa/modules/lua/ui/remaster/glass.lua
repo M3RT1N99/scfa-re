@@ -565,8 +565,20 @@ function Canvas(panel, skin, opts)
             thumb = nil
         end
 
+        local flingKey = {}
+        local boostKey = {}
+        local function StopFling()
+            return Anim.StopFollow ~= nil and Anim.StopFollow(flingKey) == true
+        end
+        local function SetBoost(on)
+            if Anim.Boost then
+                Anim.Boost(boostKey, on)
+            end
+        end
         local prevViewportDestroy = viewport.OnDestroy
         viewport.OnDestroy = function(self)
+            StopFling()
+            SetBoost(false)
             scroller:Stop()
             ClearBar()
             if prevViewportDestroy then
@@ -574,7 +586,61 @@ function Canvas(panel, skin, opts)
             end
         end
 
+        local function TouchDrag(dragPx)
+            StopFling()
+            SetBoost(true)
+            scroller:SetMax(maxScroll, true)
+            scroller:Jump(currentPos - (dragPx or 0) / math.max(0.001, areaPx))
+        end
+        local function TouchFling(velPx)
+            SetBoost(false)
+            if Anim.Fling then
+                Anim.Fling(flingKey, velPx, {
+                    animRoot = animRoot,
+                    externalTol = 0.01,
+                    getState = function()
+                        return currentPos, 0, maxScroll, math.max(0.001, areaPx)
+                    end,
+                    apply = function(pos)
+                        scroller:SetMax(maxScroll, true)
+                        scroller:Jump(pos)
+                    end,
+                })
+            else
+                StopFling()
+            end
+        end
+
+        local function HandleScrollTouch(self, mode, value)
+            if mode == 'stop' then
+                local gliding = StopFling()
+                SetBoost(false)
+                scroller:Stop()
+                return gliding -- the tap that stops it clicks nothing (TouchMenus.cpp)
+            elseif mode == 'drag' then
+                TouchDrag(value)
+            elseif mode == 'fling' then
+                TouchFling(value)
+            end
+        end
+
+        local function AttachTouchScroll(control)
+            control.IsScrollable = function(self, axis)
+                return axis == 'Vert'
+            end
+            control.GetScrollValues = function(self, axis)
+                return 0, totalH, currentPos, math.min(currentPos + h, totalH)
+            end
+            control.ScrollLines = function(self, axis, lines)
+                scroller:SetMax(maxScroll, true)
+                scroller:Jump(currentPos + (lines or 0))
+            end
+            control.ScrollTouch = HandleScrollTouch
+        end
+        AttachTouchScroll(viewport)
+
         local function HandleWheel(event)
+            StopFling()
             Anim.Ensure(animRoot)
             local notches = Theme.WheelNotches(event)
             if notches ~= 0 and maxScroll > 0 then
@@ -591,6 +657,7 @@ function Canvas(panel, skin, opts)
             end
             return false
         end)
+        AttachTouchScroll(wheelArea)
 
         local inner = Canvas(content, skin, {
             wheel = HandleWheel,
@@ -623,6 +690,7 @@ function Canvas(panel, skin, opts)
                 if event.Type == 'WheelRotation' then
                     return HandleWheel(event)
                 elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                    StopFling()
                     local travel = math.max(1, (bh - thumbH) * px)
                     local barTopPx = panel.Top() + math.floor((b0 - oy0) * px)
                     local thumbTopPx = barTopPx + math.floor((bh - thumbH) * (currentPos / maxScroll) * px + 0.5)
@@ -652,6 +720,7 @@ function Canvas(panel, skin, opts)
                 end
                 return false
             end)
+            AttachTouchScroll(hitArea) -- a finger on the bar scrolls as one on the list
             local prevDestroy = hitArea.OnDestroy
             hitArea.OnDestroy = function(self)
                 if grab then
@@ -731,6 +800,8 @@ function Canvas(panel, skin, opts)
         end
 
         function region:Destroy()
+            StopFling()
+            SetBoost(false)
             scroller:Stop()
             ClearBar()
         end

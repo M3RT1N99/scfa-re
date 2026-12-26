@@ -49,11 +49,12 @@ std::uint64_t moho::PeerBuildMask() noexcept
 #if SCFA_SERVER_MODE
   return PeerFeatureBit(EPeerFeature::ServerSession) | PeerFeatureBit(EPeerFeature::InstantAssist) |
     PeerFeatureBit(EPeerFeature::SimFixRecord) | PeerFeatureBit(EPeerFeature::QueueOverReclaim) |
-    PeerFeatureBit(EPeerFeature::QueueOverDying) | PeerFeatureBit(EPeerFeature::ResourceBonus);
+    PeerFeatureBit(EPeerFeature::QueueOverDying) | PeerFeatureBit(EPeerFeature::ResourceBonus) |
+    PeerFeatureBit(EPeerFeature::BuildFromReach);
 #else
   return PeerFeatureBit(EPeerFeature::InstantAssist) | PeerFeatureBit(EPeerFeature::SimFixRecord) |
     PeerFeatureBit(EPeerFeature::QueueOverReclaim) | PeerFeatureBit(EPeerFeature::QueueOverDying) |
-    PeerFeatureBit(EPeerFeature::ResourceBonus);
+    PeerFeatureBit(EPeerFeature::ResourceBonus) | PeerFeatureBit(EPeerFeature::BuildFromReach);
 #endif
 }
 
@@ -96,6 +97,8 @@ const char* moho::PeerFeatureName(
     return "QueueOverDying";
   case EPeerFeature::ResourceBonus:
     return "ResourceBonus";
+  case EPeerFeature::BuildFromReach:
+    return "BuildFromReach";
   }
   return nullptr;
 }

@@ -81,12 +81,12 @@ namespace
     Breaches breaches;
     for (const auto& [file, by] : StartedAlone(texts)) {
       if (file.starts_with("cmake/launch/") && by == "cmake/launch/scfa.cmake") {
-        continue; // scfa.cmake includes these, after its own cmake_minimum_required
+        continue; // scfa.cmake includes these, after its own ScfaPolicy.cmake
       }
       const Commands commands = CommandsOf({*texts.find(file)}, ".*");
       // A file without functions has the policies of the script that includes it.
       if (!by.ends_with(".sh") && std::ranges::none_of(commands, [](const Command& command) {
-        return command.name == "function" || command.name == "macro" || command.name == "cmake_minimum_required";
+        return command.name == "function" || command.name == "macro";
       })) {
         continue;
       }
@@ -94,7 +94,7 @@ namespace
       bool says = false;
       for (const Command& command : commands) {
         const std::string& name = command.name;
-        if (name == "cmake_minimum_required" || (name == "cmake_policy" && command.At(0) == "VERSION")) {
+        if (name == "include" && command.At(0).ends_with("/ScfaPolicy.cmake") && command.At(1) == "NO_POLICY_SCOPE") {
           says = true;
           break;
         }
@@ -111,7 +111,7 @@ namespace
            by +
              " starts or includes it with `cmake -P`, where no project has said so. A CMake before 4 "
              "then behaves like one from 2009: if(... IN_LIST ...) is an error or never true",
-           "Begin the file with cmake_policy(VERSION <the version in CMakeLists.txt>)"}
+           "Begin the file with include(<the folder cmake>/ScfaPolicy.cmake NO_POLICY_SCOPE)"}
         );
       }
     }
@@ -136,13 +136,13 @@ namespace
   )
   {
     const auto plant = [](const std::string& file, const std::string& to) {
-      const std::regex version(R"((cmake_policy|cmake_minimum_required)\(VERSION [0-9.]+\))");
+      const std::regex version(R"(include\("[^"]*/ScfaPolicy\.cmake" NO_POLICY_SCOPE\))");
       Texts planted = Checkout();
       planted[file] = std::regex_replace(planted[file], version, to);
       ExpectFound(ScriptsWithoutPolicies, planted, file, "before the file says");
     };
     plant(kShared, "");
-    plant(kShared, "function(f)\nendfunction()\ncmake_policy(VERSION 3.25)"); // too late for f
+    plant(kShared, "function(f)\nendfunction()\ninclude(\"x/ScfaPolicy.cmake\" NO_POLICY_SCOPE)"); // too late for f
     plant("cmake/launch/scfa.cmake", "");
   }
 
@@ -1003,7 +1003,9 @@ namespace
     R"(|cmake/ScfaApplySettings\.cmake _scfa_try_processor options)" // a processor's, and three rows of exact.cmake
     R"(|cmake/ScfaTrySettings\.cmake _scfa_try_run commands)"        // four small files with the options of the rows
     R"(|cmake/ScfaSubmoduleState\.cmake  what)"                      // one command of git
+    R"(|cmake/ScfaBringTools\.cmake _scfa_load_from_beside options)" // the few libraries that one program loads
     R"(|cmake/ScfaCheckPresets\.cmake  programs)"                    // one for each processor, with four words
+    R"(|cmake/launch/scfa\.cmake  typed)"                            // what somebody typed
     R"(|cmake/ScfaCache\.cmake _scfa_cache_who_writes folders)"      // five of the cache, or those above it
     R"(|cmake/ScfaDependencies\.cmake (_scfa_git ARGN|_scfa_dependencies_at_once commands))" // one program for each
     R"(|cmake/ScfaFindCcache\.cmake _scfa_ask_ccache ARGN)"

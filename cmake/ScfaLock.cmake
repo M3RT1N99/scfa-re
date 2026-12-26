@@ -2,7 +2,7 @@
 # that has it ends, however it ends.
 
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 if(CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE) # as the program that _scfa_no_locks starts
   file(LOCK "${CMAKE_ARGV4}" GUARD PROCESS RESULT_VARIABLE failed)
   if(failed)

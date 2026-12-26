@@ -13,6 +13,7 @@
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/GpuDriven.h"
 #include "scfa/gal/RenderProfiler.h"
+#include "scfa/gal/backends/common/RenderScale.h"
 #include "moho/console/CConCommand.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/render/Backdrop.h"
@@ -76,8 +77,9 @@ namespace moho
 
     TConVar<float> gTConVar_ren_RenderScale(
       "ren_RenderScale",
-      "The world is drawn at this share of the view's width and height (0.5 to 1; 1, the default, is full size; 0, "
-      "Automatic, is the share that leaves about 1.5 million pixels, full size on a smaller view). With ren_Taa its "
+      "The world is drawn at this share of the view's width and height (0.5 to 1; 1 is full size; -1, Default, is "
+      "75% but at least 1920x1080 or the full size, where a new profile on most computers starts; 0, Automatic, is the "
+      "share that leaves about 1.5 million pixels, full size on a smaller view). With ren_Taa its "
       "pass rebuilds the full view from it and the last frames (temporal upscaling), otherwise it is scaled up. Lower "
       "is faster on a slow graphics card and softer. The interface and strategic icons stay full size.",
       &ren_RenderScale
@@ -221,11 +223,20 @@ namespace moho
     // ren_RenderScale: the world is drawn into the top-left share of the view; the resolve rebuilds the rest (only
     // with the history for the full view, so a resolve that couldn't run never leaves the world in a corner).
     // or ren_BackdropScale; with ren_RenderScaleFps, the share that holds that frame rate, up to this one
-    mScale = std::clamp(
-      REN_DynamicRenderScale(REN_RequestedRenderScale(fullWidth, fullHeight, windowWidth, windowHeight)), 0.5f, 1.0f
+    mScale = REN_DynamicRenderScale(
+      scfa::gal::RenderScaleWithin(
+        REN_RequestedRenderScale(fullWidth, fullHeight, windowWidth, windowHeight),
+        REN_PictureShare(windowWidth, windowHeight)
+      )
     );
-    const float width = std::max(std::floor(fullWidth * mScale), 1.0f);
-    const float height = std::max(std::floor(fullHeight * mScale), 1.0f);
+    // Default promises a size (REN_DefaultPictureText), so it is rounded up as there; the other shares round down.
+    const auto side = [this](const float full) {
+      return ren_RenderScale < 0.0f
+        ? static_cast<float>(scfa::gal::RenderScaleExtent(static_cast<std::uint32_t>(full), mScale))
+        : std::max(std::floor(full * mScale), 1.0f);
+    };
+    const float width = side(fullWidth);
+    const float height = side(fullHeight);
     // 8 offsets of the Halton (2, 3) sequence, within the pixel; in clip space x grows right and y up.
     const std::uint32_t step = (mFrame++ % 8U) + 1U;
     mJitterPixels[0] = Halton(step, 2U) - 0.5f;

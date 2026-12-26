@@ -11,7 +11,7 @@ include_guard(GLOBAL)
 #     EachGlobKnowsItsFolder, finds one that begins with a variable from somewhere else.
 #   To change it: list files without file(GLOB), then remove this file and the rule together.
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 # Sets <out> to the pattern that matches <path> alone.
 function(scfa_glob_pattern out path)

@@ -205,6 +205,18 @@ namespace moho
     return ren_Hdr != 0 && mSupported;
   }
 
+  bool HdrRenderer::DeviceCanDraw(
+    scfa::gal::Device& device
+  )
+  {
+    const scfa::gal::DeviceContext* const context = device.GetDeviceContext();
+    const bool modern = context != nullptr &&
+      (context->mDeviceType == scfa::gal::DeviceApi::Direct3D11 ||
+       context->mDeviceType == scfa::gal::DeviceApi::Direct3D12 ||
+       context->mDeviceType == scfa::gal::DeviceApi::Vulkan);
+    return modern && (device.GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U;
+  }
+
   bool HdrRenderer::IsSupported()
   {
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
@@ -214,12 +226,7 @@ namespace moho
     if (device != mDevice) {
       *this = HdrRenderer();
       mDevice = device;
-      scfa::gal::DeviceContext* const context = device->GetDeviceContext();
-      const bool modern = context != nullptr &&
-        (context->mDeviceType == scfa::gal::DeviceApi::Direct3D11 ||
-         context->mDeviceType == scfa::gal::DeviceApi::Direct3D12 ||
-         context->mDeviceType == scfa::gal::DeviceApi::Vulkan);
-      if (modern && (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U) {
+      if (DeviceCanDraw(*device)) {
         scfa::gal::GpuProgramDesc desc{};
         desc.name = "Hdr";
         desc.source = kHdrShaderSource;

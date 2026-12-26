@@ -407,6 +407,137 @@ std::string moho::GAMEFILES_ApplyStaged(
   return gLastApply.message;
 }
 
+std::string moho::GAMEFILES_CopyBinFileToStart(
+  const std::filesystem::path& initScript,
+  const std::filesystem::path& installedBinFile
+)
+{
+  std::error_code error;
+  const std::filesystem::path startBin = std::filesystem::absolute(initScript, error).parent_path();
+  std::error_code equivError;
+  const bool sameBin = std::filesystem::equivalent(startBin, installedBinFile.parent_path(), equivError) && !equivError;
+  if (sameBin) {
+    return {};
+  }
+  std::error_code copyError;
+  std::filesystem::create_directories(startBin, copyError);
+  copyError.clear();
+  std::filesystem::copy_file(
+    installedBinFile,
+    startBin / installedBinFile.filename(),
+    std::filesystem::copy_options::overwrite_existing,
+    copyError
+  );
+  if (copyError) {
+    return "can't copy bin/" + Utf8(installedBinFile.filename()) + " to " + Utf8(startBin) + ": " + copyError.message();
+  }
+  return {};
+}
+
+std::string moho::GAMEFILES_InstallStaged(
+  const std::filesystem::path& initScript,
+  const std::filesystem::path& staging,
+  const std::vector<std::string>& entries
+)
+{
+  std::error_code error;
+  const std::filesystem::path fafData = GAMEFILES_DataFolder(initScript);
+  std::vector<std::string> ordered;
+  ordered.reserve(entries.size());
+  for (const std::string& entry : entries) {
+    if (!PlainEntry(entry)) {
+      return "refused invalid game file entry: " + entry;
+    }
+    ordered.push_back(entry);
+  }
+  // Move bin/ entries last so init_<mod>.lua only appears once its data files are in place.
+  std::stable_partition(ordered.begin(), ordered.end(), [](const std::string& entry) {
+    return !Lower(entry).starts_with("bin/");
+  });
+
+  struct Move
+  {
+    std::string entry;
+    std::filesystem::path from;
+    std::filesystem::path to;
+    bool replaces = false;
+    std::filesystem::path aside;
+  };
+  std::vector<Move> moves;
+  moves.reserve(ordered.size());
+  for (const std::string& entry : ordered) {
+    Move move{entry, EntryPath(staging, entry), EntryPath(fafData, entry), false, {}};
+    error.clear();
+    if (!std::filesystem::exists(move.from, error) || error) {
+      return "staged file is missing: " + entry;
+    }
+    error.clear();
+    move.replaces = std::filesystem::exists(move.to, error) && !error;
+    moves.push_back(std::move(move));
+  }
+
+  std::size_t aside = 0;
+  for (; aside < moves.size(); ++aside) {
+    if (!moves[aside].replaces) {
+      continue;
+    }
+    moves[aside].aside = FreeAside(moves[aside].to);
+    error.clear();
+    std::filesystem::rename(moves[aside].to, moves[aside].aside, error);
+    if (error) {
+      const std::string why = error.message();
+      for (std::size_t i = 0; i < aside; ++i) {
+        if (moves[i].replaces) {
+          std::error_code undoError;
+          std::filesystem::rename(moves[i].aside, moves[i].to, undoError);
+        }
+      }
+      return "can't replace " + moves[aside].entry + ": " + why;
+    }
+  }
+
+  std::size_t moved = 0;
+  for (; moved < moves.size(); ++moved) {
+    error.clear();
+    std::filesystem::create_directories(moves[moved].to.parent_path(), error);
+    error.clear();
+    std::filesystem::rename(moves[moved].from, moves[moved].to, error);
+    if (error) {
+      const std::string why = error.message();
+      for (std::size_t i = 0; i < moves.size(); ++i) {
+        if (i < moved) {
+          std::error_code undoError;
+          std::filesystem::rename(moves[i].to, moves[i].from, undoError);
+        }
+        if (moves[i].replaces) {
+          std::error_code undoError;
+          std::filesystem::rename(moves[i].aside, moves[i].to, undoError);
+        }
+      }
+      return "can't install " + moves[moved].entry + ": " + why;
+    }
+  }
+
+  // fafData is now completely updated: clean up all backups and staging before syncing startBin.
+  for (const Move& move : moves) {
+    if (move.replaces) {
+      std::error_code removeError;
+      std::filesystem::remove(move.aside, removeError);
+    }
+  }
+  std::error_code cleanupError;
+  std::filesystem::remove_all(staging, cleanupError);
+
+  for (const Move& move : moves) {
+    if (Lower(move.entry).starts_with("bin/")) {
+      if (const std::string why = GAMEFILES_CopyBinFileToStart(initScript, move.to); !why.empty()) {
+        return why;
+      }
+    }
+  }
+  return {};
+}
+
 const moho::GameFilesApply& moho::GAMEFILES_LastApply()
 {
   return gLastApply;

@@ -470,7 +470,7 @@ namespace scfa::editor
         const ImVec2 centre(at.x + pad + spinner * 0.5f, at.y + pad + spinner * 0.5f);
         const float start = static_cast<float>(now * 6.0);
         dl->PathArcTo(centre, spinner * 0.42f, start, start + 4.2f, 20);
-        dl->PathStroke(IM_COL32(240, 180, 70, 255), 0, 2.5f);
+        dl->PathStroke(IM_COL32(240, 180, 70, 255), 2.5f);
         dl->AddText(ImVec2(at.x + pad * 2.0f + spinner, at.y + pad), IM_COL32(235, 235, 235, 255), text);
       } else {
         if (loadingSince >= 0.0 && !playing) {
@@ -1202,14 +1202,14 @@ namespace scfa::editor
         };
         const ImU32 shown = canPlay ? base : withAlpha(base, 0.45f);
         draw->AddRectFilled(
-          at, ImVec2(at.x + width, at.y + buttonHeight), lit(shown, hovered), Em(4.0f), ImDrawFlags_RoundCornersLeft
+          at, ImVec2(at.x + width, at.y + buttonHeight), lit(shown, hovered), Em(4.0f), ImDrawFlags_RoundLeft
         );
         draw->AddRectFilled(
           splitAt,
           ImVec2(splitAt.x + splitWidth, splitAt.y + buttonHeight),
           lit(base, splitHovered),
           Em(4.0f),
-          ImDrawFlags_RoundCornersRight
+          ImDrawFlags_RoundRight
         );
         draw->AddLine(
           ImVec2(splitAt.x + 0.5f, splitAt.y), ImVec2(splitAt.x + 0.5f, splitAt.y + buttonHeight), IM_COL32(0, 0, 0, 46)
@@ -2091,7 +2091,7 @@ namespace scfa::editor
             points[i] = toMini(frame.cornerX[i], frame.cornerZ[i]);
           }
           dl->PushClipRect(at, ImVec2(at.x + size.x, at.y + size.y), true);
-          dl->AddPolyline(points, frame.corners, IM_COL32_WHITE, ImDrawFlags_Closed, Em(1.5f));
+          dl->AddPolyline(points, frame.corners, IM_COL32_WHITE, Em(1.5f), ImDrawFlags_Closed);
           dl->PopClipRect();
         }
         ImGui::SetCursorScreenPos(at);

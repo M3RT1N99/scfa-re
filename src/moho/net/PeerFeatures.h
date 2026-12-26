@@ -72,6 +72,9 @@ namespace moho
     /// Every build since the player handicap: this client's sim has `EScfaSimFix::ResourceBonus`. A game with the lobby
     /// option on starts only when every player announces it (CMatchLobby checks).
     ResourceBonus = 16,
+    /// Every build since building from the edge of the range: this client's sim has `EScfaSimFix::BuildFromReach`. A
+    /// game with the lobby option on starts only when every player announces it (CMatchLobby checks).
+    BuildFromReach = 17,
   };
 
   /// The feature's name as the lobby script sees it in `CLobby.GetPeers`' `features` table; nullptr for a bit this

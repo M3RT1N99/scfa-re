@@ -33,9 +33,9 @@ namespace scfa::editor
       const auto f = [&](const float x, const float y) {
         return at(x0 + x * k, y0 + y * k);
       };
-      draw->AddRect(f(0.1f, 0.1f), f(0.9f, 0.9f), color, s * 0.08f, 0, line);
+      draw->AddRect(f(0.1f, 0.1f), f(0.9f, 0.9f), color, s * 0.08f, line);
       draw->AddRectFilled(f(0.3f, 0.1f), f(0.66f, 0.38f), color);
-      draw->AddRect(f(0.26f, 0.56f), f(0.74f, 0.9f), color, 0.0f, 0, line);
+      draw->AddRect(f(0.26f, 0.56f), f(0.74f, 0.9f), color, 0.0f, line);
     };
     switch (icon) {
     case EdIcon::Tree:
@@ -74,8 +74,8 @@ namespace scfa::editor
       break;
     case EdIcon::Border:
       // A square inside the map's square, its corners as handles.
-      draw->AddRect(at(0.05f, 0.05f), at(0.95f, 0.95f), color, 0.0f, 0, line * 0.6f);
-      draw->AddRect(at(0.25f, 0.25f), at(0.75f, 0.75f), color, 0.0f, 0, line * 1.3f);
+      draw->AddRect(at(0.05f, 0.05f), at(0.95f, 0.95f), color, 0.0f, line * 0.6f);
+      draw->AddRect(at(0.25f, 0.25f), at(0.75f, 0.75f), color, 0.0f, line * 1.3f);
       for (const ImVec2 corner : {at(0.25f, 0.25f), at(0.75f, 0.25f), at(0.75f, 0.75f), at(0.25f, 0.75f)}) {
         draw->AddRectFilled(
           ImVec2(corner.x - s * 0.08f, corner.y - s * 0.08f), ImVec2(corner.x + s * 0.08f, corner.y + s * 0.08f), color
@@ -89,9 +89,9 @@ namespace scfa::editor
     case EdIcon::NewFile: {
       // A page with its corner folded, and a plus.
       const ImVec2 page[] = {at(0.18f, 0.06f), at(0.6f, 0.06f), at(0.82f, 0.28f), at(0.82f, 0.94f), at(0.18f, 0.94f)};
-      draw->AddPolyline(page, 5, color, ImDrawFlags_Closed, line);
+      draw->AddPolyline(page, 5, color, line, ImDrawFlags_Closed);
       const ImVec2 fold[] = {at(0.6f, 0.06f), at(0.6f, 0.28f), at(0.82f, 0.28f)};
-      draw->AddPolyline(fold, 3, color, 0, line);
+      draw->AddPolyline(fold, 3, color, line);
       draw->AddLine(at(0.5f, 0.46f), at(0.5f, 0.78f), color, line * 1.2f);
       draw->AddLine(at(0.34f, 0.62f), at(0.66f, 0.62f), color, line * 1.2f);
       break;
@@ -101,7 +101,7 @@ namespace scfa::editor
       const ImVec2 back[] = {
         at(0.06f, 0.84f), at(0.06f, 0.16f), at(0.38f, 0.16f), at(0.46f, 0.26f), at(0.82f, 0.26f), at(0.82f, 0.4f)
       };
-      draw->AddPolyline(back, 6, color, 0, line);
+      draw->AddPolyline(back, 6, color, line);
       draw->AddQuadFilled(at(0.2f, 0.42f), at(0.98f, 0.42f), at(0.84f, 0.86f), at(0.06f, 0.86f), color);
       break;
     }
@@ -125,12 +125,12 @@ namespace scfa::editor
         path[i + 1] = at(0.58f + 0.26f * std::cos(a), 0.6f + 0.26f * std::sin(a));
       }
       path[kSteps + 2] = at(0.26f, 0.86f);
-      draw->AddPolyline(path, kSteps + 3, color, 0, line * 1.3f);
+      draw->AddPolyline(path, kSteps + 3, color, line * 1.3f);
       draw->AddTriangleFilled(at(0.04f, 0.34f), at(0.34f, 0.1f), at(0.34f, 0.58f), color);
       break;
     }
     case EdIcon::Grid:
-      draw->AddRect(at(0.08f, 0.08f), at(0.92f, 0.92f), color, 0.0f, 0, line);
+      draw->AddRect(at(0.08f, 0.08f), at(0.92f, 0.92f), color, 0.0f, line);
       for (const float k : {0.36f, 0.64f}) {
         draw->AddLine(at(k, 0.08f), at(k, 0.92f), color, line * 0.8f);
         draw->AddLine(at(0.08f, k), at(0.92f, k), color, line * 0.8f);
@@ -145,7 +145,7 @@ namespace scfa::editor
         const float a = kPi * static_cast<float>(i) / static_cast<float>(kSteps);
         bend[i] = ImVec2(p.x + (0.5f + 0.3f * std::cos(a)) * s, p.y + (0.52f + 0.3f * std::sin(a)) * s);
       }
-      draw->AddPolyline(bend, kSteps + 1, color, 0, thick);
+      draw->AddPolyline(bend, kSteps + 1, color, thick);
       draw->AddLine(at(0.2f, 0.53f), at(0.2f, 0.3f), color, thick);
       draw->AddLine(at(0.8f, 0.53f), at(0.8f, 0.3f), color, thick);
       draw->AddRectFilled(at(0.115f, 0.06f), at(0.285f, 0.22f), color);
@@ -165,7 +165,7 @@ namespace scfa::editor
       break;
     case EdIcon::Ruler:
       // A ruler with its ticks: the kilometre lines and measuring.
-      draw->AddRect(at(0.04f, 0.3f), at(0.96f, 0.7f), color, s * 0.05f, 0, line);
+      draw->AddRect(at(0.04f, 0.3f), at(0.96f, 0.7f), color, s * 0.05f, line);
       for (int i = 1; i < 6; ++i) {
         const float x = 0.04f + 0.92f * static_cast<float>(i) / 6.0f;
         draw->AddLine(at(x, 0.3f), at(x, (i % 2) != 0 ? 0.44f : 0.54f), color, line * 0.8f);
@@ -202,19 +202,19 @@ namespace scfa::editor
     } else {
       fill = ImGui::GetColorU32(held ? ImGuiCol_ButtonActive : hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button);
     }
-    ImDrawFlags corners = ImDrawFlags_RoundCornersAll;
+    ImDrawFlags corners = ImDrawFlags_RoundAll;
     if (segment == EdSegment::First) {
-      corners = ImDrawFlags_RoundCornersLeft;
+      corners = ImDrawFlags_RoundLeft;
     } else if (segment == EdSegment::Middle) {
-      corners = ImDrawFlags_RoundCornersNone;
+      corners = ImDrawFlags_RoundNone;
     } else if (segment == EdSegment::Last) {
-      corners = ImDrawFlags_RoundCornersRight;
+      corners = ImDrawFlags_RoundRight;
     }
     ImDrawList* const draw = ImGui::GetWindowDrawList();
     const ImVec2 end(at.x + width, at.y + side);
     draw->AddRectFilled(at, end, fill, style.FrameRounding, corners);
     if (style.FrameBorderSize > 0.0f) {
-      draw->AddRect(at, end, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding, corners, style.FrameBorderSize);
+      draw->AddRect(at, end, ImGui::GetColorU32(ImGuiCol_Border), style.FrameRounding, style.FrameBorderSize, corners);
     }
     const ImU32 ink = toggle && !on ? ImGui::GetColorU32(ImGuiCol_TextDisabled) : ImGui::GetColorU32(ImGuiCol_Text);
     DrawEdIcon(draw, icon, ImVec2(at.x + inset, at.y + inset), iconSide, ink);
@@ -263,13 +263,13 @@ namespace scfa::editor
     ImGui::EndDisabled();
     const bool hovered = enabled && ImGui::IsItemHovered();
     const bool held = enabled && ImGui::IsItemActive();
-    ImDrawFlags corners = ImDrawFlags_RoundCornersAll;
+    ImDrawFlags corners = ImDrawFlags_RoundAll;
     if (segment == EdSegment::First) {
-      corners = ImDrawFlags_RoundCornersLeft;
+      corners = ImDrawFlags_RoundLeft;
     } else if (segment == EdSegment::Middle) {
-      corners = ImDrawFlags_RoundCornersNone;
+      corners = ImDrawFlags_RoundNone;
     } else if (segment == EdSegment::Last) {
-      corners = ImDrawFlags_RoundCornersRight;
+      corners = ImDrawFlags_RoundRight;
     }
     ImDrawList* const draw = ImGui::GetWindowDrawList();
     const ImVec2 end(at.x + width, at.y + side);

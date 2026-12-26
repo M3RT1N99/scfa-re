@@ -1,7 +1,7 @@
 # Runs one logged step as the commands do when no person watches, with a build folder as the checkout: a program that
 # ends well, or with FAILED=<n> one whose log has that many failed tests; with WORKFLOW=ON as on GitHub. For the tests
 # PartRules.OutputIsShort and AWorkflowShowsWhatFailed.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 cmake_path(SET checkout NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(SCFA_ROOT "${checkout}")
 set(SCFA_COMMAND scfa)

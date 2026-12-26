@@ -44,8 +44,6 @@ if(_scfa_state STREQUAL "not built")
 endif()
 if(SCFA_PLATFORM_ANDROID)
   set(SCFA_SETTINGS_COMPILER NDK)
-elseif(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
-  set(SCFA_SETTINGS_COMPILER APPLE_CLANG)
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   set(SCFA_SETTINGS_COMPILER CLANG_CL)
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
@@ -54,7 +52,7 @@ endif()
 get_property(_scfa_compilers GLOBAL PROPERTY "SCFA_SUPPORT_${SCFA_SETTINGS_SYSTEM}_${SCFA_SETTINGS_ARCHITECTURE}")
 if(NOT SCFA_SETTINGS_COMPILER IN_LIST _scfa_compilers)
   message(FATAL_ERROR "${SCFA_SETTINGS_SYSTEM} ${SCFA_SETTINGS_ARCHITECTURE} is built with ${_scfa_compilers}, and this is "
-    "${CMAKE_CXX_COMPILER_ID} (${CMAKE_CXX_COMPILER}). Take one of the presets.")
+    "${CMAKE_CXX_COMPILER_ID} (${CMAKE_CXX_COMPILER}). Take one of the presets; `scfa fetch` brings the compiler.")
 endif()
 
 # ---- The switches: as somebody set them, or else as the mode says ----

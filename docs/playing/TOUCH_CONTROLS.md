@@ -52,11 +52,11 @@ So does any control FAF's lists there don't name, such as a mod's, whose handler
 
 ## Menus
 
-Outside a game the fingers read and scroll screens (`src/platform/touch/PageInput.h`). So they do in a game whose UI says so (`Touch_SetFingers`): the battle that plays behind the launcher's menus says so, and every other game's UI says the fingers are the game's.
+Outside a game the fingers read and scroll screens (`src/platform/touch/PageInput.h`). So they do in a game whose UI says so (`Touch_SetFingers`): the battle that plays behind the launcher's menus says so, and every other game's UI says the fingers are the game's. Over an open dialog or window of such a game, the minimap excepted, they are the menus' too (`Touch_SetMenuBoxes`).
 
 - A tap is a click, also after a rest, as a careful finger is slow.
 - A finger that rests 500 ms (it buzzes a second time) and lifts without moving is a click of the right button.
-- A finger that moves mainly up or down scrolls the list under it and presses nothing. A list that says where it is, as FAF's and the launcher's do, follows the finger one to one by whole lines (`src/platform/touch/ListDrag.h`). One that only the wheel scrolls gets one notch for every 5 mm of the finger's way, at the place the finger came down.
+- A finger that moves mainly up or down scrolls the list under it and presses nothing. The launcher's lists, the lobby's chat and the remastered windows follow the finger by the pixel and glide on when it lifts while it moves (`ScrollTouch` in `data/scfa/modules/lua/ui/launcher/widgets.lua`); the next finger on a gliding list stops it, and a tap that does so clicks nothing. FAF's own lists follow it one to one by whole lines (`src/platform/touch/ListDrag.h`). One that only the wheel scrolls gets one notch for every 5 mm of the finger's way, at the place the finger came down.
 - A finger that moves mainly sideways is a mouse's drag from where it came down: a slider.
 - A finger that rested 300 ms and then moves is a mouse's drag in any direction: a scroll bar's thumb, a window.
 - Two fingers do nothing.

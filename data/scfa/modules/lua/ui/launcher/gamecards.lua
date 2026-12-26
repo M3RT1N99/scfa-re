@@ -77,6 +77,34 @@ function ModFiles(id, status)
     return cached.ready, cached.why
 end
 
+function ForgetModFiles(id)
+    if id then
+        modFilesCache[id] = nil
+    else
+        modFilesCache = {}
+    end
+end
+
+function IsAddonMod(id)
+    return type(id) == 'string' and string.find(id, '^[a-z0-9_]+$') ~= nil and
+        id ~= 'faf' and id ~= 'fafbeta' and id ~= 'fafdevelop'
+end
+
+--- Whether the game can get to the files of `id`: in place (switchmod.lua), or by a new start, which the Android app
+--- can't do.
+function CanReachMod(id)
+    return import('/scfa/modules/lua/ui/launcher/switchmod.lua').Possible(id) or
+        import('/scfa/modules/lua/ui/launcher/look.lua').Platform() ~= 'android'
+end
+
+--- Whether the missing files of `id` are worth a download now (Launcher:InstallModAndRestart).
+function CanInstallMod(id, status)
+    if not rawget(_G, 'FafGameFiles_InstallMod') or not IsAddonMod(id) or not CanReachMod(id) then
+        return false
+    end
+    return status ~= nil and (status.loadedMod or '') ~= '' and status.loadedMod ~= id and status.signIn == 'signedin'
+end
+
 function ModShort(id)
     for _, mod in FeaturedMods do
         if mod.id == id then
@@ -250,7 +278,7 @@ function WhyNotJoinable(game, status, asObserver)
     end
     if game.featuredMod ~= '' and game.featuredMod ~= status.loadedMod then
         local ready, why = ModFiles(game.featuredMod, status)
-        if not ready then
+        if not ready and not CanInstallMod(game.featuredMod, status) then
             return T('It runs %s: %s.', ModName(game.featuredMod), tostring(why))
         end
     end

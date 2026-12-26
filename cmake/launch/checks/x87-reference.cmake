@@ -1,5 +1,6 @@
 # The software x87 against what an Intel processor stored.
 scfa_check_only_on_github("all sets take one computer hours, so there each part has its own" "scfa_x87_soft_digest --check")
+scfa_check_only_on_github("it asks whether the base has the same NDK, which decides how many computers GitHub starts" "TOOL=ANDROID ndk")
 scfa_check_only_on_github("it reads what ninja noted of a build from an empty folder" "ninja -t deps" "scfa_x87_workflow_tests")
 scfa_check_needs(ANDROID)
 scfa_check_configure(android-x64-release -DSCFA_ANDROID_STATIC_EXECUTABLES=ON)

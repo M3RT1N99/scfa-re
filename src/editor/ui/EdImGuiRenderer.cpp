@@ -355,9 +355,7 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
     for (const ImDrawList* const list : drawData->CmdLists) {
       for (const ImDrawCmd& command : list->CmdBuffer) {
         if (command.UserCallback != nullptr) {
-          if (command.UserCallback != ImDrawCallback_ResetRenderState) {
-            command.UserCallback(list, &command);
-          }
+          command.UserCallback(list, &command); // it can leave any state behind: each call below brings all of its own
           continue;
         }
         if (

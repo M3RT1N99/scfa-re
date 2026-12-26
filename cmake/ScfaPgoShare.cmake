@@ -13,7 +13,7 @@
 
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 # With fewer than so many of a hundred functions found, a profile is not used: the build then says so and goes without.
 # docs/reference/SWITCHES.md, "A profile applies in every checkout".

@@ -167,6 +167,7 @@ TEST(
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::LobbyConnectionTest), "LobbyConnectionTest");
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::SessionSave), "SessionSave");
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::InstantAssist), "InstantAssist");
+  EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::BuildFromReach), "BuildFromReach");
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::NativeLinks), "NativeLinks");
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::SimFixRecord), "SimFixRecord");
   EXPECT_STREQ(moho::PeerFeatureName(EPeerFeature::QueueOverReclaim), "QueueOverReclaim");
@@ -185,6 +186,8 @@ TEST(
   // And Queue Over Dying Structures, on a bit of its own: builds that announce only the one above don't have it.
   EXPECT_NE(moho::PeerBuildMask() & moho::PeerFeatureBit(EPeerFeature::QueueOverDying), 0u);
   EXPECT_EQ(moho::PeerFeatureBit(EPeerFeature::QueueOverDying), std::uint64_t{1} << 15);
+  EXPECT_EQ(moho::PeerFeatureBit(EPeerFeature::BuildFromReach), std::uint64_t{1} << 17);
+  EXPECT_NE(moho::PeerBuildMask() & moho::PeerFeatureBit(EPeerFeature::BuildFromReach), 0u);
   std::set<std::string> names;
   for (unsigned bit = 0; bit <= static_cast<unsigned>(EPeerFeature::QueueOverDying); ++bit) {
     const char* const name = moho::PeerFeatureName(static_cast<EPeerFeature>(bit));

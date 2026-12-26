@@ -32,6 +32,9 @@ namespace moho::touch::mouse
   /// A finger's tap, the left button's click on the small control it meant; `reach` and `smallSide` in the picture's
   /// pixels.
   void Tap(int x, int y, int reach, int smallSide);
+  /// The same for a finger in the menus: one that stopped a gliding list clicks nothing
+  /// (moho::touch::menus::FingerStoppedList).
+  void MenuTap(int x, int y, int reach, int smallSide);
   /// A finger's press for a drag, the left button's, where a tap's click would go.
   void PressNear(int x, int y, int reach, int smallSide);
   /// A finger's click of the right button, on the small control it meant.

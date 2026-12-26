@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
+cmake_minimum_required(VERSION ${_scfa_release})
 project(ParticleUploadHostTests LANGUAGES CXX)
 
 # Standalone on purpose: configure the host fixture without the engine/graphics SDKs.

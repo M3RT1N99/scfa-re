@@ -22,7 +22,7 @@ runs:
         commit: ${{ inputs.commit }}
     - uses: $/.github/actions/python
       with:
-        packages: ninja ${{ inputs.packages }}
+        packages: ${{ inputs.packages }}
     - shell: bash
       env:
         NDK_VERSION: ${{ steps.tools.outputs.android-ndk }}

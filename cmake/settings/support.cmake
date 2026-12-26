@@ -12,7 +12,7 @@ scfa_support(LINUX ARM64 "-- the port has not begun: the toolchain file and the 
 
 scfa_support(MACOS X86 "-- no macOS since 10.15 runs a 32-bit program")
 scfa_support(MACOS X64 "-- not built yet: https://github.com/Draiget/scfa-re/issues/273")
-scfa_support(MACOS ARM64 APPLE_CLANG CLANG)
+scfa_support(MACOS ARM64 CLANG)
 
 scfa_support(ANDROID X86 "-- the NDK's 32-bit libraries are not tried")
 scfa_support(ANDROID X64 NDK) # for the emulator

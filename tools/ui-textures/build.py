@@ -32,19 +32,19 @@ REPO = os.path.abspath(os.path.join(HERE, '..', '..'))
 
 
 def check():
-    """Ends with one line for CMake's message when something is missing or older than its FLOOR.
+    """Ends with one line for CMake's message when something is missing or older than its RELEASE.
 
     An older Python has to get through this function, and nothing else is imported before it.
     """
     with open(os.path.join(REPO, 'cmake', 'settings', 'tools.cmake'), encoding='utf-8') as file:
-        oldest = dict(re.findall(r'^scfa_tool\(ALL (\w+) RELEASE [^)]*?^  FLOOR ([0-9.]+)', file.read(), re.MULTILINE))
+        oldest = dict(re.findall(r'^scfa_tool\(ALL (\w+) RELEASE ([0-9.]+)', file.read(), re.MULTILINE))
 
     def look(name, tool, version):
         numbers = [tuple(map(int, re.findall(r'\d+', text)[:3])) for text in (version, oldest[tool])]
         if numbers[0] < numbers[1]:
             sys.exit('%s %s or newer is missing, this is %s' % (name, oldest[tool], version))
 
-    look('Python', 'python', '%d.%d' % sys.version_info[:2])
+    look('Python', 'python', '%d.%d.%d' % sys.version_info[:3])
     for name, module, tool in (('NumPy', 'numpy', 'numpy'), ('Pillow', 'PIL', 'pillow')):
         try:
             version = __import__(module).__version__

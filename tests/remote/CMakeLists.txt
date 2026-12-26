@@ -54,6 +54,7 @@ add_executable(scfa_remote_tests EXCLUDE_FROM_ALL WireTests.cpp EffectHostingTes
     StateDigestTests.cpp
     ContentNamesTests.cpp
     UnknownContactsTests.cpp
+    FirstTargetsTests.cpp
     ${CMAKE_SOURCE_DIR}/src/server/EffectOpEncoder.cpp ${CMAKE_SOURCE_DIR}/src/server/EffectOpRecorder.cpp
     ${CMAKE_SOURCE_DIR}/src/headless/StateDigest.cpp)
   target_link_libraries(scfa_remote_tests PRIVATE scfa_engine gtest_main)

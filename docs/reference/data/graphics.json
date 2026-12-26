@@ -160,9 +160,13 @@
      "key": "render_scale",
      "from": "registry",
      "title": "Render resolution",
-     "tip": "Draws the 3D world at a fraction of the window size and scales it up before the interface is drawn, so the interface and text stay sharp. With temporal anti-aliasing on, the picture is rebuilt from the last frames; otherwise it is upscaled by a sharp filter. A cheap way to gain frame rate on a weak graphics card or at 4K. Automatic takes the size that leaves about 1.5 million pixels, and the whole window where it has fewer. Render only, never affects the game. Takes effect at once.",
+     "tip": "Draws the 3D world at a fraction of the window size and scales it up before the interface is drawn, so the interface and text stay sharp. With temporal anti-aliasing on, the picture is rebuilt from the last frames; otherwise it is upscaled by a sharp filter. A cheap way to gain frame rate on a weak graphics card or at 4K. Default takes 75% of each side, but at least 1920x1080, and the whole window where it is smaller. Automatic takes the size that leaves about 1.5 million pixels, and the whole window where it has fewer. Render only, never affects the game. Takes effect at once.",
      "console": "ren_RenderScale",
      "states": [
+      {
+       "text": "Default",
+       "key": "-1"
+      },
       {
        "text": "Automatic",
        "key": "0"
@@ -188,14 +192,14 @@
        "key": "50"
       }
      ],
-     "default": "100",
+     "default": "-1",
      "renderers": [
       "D3D11",
       "D3D12",
       "Vulkan"
      ],
      "file": "src/moho/render/ImageQualityFeatures.cpp",
-     "help": "With temporal anti-aliasing on: draws the world at a lower resolution and rebuilds the full picture from the last frames. Faster on a slow graphics card, a little softer. The interface stays sharp. Automatic draws about 1.5 million pixels at most.",
+     "help": "Draws the world at a lower resolution and scales it up; with temporal anti-aliasing on, it rebuilds the full picture from the last frames. Faster on a slow graphics card, a little softer. The interface stays sharp. Automatic draws about 1.5 million pixels at most. Default draws 75% of each side, but at least 1920x1080, or the whole window when it is smaller.",
      "more": "graphics/RENDERER_BACKENDS.md"
     },
     {

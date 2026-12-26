@@ -1,4 +1,4 @@
-# Stores what the builds download, for the checks of pull requests: libraries, the DirectX SDK and LLVM's installer. Each
+# Stores what the builds download, for the checks of pull requests: libraries, the DirectX SDK and LLVM's archive. Each
 # file is compared with its digest where it is used, so without an entry, or with an old one, a build only takes longer.
 # Then deletes the entries that a newer one replaced. docs/development/COMMANDS.md, "GitHub's cache".
 name: Downloads for the cache
@@ -66,10 +66,10 @@ jobs:
           LLVM_SHA256: ${{ steps.tools.outputs.windows-llvm-sha256 }}
         run: .github/actions/windows-build/get-llvm.ps1
       - if: matrix.system == 'Windows' && steps.windows.outputs.cache-hit != 'true'
-        run: cmake "-DSCFA_DEPENDENCIES_BUT=FX11;ffmpeg;vulkan;zlib-1.2.3" -P cmake/ScfaDependencies.cmake
+        run: cmake "-DSCFA_DEPENDENCIES_BUT=FX11;vulkan;zlib" -P cmake/ScfaDependencies.cmake
       # For Linux, macOS and Android: the SDK of DirectX alone would take 570 MB, and submodules are not in the entry.
       - if: matrix.system == 'Linux' && steps.linux.outputs.cache-hit != 'true'
-        run: cmake -DSCFA_DEPENDENCIES_OF_ALL=ON "-DSCFA_DEPENDENCIES_BUT=dxsdk;FX11;ffmpeg;vulkan;zlib-1.2.3" -P cmake/ScfaDependencies.cmake
+        run: cmake -DSCFA_DEPENDENCIES_OF_ALL=ON "-DSCFA_DEPENDENCIES_BUT=dxsdk;FX11;vulkan;zlib" -P cmake/ScfaDependencies.cmake
       - if: matrix.system == 'Linux' && steps.linux.outputs.cache-hit != 'true'
         uses: $/.github/actions/save-cache
         with:

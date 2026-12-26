@@ -5,7 +5,7 @@
 # Configures one build folder several times, as far as the configuration goes, and prints the mode and the configuration
 # of each time. The cache exists only in memory; no file is written.
 # ProgramTests.cpp runs it: cmake -P mode.cmake
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaSettings.cmake")
 
 # One configure of a folder on Windows.

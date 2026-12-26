@@ -1,16 +1,16 @@
-# Recorded by `scfa profile` on 2026-12-24, MACOS apple-m4, LLVM version 21.0.0, commit ffca6ccaf0d3eb0f95db56bbf88dcca7c581fa9d.
-# Games: 28058778 28072023 28013263 28004977 28038031 28052742
+# Recorded by `scfa profile` on 2026-12-25, MACOS apple-m4, LLVM version 23.1.7, commit b83ccc1c13408d6406a5183362bd2603f73378ff.
+# Games: 28221755 28161683 28257003 28226258 28234073 28134984
 # How many functions the compiler found in the profile then, for some sources (cmake/ScfaPgoShare.cmake).
 0 src/moho/net/INetConnector.cpp
 17 src/moho/task/CWaitForTask.cpp
-50 src/moho/lua/SCR_Math.cpp
+49 src/moho/lua/SCR_Math.cpp
 11 src/moho/audio/CSndVar.cpp
 5 src/moho/animation/CAniSkelTypeInfo.cpp
 6 src/moho/ai/IAiCommandDispatchTypeInfo.cpp
 7 src/moho/ai/ESearchTypeTypeInfo.cpp
-27 src/moho/unit/tasks/CUnitPatrolTask.cpp
+26 src/moho/unit/tasks/CUnitPatrolTask.cpp
 8 src/moho/unit/tasks/CUnitReclaimTaskTypeInfo.cpp
-18 src/moho/unit/tasks/CUnitReclaimTask.cpp
+19 src/moho/unit/tasks/CUnitReclaimTask.cpp
 1 src/moho/serialization/SBuildReserveInfo.cpp
 7 src/moho/unit/ECommandEventTypeInfo.cpp
 6 src/moho/sim/CArmyImplTypeInfo.cpp
@@ -20,7 +20,7 @@
 5 src/moho/net/CLocalClient.cpp
 1 src/remote/wire/PathLane.cpp
 2 src/moho/app/NetDetailsLua.cpp
-14 src/moho/render/d3d/CD3DEffectTechnique.cpp
+15 src/moho/render/d3d/CD3DEffectTechnique.cpp
 0 src/moho/render/SimpleRenderWorldView.cpp
 0 src/moho/render/lights/LightGrid.cpp
 0 src/moho/render/ID3DVertexStream.cpp
@@ -28,9 +28,9 @@
 4 src/moho/render/FrameLimiter.cpp
 1 src/moho/ui/UiTransitionLua.cpp
 1 src/moho/ui/CMauiHistogramTypeInfo.cpp
-10 src/moho/net/LauncherLink.cpp
-11 src/moho/app/OutsideLaunch.cpp
+9 src/moho/net/LauncherLink.cpp
+12 src/moho/app/OutsideLaunch.cpp
 2 src/scfa/gal/ContextInterfaces.cpp
-90 src/headless/ReplayRunner.cpp
-14 src/online/FafServerSession.cpp
+88 src/headless/ReplayRunner.cpp
+15 src/online/FafServerSession.cpp
 14 src/update/PhoneShareApk.cpp

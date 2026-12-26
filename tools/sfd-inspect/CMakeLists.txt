@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
+cmake_minimum_required(VERSION ${_scfa_release})
 project(ScfaSfdDiagnostics LANGUAGES C CXX)
 enable_testing()
 set(CMAKE_CXX_STANDARD 23)
@@ -10,11 +11,10 @@ get_filename_component(SCFA_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(SCFA_SFD_ASSET_DIR "" CACHE PATH "Optional installed game movies directory")
 option(SCFA_SFD_ASAN "Instrument new backend and tests with AddressSanitizer" OFF)
 set(SFD_ROOT "${SCFA_ROOT}/src/moho/movie/sfd")
-# FFmpeg from the dependencies/ffmpeg submodule, built here as static libraries (needs
-# clang-cl, see README.md).
-add_subdirectory("${SCFA_ROOT}/dependencies/ffmpeg/faf" ffmpeg)
+# FFmpeg as the engine has it, built here as static libraries (needs clang-cl, see README.md).
+add_subdirectory("${SCFA_ROOT}/cmake/deps/ffmpeg" ffmpeg)
 # Its headers are system headers to the /W4 backend and tests.
-set_target_properties(${FFMPEG_FAF_LIBRARIES} ffmpeg_faf PROPERTIES SYSTEM ON)
+set_target_properties(${SCFA_FFMPEG_TARGETS} ffmpeg PROPERTIES SYSTEM ON)
 add_library(scfa-sfd STATIC
   "${SFD_ROOT}/SfdHeaderParser.cpp" "${SFD_ROOT}/SfdMetadata.cpp"
   "${SFD_ROOT}/FfmpegSfdDecoder.cpp" "${SFD_ROOT}/DirectSoundMovieSink.cpp"

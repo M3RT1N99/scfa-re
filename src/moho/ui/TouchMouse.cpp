@@ -148,11 +148,20 @@ namespace
     ClickNear(places, host::kButtonLeft);
   }
 
+  void MenuTap(
+    const Argument places
+  )
+  {
+    if (!moho::touch::menus::FingerStoppedList()) {
+      ClickNear(places, host::kButtonLeft);
+    }
+  }
+
   void RightClickNear(
     const Argument places
   )
   {
-    if (!gTip.ReadsTip()) {
+    if (!gTip.ReadsTip() && !moho::touch::menus::FingerStoppedList()) {
       ClickNear(places, host::kButtonRight);
     }
   }
@@ -348,6 +357,16 @@ void moho::touch::mouse::Tap(
 )
 {
   host::RunOnGameThread(&::Tap, Places(x, y, reach, smallSide));
+}
+
+void moho::touch::mouse::MenuTap(
+  const int x,
+  const int y,
+  const int reach,
+  const int smallSide
+)
+{
+  host::RunOnGameThread(&::MenuTap, Places(x, y, reach, smallSide));
 }
 
 void moho::touch::mouse::PressNear(

@@ -83,17 +83,20 @@ namespace
         function SetCustomData(key, custom, default) optionItemMap[key].default = default end
         -- The engine (RenderFeatures.cpp): two registered entries and the options that start by the class.
         api, class, olderProfile = 'vulkan', 'low', 'medium'
+        picture = ' (2880x1620)' -- what Default draws in the window as it is
         local starting = {
-          render_scale = { lowest = '0', low = '0', medium = '100', high = '100' },
+          render_scale = { lowest = '0', low = '0', medium = '-1', high = '-1',
+            former = { medium = { '100' }, high = { '100' } } },
           fps_limit = { lowest = 'fps60', low = 'fps60', medium = 'off', high = 'off' },
           mainmenu_bgmovie = { lowest = 'false', low = 'false', medium = 'true', high = 'true' },
           scfa_menu_battle = { lowest = 'false', low = 'false', medium = 'true', high = 'true' },
           fidelity = { lowest = '0', low = '1', medium = '1', high = '1' },
         }
+        for _, states in starting do states.former = states.former or {} end
         local function Feature(key, numeric, keys)
           local states = {}
           for index, text in keys do
-            table.insert(states, { text = text, key = text, value = '', level = index - 1 })
+            table.insert(states, { text = text == '-1' and 'Default' .. picture or text, key = text, value = '', level = index - 1 })
           end
           return { key = key, title = key, tip = '', console = '', after = '', numericKeys = numeric,
             restart = false, formerKey = '', default = starting[key][class], states = states }
@@ -103,7 +106,7 @@ namespace
           return {
             api = api, rayTracing = true,
             features = {
-              Feature('render_scale', true, { '0', '100', '75' }),
+              Feature('render_scale', true, { '-1', '0', '100', '75' }),
               Feature('fps_limit', false, { 'off', 'fps60', 'fps120' }),
             },
             device = { class = class, reason = '', olderProfile = olderProfile, options = starting },
@@ -141,8 +144,32 @@ namespace
   )
   {
     Run("class = 'high'");
-    EXPECT_EQ(Str("return Held()"), "100 off true true 1");
+    EXPECT_EQ(Str("return Held()"), "-1 off true true 1");
     EXPECT_TRUE(Bool("return optionItemMap.mainmenu_bgmovie.default"));
+  }
+
+  // Render resolution: a new profile starts on Default (-1), one that holds 100% keeps it.
+  TEST_F(
+    LuaOptionsDeviceClass,
+    DefaultIsForProfilesThatHoldNoRenderResolution
+  )
+  {
+    Run("class = 'medium' olderProfile = 'medium'");
+    EXPECT_EQ(Str("return Held()"), "-1 off true true 1");
+    EXPECT_EQ(Str("return type(profile.options.render_scale)"), "number");
+    Run("profile = { options = { render_scale = 100 }, scfa_device_class = 'medium' }");
+    EXPECT_EQ(Str("return tostring(GetCurrent().render_scale)"), "100");
+  }
+
+  TEST_F(
+    LuaOptionsDeviceClass,
+    DefaultSaysThePictureOfTheWindowAsItIs
+  )
+  {
+    Run("GetOptionsData()");
+    EXPECT_EQ(Str("return optionItemMap.render_scale.custom.states[1].text"), "Default (2880x1620)");
+    Run("picture = ' (1920x1080)' GetOptionsData()");
+    EXPECT_EQ(Str("return optionItemMap.render_scale.custom.states[1].text"), "Default (1920x1080)");
   }
 
   // Without a profile FAF's Prefs answers with the options' defaults (FAForever/fa#7454), which it takes from the list:
@@ -264,6 +291,27 @@ namespace
     EXPECT_EQ(Str("return Held()"), "0 fps120 false false 1");
     EXPECT_EQ(Str("return profile.scfa_device_class"), "low");
     EXPECT_TRUE(Bool("return string.find(logged, 'render_scale') ~= nil and string.find(logged, 'fps_limit') == nil"));
+  }
+
+  // As release 2026.12.004 leaves the profile of a player who chose nothing, on a computer of the High class: written
+  // by its own optionslogic.lua here, not taken from today's table.
+  TEST_F(
+    LuaOptionsDeviceClass,
+    AnUntouchedProfileOfAnEarlierVersionMovesToo
+  )
+  {
+    const std::string profile =
+      "profile = { scfa_device_class = 'high', options = { render_scale = 100, fps_limit = 'off', "
+      "mainmenu_bgmovie = true, scfa_menu_battle = true, fidelity = 1 } }";
+    Run(profile + " class = 'low'");
+    EXPECT_EQ(Str("return Held()"), "0 fps60 false false 1");
+    EXPECT_EQ(Str("return type(profile.options.render_scale)"), "number");
+    // On its own computer nothing moves: 100 % looks the same there as a player's choice of it.
+    Run(profile + " class = 'high' api = 'd3d12'");
+    EXPECT_EQ(Str("return Held()"), "100 off true true 1");
+    // Another share was never a start: the player's.
+    Run(profile + " profile.options.render_scale = 75 class = 'low' api = 'vulkan'");
+    EXPECT_EQ(Str("return Held()"), "75 fps60 false false 1");
   }
 
   // The options are first read while the graphics card is still unknown.

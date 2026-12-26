@@ -378,11 +378,11 @@ namespace
     if (calls == 0) {
       tell("no job calls `scfa package`");
     }
-    // A Mac's image has several Xcodes, and a package with a version stops with another one than RELEASE.
+    // The package is compiled by our pinned tools, which this action brings; the configure finds the Xcode by itself.
     const std::size_t mac = workflow.find("fromJSON(needs.plan.outputs.macos)");
     const std::size_t made = workflow.find("scfa package", mac);
     if (mac == std::string::npos || workflow.find("/.github/actions/tools", mac) >= made) {
-      tell("the Mac job does not choose the Xcode of the releases before it makes the package");
+      tell("the Mac job does not bring the pinned tools before it makes the package");
     }
     for (const auto& [name, preset] : presets.byName) {
       if (!name.starts_with("release-") || name == "release-base") {
@@ -422,7 +422,7 @@ namespace
       kNightly,
       "      - uses: $/.github/actions/tools\n",
       "      - uses: $/.github/actions/python\n",
-      "choose the Xcode"
+      "bring the pinned tools"
     );
     for (const std::string system : {"windows", "linux", "android", "macos"}) {
       expect(

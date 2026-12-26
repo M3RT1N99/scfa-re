@@ -8,7 +8,7 @@
 #
 #   cmake -DSCFA_GIT=<git> -DSOURCE=<submodule> -DOUT=<file> -P cmake/ScfaSubmoduleState.cmake
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGitVariables.cmake")
 
 foreach(what IN ITEMS "rev-parse;HEAD" "diff;HEAD" "ls-files;--others;--exclude-standard")

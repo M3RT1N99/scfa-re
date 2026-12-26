@@ -45,6 +45,11 @@ namespace moho::render
     std::string text;    // what the Options screen shows
     std::string key;     // stored in the profile
     std::string value{}; // what is sent to the console variable when the state is chosen; empty = the level index
+                         /**
+                          * @brief Text added to `text` each time the options ask for the states, for what depends on the window or display;
+                          * null adds nothing.
+                          */
+    std::string (*detail)() = nullptr;
   };
 
   struct ApiSupport

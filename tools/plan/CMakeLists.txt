@@ -8,7 +8,8 @@
 
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
+cmake_minimum_required(VERSION ${_scfa_release})
 set(_scfa_plan_alone OFF)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   set(_scfa_plan_alone ON)

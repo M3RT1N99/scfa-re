@@ -3015,6 +3015,9 @@ void CMatchLobby::LaunchGame(
     ) ||
     !SimOptionLaunchAllowed(
       dat["GameOptions"], kScfaHandicapOption, EPeerFeature::ResourceBonus, "Player handicap", reason
+    ) ||
+    !SimOptionLaunchAllowed(
+      dat["GameOptions"], kScfaBuildFromReachOption, EPeerFeature::BuildFromReach, "Build from range", reason
     )
   ) {
     scfa::Logf("LOBBY: launch refused: %s", reason.c_str());

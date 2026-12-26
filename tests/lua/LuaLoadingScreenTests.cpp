@@ -227,4 +227,118 @@ namespace
       assert(table.getn(warned) == 2 and warned[1] == 'LOADING: no picture', warned[1])
     )");
   }
+
+  TEST_F(
+    LuaLoadingScreen,
+    FittedHoloFrameKeepsScaleForGpuShapesAndSvgFallback
+  )
+  {
+    Give("frameSource", LuaFile(SCFA_GAME_UI_LUA_DIR "/../remaster/frame.lua"));
+    Run(R"(
+      local function Var(value)
+        local v = { value = value }
+        function v:Set(next) self.value = next end
+        return setmetatable(v, { __call = function(self)
+          if type(self.value) == 'function' then return self.value() end
+          return self.value
+        end })
+      end
+
+      local function MakeControl(left, top, width, height)
+        local c = { Left = Var(left or 0), Top = Var(top or 0), Width = Var(width or 0),
+          Height = Var(height or 0), Depth = Var(0) }
+        function c:DisableHitTest() end
+        function c:SetTexture(path) self.texture = path end
+        function c:SetNeedsFrameUpdate(on) self.needsFrame = on end
+        function c:SetShapes(layers, scale)
+          self.shapes = layers
+          self.shapeScale = scale
+          table.insert(shapeCalls, { layers = layers, scale = scale })
+        end
+        function c:Destroy() self.destroyed = true end
+        function c:Show() end
+        function c:Hide() end
+        return c
+      end
+
+      local function Near(a, b)
+        assert(math.abs(a - b) < 0.0001, tostring(a) .. ' ~= ' .. tostring(b))
+      end
+
+      local layoutScale, shapeGlobal = 2.0, 2.0
+      local hasShapes, followWidth = true, true
+      shapeCalls, shapesOfCalls, drawCalls, lastCell = {}, {}, {}, nil
+
+      function ScfaUi_ShapeScale() return shapeGlobal end
+      local modules = {
+        ['/lua/maui/bitmap.lua'] = { Bitmap = function() lastCell = MakeControl() return lastCell end },
+        ['/lua/maui/layouthelpers.lua'] = { GetPixelScaleFactor = function() return layoutScale end },
+        ['/scfa/modules/lua/ui/remaster/backdrop.lua'] = { Add = function() end },
+        ['/scfa/modules/lua/ui/remaster/glasslevel.lua'] = { Watch = function() end },
+        ['/scfa/modules/lua/ui/remaster/vector.lua'] = {
+          Has = function(name) return name == 'holo' or name == 'card' end,
+          HasShapes = function() return hasShapes end,
+          ShapesFollowWidth = function() return followWidth end,
+          Pad = function() return 30, 30, 30, 30 end,
+          GlassOf = function() return nil end,
+          ShapesOf = function(name, skin, w, h)
+            table.insert(shapesOfCalls, { name = name, w = w, h = h })
+            return { { kind = 'box', w = w, h = h } }
+          end,
+          Draw = function(name, skin, w, h, px)
+            table.insert(drawCalls, { name = name, w = w, h = h, px = px })
+            return 'svg:' .. name .. ':' .. tostring(px)
+          end,
+        },
+      }
+      local prevImport = import
+      function import(path) return modules[path] or prevImport(path) end
+      local Frame = Load(frameSource)
+
+      -- Case 1: GPU shapes on a fitted panel (built at fit=1.0 while global scale is 2.0).
+      layoutScale, shapeGlobal = 1.0, 2.0
+      hasShapes, followWidth = true, true
+      local panel = MakeControl(100, 50, 1000 * 0.8 * 1.0, 700 * 0.8 * 1.0)
+      Frame.Attach(panel, 'holo', 'uef', 0)
+      local cell1 = lastCell
+      panel.KeptScale = 1.0
+      layoutScale = 2.0
+      assert(table.getn(shapesOfCalls) == 1)
+      Near(shapesOfCalls[1].w, 1000)
+      Near(shapesOfCalls[1].h, 700)
+      Near(cell1.shapeScale, 0.8 * (1.0 / 2.0))
+      Near(cell1.shapeScale * ScfaUi_ShapeScale(), 0.8)
+      assert(cell1.needsFrame == true)
+
+      -- Global ScfaUi_ShapeScale changes while the fitted dialog stays open -> shapeScale compensates.
+      shapeGlobal = 2.5
+      cell1:OnFrame(0.016)
+      Near(cell1.shapeScale, 0.8 * (1.0 / 2.5))
+      Near(cell1.shapeScale * ScfaUi_ShapeScale(), 0.8)
+      Near(shapesOfCalls[2].w, 1000)
+
+      -- Case 2: SVG fallback on a fitted panel keeps KeptScale in OnFrame (no redraw at global px=1.6).
+      drawCalls = {}
+      layoutScale, shapeGlobal = 1.0, 2.0
+      hasShapes, followWidth = false, true
+      local svgPanel = MakeControl(100, 50, 1000 * 0.8 * 1.0, 700 * 0.8 * 1.0)
+      Frame.Attach(svgPanel, 'holo', 'uef', 0)
+      local cell2 = lastCell
+      svgPanel.KeptScale = 1.0
+      layoutScale = 2.0
+      assert(table.getn(drawCalls) == 1)
+      Near(drawCalls[1].px, 0.8)
+      cell2:OnFrame(0.2)
+      assert(table.getn(drawCalls) == 1)
+
+      -- Case 3: Normal non-fitted panel uses plain kUnits=0.8 and does not poll OnFrame.
+      layoutScale, shapeGlobal = 2.0, 2.0
+      hasShapes, followWidth = true, false
+      local normalPanel = MakeControl(0, 0, 200, 100)
+      Frame.Attach(normalPanel, 'card', 'uef', 0)
+      local cell3 = lastCell
+      Near(cell3.shapeScale, 0.8)
+      assert(cell3.needsFrame == false)
+    )");
+  }
 } // namespace

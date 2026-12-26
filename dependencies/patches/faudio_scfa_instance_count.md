@@ -33,6 +33,6 @@ Measured with FAudio 26.10, the game's `SupCom.xgs`, `Explosions.xsb` and `Explo
 | Next play, with nothing else playing | refused, 254 / 254 | plays, 1 / 1 |
 | A play left to end by itself | | 1 / 1 while playing, 0 / 0 after |
 
-FAudio 26.11 has the same code.
+FAudio 26.12 lowers the counts no more for a Sound that had stopped before it is destroyed. A Cue that was refused by its limit and ends without one still lowers them.
 
 Not reported upstream yet.

@@ -57,15 +57,15 @@ namespace scfa::editor
         if (maximised) {
           // Restore: two overlapping squares.
           const float o = std::round(s * 0.4f);
-          dl->AddRect(ImVec2(c.x - s, c.y - s + o), ImVec2(c.x + s - o, c.y + s), colour, Em(1.5f), 0, w);
+          dl->AddRect(ImVec2(c.x - s, c.y - s + o), ImVec2(c.x + s - o, c.y + s), colour, Em(1.5f), w);
           dl->PathLineTo(ImVec2(c.x - s + o, c.y - s + o));
           dl->PathLineTo(ImVec2(c.x - s + o, c.y - s));
           dl->PathLineTo(ImVec2(c.x + s, c.y - s));
           dl->PathLineTo(ImVec2(c.x + s, c.y + s - o));
           dl->PathLineTo(ImVec2(c.x + s - o, c.y + s - o));
-          dl->PathStroke(colour, 0, w);
+          dl->PathStroke(colour, w);
         } else {
-          dl->AddRect(ImVec2(c.x - s, c.y - s), ImVec2(c.x + s, c.y + s), colour, Em(1.5f), 0, w);
+          dl->AddRect(ImVec2(c.x - s, c.y - s), ImVec2(c.x + s, c.y + s), colour, Em(1.5f), w);
         }
       } else if (which == EdHit::Close) {
         dl->AddLine(ImVec2(c.x - s, c.y - s), ImVec2(c.x + s, c.y + s), colour, w);
@@ -205,7 +205,6 @@ namespace scfa::editor
           hovered ? ImGui::GetColorU32(ImGui::IsItemActive() ? ImGuiCol_ButtonActive : ImGuiCol_ButtonHovered)
                   : ImGui::ColorConvertFloat4ToU32(bar),
           Em(4.0f),
-          0,
           Em(3.0f)
         );
         if (pressed) {

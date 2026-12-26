@@ -5,7 +5,7 @@
 #   cmake -DBUILD=<a configured build folder> -DWORK=<a folder of its own> -P tests/launch/lost-files.cmake
 #
 # It builds a few times and writes some kB, all of them into WORK. Nothing is compiled.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 get_filename_component(SOURCE "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 load_cache("${BUILD}" READ_WITH_PREFIX THE_ CMAKE_MAKE_PROGRAM)
@@ -18,7 +18,7 @@ file(WRITE "${TO}/include/named.h" "1\n")
 file(WRITE "${TO}/include/inner/other one.h" "12\n")
 file(APPEND "${COUNT}" "x")
 ]])
-file(WRITE "${WORK}/CMakeLists.txt" "cmake_minimum_required(VERSION 3.25)\nproject(LostFiles LANGUAGES NONE)\n"
+file(WRITE "${WORK}/CMakeLists.txt" "cmake_minimum_required(VERSION ${CMAKE_VERSION})\nproject(LostFiles LANGUAGES NONE)\n"
   "include(\"${SOURCE}/cmake/ScfaBuildOnce.cmake\")\nset(SCFA_CACHE_DIR OFF)\n" [[
 include(ExternalProject)
 scfa_build_once(once NAME once TITLE "The library" FOLDER "${CMAKE_BINARY_DIR}/once" FILES include/named.h

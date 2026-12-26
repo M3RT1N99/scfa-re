@@ -98,6 +98,34 @@ Exit:      0, or 1 when something else has the script's name: then it
 
 ## Get the newest version
 
+### fetch
+
+Systems: Linux, macOS, Windows
+
+```text
+fetch: brings the build tools and libraries that this checkout names
+
+Group:     Get the newest version
+For:       Being ready before you need it, such as before a journey without a
+           network. Each command that builds does the same by itself, and
+           `update` ends with it.
+Runs:      Fetches what is older here than its row in
+           cmake/settings/tools.cmake: CMake, Ninja, ccache, Python, LLVM,
+           and the libraries of the game. A newer tool of
+           yours stays in use. Nothing goes into the system, and no
+           administrator is asked: the tools are in the cache that all your
+           checkouts share (`health` shows it).
+           Xcode and Visual Studio have installers of their own. On Windows,
+           in a terminal, it offers to start the one of Visual Studio.
+Arguments: --dry-run says what it would fetch.
+Example:   scfa fetch
+Time:      A second when nothing is new; else the downloads, with a compiler of
+           440 MB (macOS), 900 MB (Windows) or 2000 MB (Linux);
+           with the program zstd 280 MB on Windows, 1200 MB on Linux.
+Results:   The folders of the tools, for a build with plain cmake.
+Exit:      0, or 1 when something could not be fetched.
+```
+
 ### update
 
 Systems: Linux, macOS, Windows
@@ -115,6 +143,7 @@ Runs:      engine  switches this checkout to the target. The next `play` or
                    server. Mods you selected in the game stay selected.
            Without a part it does both. FAF's own game files are no part: the
            game brings them itself when it starts.
+           Then it does `fetch`: the tools and libraries of that version.
            It never touches what is yours: with changes that are not committed,
            commits that upstream does not have, or on a branch of your own it
            leaves the engine as it is, says why, and names the command to do it

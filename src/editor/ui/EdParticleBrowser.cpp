@@ -258,7 +258,6 @@ namespace scfa::editor
                   : hovered ? IM_COL32(200, 200, 200, 255)
                             : IM_COL32(50, 50, 56, 255),
                 4.0f,
-                0,
                 selected ? 2.0f : 1.0f
               );
               // The type as a corner mark.

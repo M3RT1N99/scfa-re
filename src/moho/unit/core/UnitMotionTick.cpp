@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <atomic>
 #include "moho/unit/core/UnitPrivate2.h"
+#include "platform/NanSign.h"
 #include <utility>
 
 namespace
@@ -539,6 +540,44 @@ bool Unit::PrepareMove(
   inOutPos->x = bestCandidatePos.x;
   inOutPos->y = bestCandidatePos.y;
   inOutPos->z = bestCandidatePos.z;
+  return true;
+}
+
+/**
+ * Added in our engine implementation (Unit.h).
+ */
+bool Unit::CanBuildFromCell(
+  const SOCellPos& cell,
+  const float toX,
+  const float toZ,
+  const bool useWholeMap
+)
+{
+  Sim* const sim = SimulationRef;
+  if (sim == nullptr || sim->mMapData == nullptr) {
+    return false;
+  }
+  const SFootprint& footprint = GetFootprint();
+  const float halfX = static_cast<float>(footprint.mSizeX) * 0.5f;
+  const float halfZ = static_cast<float>(footprint.mSizeZ) * 0.5f;
+  const moho::math::Vector3f from{static_cast<float>(cell.x) + halfX, 0.0f, static_cast<float>(cell.z) + halfZ};
+  const scfa::Rect2f noSkirt{};
+  if (!IsPrepareMoveCandidateValid(*this, footprint, mVarDat.mLayerMask, cell, from, noSkirt, useWholeMap)) {
+    return false;
+  }
+  const float dx = toX - from.x;
+  const float dz = toZ - from.z;
+  const int steps = static_cast<int>(std::ceil(std::max(platform::Abs(dx), platform::Abs(dz))));
+  for (int step = 1; step <= steps; ++step) {
+    const float along = static_cast<float>(step) / static_cast<float>(steps);
+    const SOCellPos on{
+      static_cast<std::int16_t>(fa::RoundToInt(from.x + (dx * along) - halfX)),
+      static_cast<std::int16_t>(fa::RoundToInt(from.z + (dz * along) - halfZ)),
+    };
+    if (std::to_underlying(OCCUPY_MobileCheck(footprint, *sim->mMapData, on)) == 0u) {
+      return false;
+    }
+  }
   return true;
 }
 

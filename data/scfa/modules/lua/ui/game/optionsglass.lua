@@ -619,6 +619,9 @@ function Build(panel, dialog, onPlace)
         end
     end
 
+    view.root = panel
+    view.Repaint = view.Paint
+
     OnWheel = function(event)
         return scroll and scroll:OnWheel(event) or true
     end

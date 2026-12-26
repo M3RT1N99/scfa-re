@@ -54,6 +54,7 @@
 #include "moho/unit/core/UserUnit.h"
 #include "platform/NanSign.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <optional>
@@ -1558,12 +1559,28 @@ namespace
   class ScaledWorldScope;
   ScaledWorldScope* sScaledWorldScope = nullptr;
 
+  // A view is skipped when its slot-9 query answers true, when slot 12 does (so
+  // every minimap is left to the cartographic pass and never gets the 3D
+  // world/fog pass), when it belongs to another head, and, under
+  // `ren_HideSecondary`, when it is not the first view.
+  [[nodiscard]] bool DrawsWorldOn(
+    const moho::SWorldViewInfo& worldView,
+    const int head,
+    const moho::SWorldViewInfo* const begin
+  )
+  {
+    return worldView.mView != nullptr && !worldView.mView->Func2() && !worldView.mView->CanShake() &&
+      worldView.mHead == head && !(moho::ren_HideSecondary && &worldView != begin);
+  }
+
   // Scaled drawing of the world loop: begins when the level asks for it, always puts the engine's lanes back, even when
   // the loop throws.
   class ScaledWorldScope
   {
   public:
+    // `hasWorld`: a head without a 3D view needs no smaller targets.
     ScaledWorldScope(
+      const bool hasWorld,
       moho::CD3DDevice& device,
       const int head,
       std::shared_ptr<moho::CD3DRenderTarget>& primary,
@@ -1575,7 +1592,7 @@ namespace
       , mSecondary(secondary)
       , mViewportDepth(viewportDepth)
     {
-      if (moho::REN_BeginScaledWorld(mFrame, device, head, primary, secondary, viewportDepth)) {
+      if (hasWorld && moho::REN_BeginScaledWorld(mFrame, device, head, primary, secondary, viewportDepth)) {
         sActiveScaledWorld = &mFrame;
       }
       sScaledWorldScope = this;
@@ -1773,18 +1790,7 @@ void moho::WRenViewport::RenderWorldView(
   const bool regenerateShoreline
 )
 {
-  if (worldView->mView == nullptr) {
-    return;
-  }
-
-  // A view is skipped when its slot-9 query answers true, when slot 12 does (so
-  // every minimap is left to the cartographic pass and never gets the 3D
-  // world/fog pass), when it belongs to another head, and, under
-  // `ren_HideSecondary`, when it is not the first view.
-  if (
-    worldView->mView->Func2() || worldView->mView->CanShake() || worldView->mHead != head ||
-    (moho::ren_HideSecondary && worldView != begin)
-  ) {
+  if (!DrawsWorldOn(*worldView, head, begin)) {
     return;
   }
 
@@ -2439,10 +2445,17 @@ void moho::WRenViewport::RenderWorldView(
 
   if (moho::ren_Ui && worldView->mView != nullptr) {
     const scfa::gal::RenderProfileScope profileViewOverlay("ViewOverlay");
-    // Added in our engine implementation (ren_GroundInterface): grass doesn't hide order lines. A world drawn at a
-    // lower resolution (either render scale) left a depth of another size than the overlay's.
+    // Added in our engine implementation (render scale): Temporal AA at a lower resolution leaves the smaller world's
+    // depth in the head's own, and the outlines of queued buildings would be compared with other points of the world.
+    // Without a depth that fits they are drawn whole. The other render scale draws the world into targets of its own.
+    const bool worldDepthFits = scfa::gal::WorldDepthFitsView(worldSize[0], worldSize[1], mScreenSize.x, mScreenSize.y);
+    if (!scaledViewResolved && !worldDepthFits) {
+      SetViewportToLocalScreen(); // a clear covers the viewport, so another view's part stays
+      scfa::gal::Device::GetInstance()->Clear(false, true, false, 0U, 1.0f, 0);
+    }
+    // Added in our engine implementation (ren_GroundInterface): grass doesn't hide order lines.
     std::optional<moho::GroundInterface::DepthScope> belowGrass;
-    if (!scaledViewResolved && linesOverGrass && mScreenSize.x == worldSize[0] && mScreenSize.y == worldSize[1]) {
+    if (!scaledViewResolved && linesOverGrass && worldDepthFits) {
       belowGrass.emplace();
     }
     worldView->mView->Render(
@@ -2616,12 +2629,12 @@ void moho::WRenViewport::Render(
   // targets (the head, the viewport's frame-copy and normal targets and the view rectangles are swapped for scaled
   // ones) and each view is upscaled into the back buffer when its world is done; the frames drawn above and everything
   // after the loop (cartographic view, interface, bloom) stay at the window's size.
+  const bool hasWorld = std::any_of(begin, end, [head, begin](const SWorldViewInfo& worldView) {
+    return DrawsWorldOn(worldView, head, begin);
+  });
   ScaledWorldScope scaledWorld(
-    *device, head, mPrimaryTargetLocks[head], mSecondaryTargetLocks[head], mDepthStencilLocks[head]
+    hasWorld, *device, head, mPrimaryTargetLocks[head], mSecondaryTargetLocks[head], mDepthStencilLocks[head]
   );
-  if (begin == end) {
-    scaledWorld.Finish(nullptr);
-  }
 
   gWorldDrawnThisFrame = false;
   for (SWorldViewInfo* worldView = begin; worldView != end; ++worldView) {

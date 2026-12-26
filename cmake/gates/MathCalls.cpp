@@ -308,7 +308,12 @@ namespace scfa::gates::math
           command.emplace_back(word);
         }
         command.push_back(*one.path);
-        for (const std::string& word : {std::string("-o"), code, std::string("-Wno-override-module")}) {
+        // An empty index: compiled alone, as the link would without other files. It also takes out the marks of virtual
+        // calls (-fwhole-program-vtables), which newer LLVMs refuse to make machine code of.
+        for (
+          const std::string& word :
+          {std::string("-o"), code, std::string("-Wno-override-module"), std::string("-fthinlto-index=/dev/null")}
+        ) {
           command.push_back(word);
         }
         try {

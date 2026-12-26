@@ -1,6 +1,6 @@
 # Prints the program of each test in a folder whose programs are not built, in every form in which CMake writes a test.
 # For the test PartRules.ATestWhoseProgramDidNotBuildIsNamed.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 cmake_path(SET SCFA_ROOT NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(SCFA_COMMAND scfa)
 set(SCFA_HOST linux-x64)

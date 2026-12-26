@@ -10,7 +10,7 @@ What the archive holds:
 
 ## Needs
 
-Python 3 with Pillow and NumPy (`python -m pip install --upgrade pillow numpy`), each from `FLOOR` of [`tools.cmake`](../../cmake/settings/tools.cmake) on, and Chrome or Chromium (`CHROME` names it when it isn't in a usual place). `python build.py --check` says what is missing. The CMake option `SCFA_UI_TEXTURES` is `AUTO` (make it when these are there), `ON` (stop the configure without them) or `OFF`.
+Python 3 with Pillow and NumPy (`python -m pip install --upgrade pillow numpy`), each from `RELEASE` of [`tools.cmake`](../../cmake/settings/tools.cmake) on, and Chrome or Chromium (`CHROME` names it when it isn't in a usual place). `python build.py --check` says what is missing. The CMake option `SCFA_UI_TEXTURES` is `AUTO` (make it when these are there), `ON` (stop the configure without them) or `OFF`.
 
 A policy of Windows can give Google Chrome one folder for its files (`UserDataDir`, for example for a separate browser profile). Such a Chrome cannot draw beside the one that is open: it ends with status 21. Then the build takes the headless Chrome of Playwright or Puppeteer, which has no such policy. `npx playwright install chromium-headless-shell` installs it.
 

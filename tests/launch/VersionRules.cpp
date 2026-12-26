@@ -31,7 +31,7 @@ namespace
     "   ";
   constexpr const char* kToolRow = "Give it a row and read it from there with scfa_tool_of (cmake/ScfaTools.cmake):\n"
                                    "    scfa_tool(<system, or ALL> <name> RELEASE <version>\n"
-                                   "      FLOOR <the oldest that works>\n"
+                                   "      FREE|PROOF \"<how it may be raised>\"\n"
                                    "      NEWEST <where to ask>\n"
                                    "      SHA256 <platform> <digest>)\n"
                                    "   ";
@@ -68,6 +68,15 @@ namespace
        kImageRow,
        "tools/deploy/Dockerfile",
        "FROM golang:1.99 AS other"},
+      {"an image",
+       std::regex(R"(.*\.(sh|ps1|py|cmake|bat|cmd))"),
+       {"ubuntu:", "debian:", "linux:", "alpine:", "fedora:", "suse/", "golang:", "python:", "node:", "redis:"},
+       std::regex(
+         R"re(^[^#]*?[\s("'=]((?:[a-z]+/)?(?:ubuntu|debian|almalinux|archlinux|rockylinux|alpine|fedora|opensuse/\w+|golang|python|node|redis):[a-z0-9][\w.-]*(?:@sha256:[0-9a-f]+)?)(?:[\s)"']|$))re"
+       ),
+       kImageRow,
+       "tools/linux/toolchain.sh",
+       "images=(debian:99)"},
       {"a package in a version, installed by hand",
        std::regex(".*"),
        {" install", " add ", "npm", "npx", "Install-Module", "sdkmanager"},
@@ -85,6 +94,13 @@ namespace
        kToolRow,
        "tools/release/linux/package.sh",
        "pip install wheel==1.2"},
+      {"a release that moves",
+       std::regex(".*"),
+       {"rustup "},
+       std::regex(R"re(\brustup (?:toolchain install|default|update|override set) (stable|beta|nightly)\b)re"),
+       kToolRow,
+       "tools/release/linux/package.sh",
+       "rustup default stable"},
       {"a version that CMake fetches",
        std::regex(R"((.*/)?(CMakeLists\.txt|.*\.cmake))"),
        {"GIT_TAG", "SVN_REVISION", "URL_HASH", "URL_MD5"},
@@ -151,7 +167,7 @@ namespace
       {R"(tools/dashboard/package-lock\.json)", {kAddress}, "Dependabot raises it", "npm"},
       {R"(tools/netmodel/Cargo\.lock)", {kDigest}, "Dependabot raises it", "cargo"},
       {R"(tests/launch/VersionRules\.cpp)",
-       {"a package in a version, installed by hand"},
+       {"a package in a version, installed by hand", "a release that moves"},
        "the faults that this file plants",
        ""},
       {"tests/.*", {kAddress, kDigest}, "what a test gives to a parser or compares; nothing fetches it", ""},
@@ -165,15 +181,8 @@ namespace
        "of bytes that are made or read here, not of a download",
        ""},
       {R"(android/README\.md|android/app/.*\.java)", {kDigest}, "the certificate that the app is signed with", ""},
-      {R"(tests/launch/ProgramTests\.cpp)", {kText}, "the tools of a computer that the test makes up", ""},
       {R"(dependencies/patches/.*\.md)", {kText}, "measured with that release, which is a fact about it", ""},
-      {R"(tools/difffuzz/README\.md)", {kText}, "the results of a day, with what they were made with", ""},
-      {R"(src/moho/sim/SimKeyframe\.h)",
-       {kText},
-       "a comment, which goes with the next change of the simulation: https://github.com/Draiget/scfa-re/issues/1090",
-       "",
-       "zlib "
-       "1.2.3"},
+      {R"(cmake/ScfaTools\.cmake)", {"an image"}, "words that its own check of a version has to refuse", ""},
       {R"(docs/rules/.*\.md)", {kAddress}, "the example of what is wrong", ""},
     };
     return homes;
@@ -190,7 +199,7 @@ namespace
   {
     static const std::vector<Fetcher> fetchers{
       {R"(cmake/ScfaDownloads\.cmake)", "every download of a build, compared with the digest of its row"},
-      {R"(cmake/ScfaToolUpdates\.cmake)", "asks for the newest releases"},
+      {R"(cmake/ScfaTool(Updates|Advisories)\.cmake)", "asks for the newest releases and for known vulnerabilities"},
       {R"(CMakeLists\.txt|tests/memory/LuaArenaTests\.cmake)", "FetchContent with address and digest of a row"},
       {R"(cmake/launch/commands/update\.cmake)", "the mods of the player, in the version that their author gives"},
       {R"(cmake/launch/with\.cmake|tests/launch/on-windows\.cmake)", "commits of the project itself"},
@@ -256,15 +265,13 @@ namespace
     return text;
   }
 
-  /** What people call a row, in small letters, with its version and the folder of a submodule, whose name may have one.
+  /** What people call a row, in small letters, with its version.
    */
   struct Name
   {
     std::string name;
     std::string row;
     std::string version;
-    std::string floor;
-    std::string folder;
     bool ofSystem = false; ///< a row of one system, whose name has other versions too: SystemsIn looks for these
   };
 
@@ -300,7 +307,7 @@ namespace
       {"ANDROID ndk", "ndk"},
       {"ANDROID sdk", "android sdk"},
       {"WINDOWS msvc", "msvc"},
-      {"MACOS clang", "clang"},
+      {"MACOS sdk", "macos sdk"},
       {"MACOS oldest-macos", "macos"},
       {"MACOS runner", "macos"},
       {"IMAGE go", "go"},
@@ -316,14 +323,7 @@ namespace
       for (auto [at, end] = systems.equal_range(row); at != end; ++at) {
         const std::string release = Low(ValueOf(tools, row));
         const bool named = release.starts_with(at->second + "-"); // windows-2022
-        names.push_back(
-          {at->second,
-           row,
-           named ? release.substr(at->second.size() + 1) : VersionIn(release),
-           ValueOf(tools, row, "FLOOR"),
-           "",
-           true}
-        );
+        names.push_back({at->second, row, named ? release.substr(at->second.size() + 1) : VersionIn(release), true});
       }
       if (kind != "LIBRARY" && kind != "IMAGE" && kind != "ALL") {
         continue;
@@ -341,14 +341,7 @@ namespace
         all.insert(at->second);
       }
       for (const std::string& name : all) {
-        const std::string folder = ValueOf(tools, row, "SUBMODULE");
-        names.push_back(
-          {name,
-           row,
-           VersionIn(ValueOf(tools, row)),
-           ValueOf(tools, row, "FLOOR"),
-           folder.substr(folder.rfind('/') + 1)}
-        );
+        names.push_back({name, row, VersionIn(ValueOf(tools, row))});
       }
     }
     return names;
@@ -404,7 +397,7 @@ namespace
     const Name& name
   )
   {
-    return version == name.version || version == name.floor ||
+    return version == name.version ||
       (name.version.size() == 40 && version.size() >= 8 && name.version.starts_with(version));
   }
 
@@ -435,7 +428,7 @@ namespace
         const auto isPartOf = [&](const std::string& whole) {
           return whole == version || whole.starts_with(version + ".");
         };
-        if (!version.empty() && isWhole && (isPartOf(name.version) || isPartOf(name.floor))) {
+        if (!version.empty() && isWhole && isPartOf(name.version)) {
           all.emplace_back(version, &name);
         }
       }
@@ -606,12 +599,6 @@ namespace
         }
         if (tells || std::ranges::any_of(sources, [&](const auto& source) {
           return version.begin >= source.first && version.begin < source.second;
-        })) {
-          continue;
-        }
-        if (std::ranges::any_of(names, [&](const Name& one) { // dependencies/zlib-1.2.3
-          const std::size_t before = one.folder.size() - std::min(one.folder.size(), version.value.size());
-          return before > 0 && version.begin >= before && line.substr(version.begin - before).starts_with(one.folder);
         })) {
           continue;
         }
@@ -934,9 +921,13 @@ namespace
       }
     }
     for (const auto& [name, tool] : tools) {
-      if (name.starts_with("IMAGE ") && !has(".*", [&](const Declaration& one) {
+      // The check of the Linux package reads the rows linux-check-* itself.
+      if (
+        name.starts_with("IMAGE ") && !name.starts_with("IMAGE linux-check-") &&
+        !has(".*", [&](const Declaration& one) {
         return one.form == "an image" && one.what == ValueOf(tools, name);
-      })) {
+      })
+      ) {
         breaches.push_back(
           {kTools,
            1,
@@ -1235,7 +1226,7 @@ namespace
     const Facts facts = FactsOf(files, tools);
     EXPECT_EQ(looked, files.size()) << "a file is read twice, or not at all";
     Breaches breaches = Homeless(facts, tools, Dependabot());
-    if (files.size() == Tracked().size()) {
+    if (files.size() >= Tracked().size()) { // more when the change deletes a file
       const Breaches needless = NeedlessHomes(facts, tools);
       breaches.insert(breaches.end(), needless.begin(), needless.end());
     }
@@ -1328,7 +1319,7 @@ namespace
            {"docs/changelog/x.md", "SDL is " + sdl + " now.", ""},
            {"docs/new.md", "[SDL](https://libsdl.org) takes 2.5 ms of 16.6.", ""},
            {"src/new/New.cpp", "  const float zlib = 1.2f; // SDL 2.0.1 had a fault here", ""},
-           {"cmake/New.cmake", "target_link_libraries(x dependencies/zlib-1.2.3)", ""},
+           {"cmake/New.cmake", "target_link_libraries(x dependencies/zlib)", ""},
            {"scripts/new.sh", "# curl -o x https://a.org/b", ""},
          }) {
       const Breaches said = Of(plant.file, plant.line + "\n");
@@ -1366,6 +1357,69 @@ namespace
     EXPECT_GT(Tracked().size(), 5000) << "Git names too few files";
   }
 
+  /** The texts and scripts that name a word of the rows which no row has: a word goes, and its readers stay. */
+  Breaches WordsOfNoRow(
+    const Texts& texts
+  )
+  {
+    std::set<std::string> known;
+    for (const auto& [name, row] : ToolsOf(texts)) {
+      known.insert(name.substr(0, name.find(' ')));
+      for (const auto& [word, values] : row) {
+        known.insert(word);
+      }
+    }
+    static const std::regex named(
+      R"(`([A-Z]{3,})`,?[^`\n]{0,40}(?:`[A-Za-z -]+`[^`\n]{0,20})?`?\[?`?[a-z/]*tools\.cmake|\btool [A-Z]+ [a-z0-9-]+ "?([A-Z0-9]+)\b)"
+    );
+    Breaches breaches;
+    for (const auto& [file, text] : texts) {
+      if (file.starts_with("docs/changelog") || file.starts_with("tests/launch/")) {
+        continue;
+      }
+      for (std::sregex_iterator at(text.begin(), text.end(), named), end; at != end; ++at) {
+        const std::string word = (*at)[1].matched ? (*at)[1].str() : (*at)[2].str();
+        if (!known.contains(word)) {
+          breaches.push_back(
+            {file,
+             1 + static_cast<int>(std::count(text.begin(), text.begin() + at->position(), '\n')),
+             "names `" + word + "`, which no row of cmake/settings/tools.cmake has",
+             "a reader looks for it in vain, and a script stops",
+             "Name the word that the rows have today; the head of that file lists them"}
+          );
+        }
+      }
+    }
+    return breaches;
+  }
+
+  TEST(
+    VersionRules,
+    EachWordOfARowThatATextNamesIsThere
+  )
+  {
+    ExpectKept(WordsOfNoRow);
+  }
+
+  TEST(
+    VersionRules,
+    EachWordOfARowThatATextNamesIsThere_FindsEach
+  )
+  {
+    ExpectFound(
+      WordsOfNoRow,
+      Planted(Checkout(), "CONTRIBUTING.md", "from `RELEASE` of", "from `FLOOR` of"),
+      "CONTRIBUTING.md",
+      "names `FLOOR`"
+    );
+    ExpectFound(
+      WordsOfNoRow,
+      Planted(Checkout(), "tools/linux/toolchain.sh", "tool ALL ninja RELEASE", "tool ALL ninja FLOOR"),
+      "tools/linux/toolchain.sh",
+      "names `FLOOR`"
+    );
+  }
+
   Breaches RowsOfLibraries(
     const Texts& texts
   )
@@ -1399,16 +1453,17 @@ namespace
     plant("  NEWEST github:libsdl-org/SDL\n", "", "LIBRARY SDL3 has neither NEWEST nor HELD");
     plant("  LICENSE \"zlib\"\n", "", "has no LICENSE");
     plant("  FOR \"the tests, without gmock\"\n", "", "LIBRARY googletest does not say what it is FOR");
-    plant("  COMMIT abf", "  HELD abf", "without its COMMIT");
+    plant("  COMMIT 99", "  HELD 99", "without its COMMIT");
     plant(
       "SDL3-<release>.tar.gz", "SDL3-" + ValueOf(ToolsOf(Checkout()), "LIBRARY SDL3") + ".tar.gz", "repeats its version"
     );
-    plant("  PATCH sdl3_scfa_clipboard_window\n", "  PATCH nothing\n", "names the patch nothing");
+    plant("  PATCH sdl3_scfa_android_background\n", "  PATCH nothing\n", "names the patch nothing");
     plant(go, go.substr(0, go.find('@')), "IMAGE go has no digest");
     const Tools tools = ToolsOf(Checkout());
     const std::string jar = ValueOf(tools, "LIBRARY netlab-javafx", "SHA256");
     plant("  SHA256 " + jar + " ", "  SHA256 other ", "LIBRARY netlab-javafx has no digest for https://");
-    plant("  SHA256 linux-x64 " + tools.at("ALL cmake").at("SHA256").back(), "", "ALL cmake has no digest");
+    plant("  SHA256 any " + tools.at("LIBRARY mermaid").at("SHA256").back(), "", "LIBRARY mermaid has no digest for ");
+    plant("  UNCHECKED \"a computer brings its own, and nothing here downloads one\")", ")", "ALL java has no digest");
     plant(
       "  NEWEST pin:dxc:external/DirectX-Headers\n", "  HELD \"x\"\n", "is a second row of microsoft/DirectX-Headers"
     );

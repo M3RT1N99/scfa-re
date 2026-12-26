@@ -220,6 +220,12 @@ function Close(quiet)
     end
 end
 
+local function TrackTouch(control)
+    if (rawget(_G, 'Touch_Screen') and Touch_Screen()) or (rawget(_G, 'Griff_Wanted') and Griff_Wanted()) then
+        import('/scfa/modules/lua/ui/griff/opened.lua').Add(control)
+    end
+end
+
 --- Opens the panel; `onClose` when it closes by itself.
 function Open(onClose)
     if current then
@@ -240,6 +246,7 @@ function Open(onClose)
     panel.parts = {}
     current = panel
     Build(panel)
+    TrackTouch(panel)
     Anim.PanelIn(panel)
     return panel
 end
@@ -508,6 +515,7 @@ OpenShare = function(panel, army)
         panel.sharePanel = sp
         sp.canvas = Glass.Canvas(sp, panel.skin)
         sp.parts = {}
+        TrackTouch(sp)
     end
     Place(sp, 960 + kWidth / 2 + 18, kTop + 100, sw, sh)
     local canvas = sp.canvas

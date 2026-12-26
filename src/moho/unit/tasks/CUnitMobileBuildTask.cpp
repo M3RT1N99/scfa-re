@@ -2,9 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/tasks/CUnitMobileBuildTask.h"
 
+#include <algorithm>
 #include <memory>
 #include <new>
 #include <typeinfo>
+#include <vector>
 
 #include "moho/math/Quaternion.h"
 #include "moho/math/Vector3.h"
@@ -35,6 +37,7 @@
 #include "moho/sim/COGrid.h"
 #include "moho/sim/CSimConVarBase.h"
 #include "moho/sim/CSimConVarInstanceBase.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/SOCellPos.h"
@@ -42,6 +45,7 @@
 #include "moho/sim/Sim.h"
 #include "moho/unit/CUnitMotion.h"
 #include "moho/unit/core/SUnitConstructionParams.h"
+#include "moho/unit/tasks/BuildReach.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
 #include "moho/unit/tasks/CUnitReclaimTask.h"
 #include "moho/task/CCommandTask.h"
@@ -146,6 +150,60 @@ namespace
     }
 
     return blueprint->GetSkirtRect(moho::SCoordsVec2{placementPosition.x, placementPosition.z});
+  }
+
+  /** The props over the footprint of a building at `position`. */
+  void CollectPropsOnPlace(
+    scfa::core::FastVectorN<moho::CollisionResult, 10>& collisions,
+    const moho::Sim& sim,
+    const moho::RUnitBlueprint& blueprint,
+    const moho::math::Vector3f& position
+  )
+  {
+    const std::uint8_t sizeX = blueprint.mFootprint.mSizeX;
+    const std::uint8_t sizeZ = blueprint.mFootprint.mSizeZ;
+    // `fistp` (round to nearest) narrowed to a short.
+    const int minX = static_cast<std::int16_t>(std::lrintf(position.x - static_cast<float>(sizeX) * 0.5f));
+    const int minZ = static_cast<std::int16_t>(std::lrintf(position.z - static_cast<float>(sizeZ) * 0.5f));
+    const int maxX = minX + static_cast<int>(sizeX);
+    const int maxZ = minZ + static_cast<int>(sizeZ);
+
+    moho::math::Vector3f boxCenter{
+      static_cast<float>(maxX + minX) * 0.5f, position.y, static_cast<float>(maxZ + minZ) * 0.5f
+    };
+    moho::math::Vector3f boxExtents{
+      static_cast<float>(maxX - minX) * 0.5f, 1000.0f, static_cast<float>(maxZ - minZ) * 0.5f
+    };
+    const moho::VAxes3 boxAxes{moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f)};
+    const moho::math::Box3f queryBox{boxCenter, &boxAxes.vX, &boxExtents.x};
+    sim.mOGrid->CollectEntitiesInBox(collisions, moho::ENTITYTYPE_Prop, queryBox);
+  }
+
+  /**
+   * Added in our engine implementation (EScfaSimFix::BuildFromReach): the props on the place that an engineer reclaims
+   * before it builds there (FindObstructingPropToReclaim), in the order of their ids.
+   */
+  [[nodiscard]] std::vector<const moho::Entity*> ObstructingProps(
+    const moho::Sim& sim,
+    const moho::RUnitBlueprint& blueprint,
+    const moho::math::Vector3f& position
+  )
+  {
+    const moho::EntityCategorySet* const obstructsBuild = sim.mRules->GetEntityCategory("OBSTRUCTSBUILDING");
+    scfa::core::FastVectorN<moho::CollisionResult, 10> collisions{};
+    CollectPropsOnPlace(collisions, sim, blueprint, position);
+    std::vector<const moho::Entity*> props;
+    for (const moho::CollisionResult& hit : collisions) {
+      const moho::Entity* const entity = hit.sourceEntity;
+      if (
+        entity != nullptr && entity->BluePrint != nullptr &&
+        moho::EntityCategory::HasBlueprint(entity->BluePrint, obstructsBuild)
+      ) {
+        props.push_back(entity);
+      }
+    }
+    std::ranges::sort(props, {}, &moho::Entity::id_);
+    return props;
   }
 } // namespace
 
@@ -264,25 +322,8 @@ namespace moho
     // StructureUnit.lua reads CategoriesHash['OBSTRUCTSBUILDING'].
     const EntityCategorySet* const obstructsBuild = mSim->mRules->GetEntityCategory("OBSTRUCTSBUILDING");
 
-    const std::uint8_t sizeX = mBlueprint->mFootprint.mSizeX;
-    const std::uint8_t sizeZ = mBlueprint->mFootprint.mSizeZ;
-    // `fistp` (round to nearest) narrowed to a short.
-    const int minX = static_cast<std::int16_t>(std::lrintf(mBuildPosition.x - static_cast<float>(sizeX) * 0.5f));
-    const int minZ = static_cast<std::int16_t>(std::lrintf(mBuildPosition.z - static_cast<float>(sizeZ) * 0.5f));
-    const int maxX = minX + static_cast<int>(sizeX);
-    const int maxZ = minZ + static_cast<int>(sizeZ);
-
-    moho::math::Vector3f boxCenter{
-      static_cast<float>(maxX + minX) * 0.5f, mBuildPosition.y, static_cast<float>(maxZ + minZ) * 0.5f
-    };
-    moho::math::Vector3f boxExtents{
-      static_cast<float>(maxX - minX) * 0.5f, 1000.0f, static_cast<float>(maxZ - minZ) * 0.5f
-    };
-    const VAxes3 boxAxes{moho::math::Quaternionf(1.0f, 0.0f, 0.0f, 0.0f)};
-    const moho::math::Box3f queryBox{boxCenter, &boxAxes.vX, &boxExtents.x};
-
     scfa::core::FastVectorN<CollisionResult, 10> collisions{};
-    mSim->mOGrid->CollectEntitiesInBox(collisions, ENTITYTYPE_Prop, queryBox);
+    CollectPropsOnPlace(collisions, *mSim, *mBlueprint, mBuildPosition);
 
     Entity* nearest = nullptr;
     float nearestDistSq = scfa::pInf;
@@ -357,6 +398,77 @@ namespace moho
     return nearest;
   }
 
+  bool CUnitMobileBuildTask::BuildsFromReach() const
+  {
+    return SCFA_IsSimFixActive(EScfaSimFix::BuildFromReach) && (mPlacementRetryCount & kWalksUp) == 0 &&
+      !mUnit->GetBlueprint()->Air.CanFly;
+  }
+
+  bool CUnitMobileBuildTask::FindSpotInReach(
+    moho::math::Vector3f& outSpot,
+    const bool useWholeMap
+  ) const
+  {
+    const RUnitBlueprint& builder = *mUnit->GetBlueprint();
+    const SFootprint& footprint = mUnit->GetFootprint();
+    const auto larger = [](const auto a, const auto b) {
+      return static_cast<float>(a > b ? a : b);
+    };
+    const float ownReach = builder.Economy.MaxBuildDistance + larger(footprint.mSizeX, footprint.mSizeZ);
+    // As far as the range check of TASKSTATE_Waiting lets it be.
+    const auto siteOf = [&](const RUnitBlueprint& blueprint, const moho::math::Vector3f& position) {
+      const float reach = ownReach + larger(blueprint.Physics.SkirtSizeX, blueprint.Physics.SkirtSizeZ);
+      return buildreach::Site{position.x, position.z, reach, BuildSkirtFromPlacementPosition(position, &blueprint)};
+    };
+    // And that of CUnitReclaimTask: it goes right up to a prop that is further away, onto the building's place.
+    const auto reclaimSiteOf = [&](const Entity& prop) {
+      const moho::math::Vector3f& position = prop.GetCurrentPosition();
+      const SFootprint& size = prop.GetFootprint();
+      return buildreach::Site{
+        position.x,
+        position.z,
+        ownReach + larger(size.mSizeX, size.mSizeZ),
+        scfa::Rect2f{position.x, position.z, position.x, position.z}
+      };
+    };
+
+    std::vector<buildreach::Site> sites{siteOf(*mBlueprint, mBuildPosition)};
+    if (const CUnitCommandQueue* const queue = mUnit->CommandQueue; queue != nullptr && mCommand != nullptr) {
+      const auto& commands = queue->mCommandVec;
+      auto next = std::ranges::find_if(commands, [this](const WeakPtr<CUnitCommand>& command) {
+        return command.GetObjectPtr() == mCommand;
+      });
+      while (next != commands.end() && ++next != commands.end() && sites.size() < buildreach::kMaxSites) {
+        CUnitCommand* const command = next->GetObjectPtr();
+        if (command == nullptr || command->mVarDat.mCmdType != EUnitCommandType::UNITCOMMAND_BuildMobile) {
+          break; // it goes somewhere else in between
+        }
+        // An order can name a prop or a projectile too (DispatchQueuedCommand), which has no skirt.
+        const auto* const blueprint = dynamic_cast<const RUnitBlueprint*>(command->mConstDat.blueprint);
+        if (blueprint == nullptr) {
+          break;
+        }
+        const moho::math::Vector3f position =
+          ResolveBuildPlacementPosition(mSim, blueprint, command->mTarget.GetTargetPosGun(false));
+        for (const Entity* const prop : ObstructingProps(*mSim, *blueprint, position)) {
+          sites.push_back(reclaimSiteOf(*prop));
+        }
+        sites.push_back(siteOf(*blueprint, position));
+      }
+    }
+
+    const moho::math::Vector3f& position = mUnit->GetPosition();
+    for (const buildreach::Spot& spot :
+         buildreach::SpotsFor(sites, position.x, position.z, footprint.mSizeX, footprint.mSizeZ)) {
+      if (mUnit->CanBuildFromCell(spot.cell, mBuildPosition.x, mBuildPosition.z, useWholeMap)) {
+        outSpot.x = static_cast<float>(spot.cell.x) + (static_cast<float>(footprint.mSizeX) * 0.5f);
+        outSpot.z = static_cast<float>(spot.cell.z) + (static_cast<float>(footprint.mSizeZ) * 0.5f);
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * Mobile engineer build-task state machine; see header.
    */
@@ -399,7 +511,13 @@ namespace moho
           moveSkirt.z1 = moveSkirt.z1 + 1.0f;
           moho::math::Vector3f moveTarget{mBuildPosition.x, mBuildPosition.y, mBuildPosition.z};
           const bool useWholeMap = mUnit->ArmyRef->UseWholeMap();
-          (void)mUnit->PrepareMove(1, &moveTarget, &moveSkirt, useWholeMap);
+          // Added in our engine implementation: from as far as it can (EScfaSimFix::BuildFromReach).
+          if (BuildsFromReach() && !FindSpotInReach(moveTarget, useWholeMap)) {
+            mPlacementRetryCount |= kWalksUp;
+          }
+          if (!BuildsFromReach()) {
+            (void)mUnit->PrepareMove(1, &moveTarget, &moveSkirt, useWholeMap);
+          }
           const SCoordsVec2 moveCoords{moveTarget.x, moveTarget.z};
           const SFootprint& moveFp = mUnit->GetFootprint();
           scfa::Rect2i reserveRect{};
@@ -423,6 +541,12 @@ namespace moho
       const float skZ = mBlueprint->Physics.SkirtSizeZ;
       const float maxSkirt = skZ > skX ? skZ : skX;
       const float range = (std::sqrt(ddx * ddx + ddz * ddz) - static_cast<float>(maxFp)) - maxSkirt;
+      if (range > mUnit->GetBlueprint()->Economy.MaxBuildDistance && BuildsFromReach()) {
+        // Added in our engine implementation: something kept it from the spot in reach, so it walks up to the building.
+        mPlacementRetryCount |= kWalksUp;
+        mTaskState = TASKSTATE_Preparing;
+        return 1;
+      }
       if (
         range > mUnit->GetBlueprint()->Economy.MaxBuildDistance ||
         !CheckBuildRestriction(mBlueprint, &mBuildRect, &mBuildHelper)
@@ -477,7 +601,7 @@ namespace moho
     }
 
     case TASKSTATE_Processing: {
-      if (mPlacementRetryCount > 10 || !CheckBuildRestriction(mBlueprint, &mBuildRect, &mBuildHelper)) {
+      if ((mPlacementRetryCount & ~kWalksUp) > 10 || !CheckBuildRestriction(mBlueprint, &mBuildRect, &mBuildHelper)) {
         return -1;
       }
       if (Unit* const seed = FindExistingSeedUnitOnSite(); seed != nullptr) {
@@ -721,6 +845,7 @@ namespace moho
 
     // Rewind the state machine and put the owning thread back on its stage's
     // ready list so it re-runs next frame.
+    mPlacementRetryCount &= ~kWalksUp; // Added in our engine implementation: the new place can have a spot in reach
     mTaskState = TASKSTATE_Preparing;
     if (CTaskThread* const ownerThread = mOwnerThread; ownerThread != nullptr) {
       ownerThread->SetPendingFrames(0);

@@ -667,9 +667,7 @@ namespace scfa::editor
         const ImVec2 c = toScreen(ix, iz);
         if (type == "Blank Marker") {
           const float r = Em(4.0f);
-          draw->AddRect(
-            ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), IM_COL32(255, 255, 255, 235), 0.0f, 0, 2.0f
-          );
+          draw->AddRect(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), IM_COL32(255, 255, 255, 235), 0.0f, 2.0f);
         } else {
           draw->AddCircle(
             c, Em(2.5f), type == "Mass" ? IM_COL32(255, 160, 40, 255) : IM_COL32(90, 220, 110, 255), 0, 2.0f
