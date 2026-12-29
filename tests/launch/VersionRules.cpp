@@ -1005,7 +1005,9 @@ namespace
       }
       const std::vector<std::string> licences = tool.contains("TEXT") ? tool.at("TEXT") : std::vector<std::string>{};
       for (std::size_t i = 0; i < licences.size(); i += 2) {
-        static const std::regex systems("all|(windows|linux|macos|android)(,(windows|linux|macos|android))*");
+        static const std::regex systems(
+          "all|(windows|linux(-x64|-arm64)?|macos|android)(,(windows|linux(-x64|-arm64)?|macos|android))*"
+        );
         const std::string file = i + 1 < licences.size() ? licences[i + 1] : "";
         const std::string folder = file.substr(0, file.find('/'));
         const std::vector<std::string> urls = tool.contains("URL") ? tool.at("URL") : std::vector<std::string>{};
@@ -1014,7 +1016,9 @@ namespace
           wrong(
             "has TEXT " + licences[i] + " " + file + ", which is no file of its own for systems we know",
             "a package would go out without its licence",
-            "Write TEXT <windows, linux, macos and android with commas, or all> <a file of its folder in dependencies/>"
+            "Write TEXT <windows, linux, macos and android with commas, or all> <a file of its folder in "
+            "dependencies/>; "
+            "linux-x64 and linux-arm64 where the two differ"
           );
         }
       }

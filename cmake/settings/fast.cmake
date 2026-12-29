@@ -9,6 +9,7 @@
 scfa_stored_profile(
   WINDOWS headless-windows-x64.profdata
   LINUX headless-linux-x64.profdata
+  LINUX+ARM64 headless-macos-arm64.profdata # the same software x87, and libc++ names its functions as on a Mac
   MACOS headless-macos-arm64.profdata
   ANDROID headless-macos-arm64.profdata # the same processor family and the same software x87
   ANDROID+X64 "-- only emulators run it (cmake/settings/processors.cmake)"

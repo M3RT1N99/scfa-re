@@ -198,7 +198,7 @@ TEST(
   ABuildThatFailedNamesALineThatRuns
 )
 {
-  for (const std::string host : {"macos-arm64", "linux-x64", "windows-x64"}) {
+  for (const std::string host : {"macos-arm64", "linux-x64", "linux-arm64", "windows-x64"}) {
     const std::string said = rules::Prints("-DHOST=" + host + " " + Script("again.cmake"));
     EXPECT_TRUE(said.contains("memory: test memory -N\n") && !said.contains("(it ended with a failure)"))
       << host << "\n"
