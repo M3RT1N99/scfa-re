@@ -1,0 +1,29 @@
+name: Probe ARM64
+on:
+  push:
+    branches: [arm64-probe5]
+permissions:
+  contents: read
+jobs:
+  tablet:
+    runs-on: ubuntu-24.04-arm
+    container: ubuntu:22.04
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          rm .github/workflows/probe-arm64.yml
+          bash tools/linux/toolchain.sh --client
+      - run: ./scfa build release headless
+      - run: |
+          mkdir -p tablet; cp build/linux-arm64-play/headless tablet/
+          cp /lib/ld-linux-aarch64.so.1 /lib/aarch64-linux-gnu/{libc.so.6,libm.so.6,libgcc_s.so.1,libpthread.so.0,libdl.so.2,librt.so.1} tablet/; ldd tablet/headless
+      - uses: actions/upload-artifact@v7
+        with: { name: headless-arm64, path: tablet, retention-days: 5 }
+      - run: ./scfa build release game server
+      - run: cmake -P tools/release/Release.cmake glibc report build/linux-arm64-play/scfa_client build/linux-arm64-play/server
+      - run: cmake --build build/linux-arm64-play --target scfa_glibc_hypot_tests && build/linux-arm64-play/scfa_glibc_hypot_tests
