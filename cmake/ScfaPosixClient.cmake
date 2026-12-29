@@ -90,15 +90,23 @@ message(STATUS "scfa_client: ${_scfa_client_count} client translation units")
 # audio output; FAudio for XACT and X3DAudio (issue #258).
 # Also FFmpeg, whose configure script must be there before the movie build below is added, and the submodule with the Vulkan
 # headers that the renderer compiles against.
+# Microsoft ships its shader compiler for Linux on x86-64 alone: for every other system here it is built from its source.
+if(SCFA_PLATFORM_LINUX AND NOT SCFA_PLATFORM_ANDROID AND SCFA_ARCH_X64)
+  set(_scfa_dxc_from_source OFF)
+else()
+  set(_scfa_dxc_from_source ON)
+endif()
 if(SCFA_FETCH_DEPENDENCIES)
-  set(SCFA_DEPENDENCIES_ONLY DirectX-Headers SDL3 FAudio dxc-linux DirectXTex DirectXMath stb freetype msdfgen lunasvg
+  set(SCFA_DEPENDENCIES_ONLY DirectX-Headers SDL3 FAudio DirectXTex DirectXMath stb freetype msdfgen lunasvg
     meshoptimizer libjuice libdatachannel usrsctp plog mbedtls imgui vulkan ffmpeg exo2)
-  if(SCFA_PLATFORM_MACOS) # MoltenVK (Vulkan over Metal) and DXC from source, its headers too: no macOS builds ship
-    list(REMOVE_ITEM SCFA_DEPENDENCIES_ONLY dxc-linux)
-    list(APPEND SCFA_DEPENDENCIES_ONLY MoltenVK dxc-source dxc-spirv-headers dxc-spirv-tools dxc-directx-headers)
-  elseif(SCFA_PLATFORM_ANDROID) # DXC from source, its headers too: no Android build of it ships
-    list(REMOVE_ITEM SCFA_DEPENDENCIES_ONLY dxc-linux)
+  if(_scfa_dxc_from_source) # its headers too
     list(APPEND SCFA_DEPENDENCIES_ONLY dxc-source dxc-spirv-headers dxc-spirv-tools dxc-directx-headers)
+  else()
+    list(APPEND SCFA_DEPENDENCIES_ONLY dxc-linux)
+  endif()
+  if(SCFA_PLATFORM_MACOS) # MoltenVK, Vulkan over Metal
+    list(APPEND SCFA_DEPENDENCIES_ONLY MoltenVK)
+  elseif(SCFA_PLATFORM_ANDROID)
     # The setup page's import of Forged Alliance's files from an archive (scfa_import below).
     list(APPEND SCFA_DEPENDENCIES_ONLY libarchive xz)
   endif()
@@ -111,7 +119,7 @@ if(SCFA_PLATFORM_MACOS)
 elseif(SCFA_PLATFORM_ANDROID)
   scfa_write_licences(android)
 else()
-  scfa_write_licences(linux)
+  scfa_write_licences(linux-${SCFA_TARGET_ARCH})
 endif()
 
 # SDL3, static. Its X11, Wayland, audio and input backends load their system libraries at run time.
@@ -168,7 +176,7 @@ list(APPEND _scfa_client_files "${PROJECT_SOURCE_DIR}/src/platform/posix/GdiOver
 # client's files are compiled with (platform/PosixCompat.h), so the one file that includes them is
 # built on its own, without scfa_sim_settings. libdxcompiler.so is loaded at run time.
 add_library(scfa_client_dxc OBJECT "${PROJECT_SOURCE_DIR}/src/platform/posix/dxc/DxcGlue.cpp")
-if(SCFA_PLATFORM_ANDROID OR SCFA_PLATFORM_MACOS) # the headers of the sources DXC is built from (below), the same files
+if(_scfa_dxc_from_source) # the headers of the sources DXC is built from (below), the same files
   set(_scfa_dxc_include "${SCFA_DEPENDENCIES_DIR}/dxc-source/include")
 else()
   set(_scfa_dxc_include "${SCFA_DEPENDENCIES_DIR}/dxc-linux/include")
@@ -853,7 +861,7 @@ scfa_stage_fa_lua_archive(scfa_client "${CMAKE_CURRENT_BINARY_DIR}")
 # scfa-ui.nx2, the textures of the engine's own interface (cmake/ScfaUiTextures.cmake).
 include("${PROJECT_SOURCE_DIR}/cmake/ScfaUiTextures.cmake")
 scfa_stage_ui_archive(scfa_client "${CMAKE_CURRENT_BINARY_DIR}")
-if(SCFA_PLATFORM_MACOS OR SCFA_PLATFORM_ANDROID) # no build of DXC ships for either
+if(_scfa_dxc_from_source)
   # The shader compiler: DXC (dxc-source) built with DXC's own
   # settings (cmake/caches/PredefinedParams.cmake: SPIR-V on, no LLVM targets), the dxcompiler library
   # alone. About four minutes on six cores.
@@ -919,39 +927,52 @@ if(SCFA_PLATFORM_MACOS) # MoltenVK and a source-built DXC: neither ships for mac
     VERBATIM)
   add_custom_target(scfa_moltenvk DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libMoltenVK.dylib")
   add_dependencies(scfa_client scfa_moltenvk)
-elseif(SCFA_PLATFORM_ANDROID) # a source-built DXC, cross-built: none ships for Android
-  # DXC's build runs its table generators, so a cross build takes them from a build for the build machine, as
-  # DXC's own ARM64 builds do (utils/hct/hctbuild.cmd: LLVM_TABLEGEN, CLANG_TABLEGEN). No toolchain file there:
-  # the build machine's own compiler.
-  set(_scfa_dxc_host "${_scfa_dxc_prefix}/host")
-  ExternalProject_Add(scfa_dxc_tablegen
-    SOURCE_DIR "${SCFA_DEPENDENCIES_DIR}/dxc-source"
-    BINARY_DIR "${_scfa_dxc_host}"
-    DOWNLOAD_COMMAND ""
-    UPDATE_COMMAND ""
-    CMAKE_ARGS "-DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>" ${_scfa_dxc_options} -DENABLE_SPIRV_CODEGEN=OFF
-    BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target llvm-tblgen clang-tblgen -j${_scfa_external_jobs}
-    INSTALL_COMMAND ""
-    BUILD_BYPRODUCTS "${_scfa_dxc_host}/bin/llvm-tblgen" "${_scfa_dxc_host}/bin/clang-tblgen")
-  # DXC for the device with this build's toolchain (the NDK, the ABI, the API level and the C++ library). The
-  # library exports what dxcompiler.dll does (DXCompiler.def: DxcCreateInstance, DxcCreateInstance2); the static
-  # libraries' symbols, the C++ library's among them, stay its own. The app packages it beside the client, where
-  # DxcGlue.cpp finds it on the library path.
+elseif(_scfa_dxc_from_source) # a source-built DXC: cross-built for Android, on Linux for the computer that builds
+  # The library exports what dxcompiler.dll does (DXCompiler.def: DxcCreateInstance, DxcCreateInstance2); the static
+  # libraries' symbols, the C++ library's among them, stay its own.
+  set(_scfa_dxc_link -Wl,--exclude-libs,ALL)
+  set(_scfa_dxc_steps scfa_dxc_build)
+  set(_scfa_dxc_after "")
+  if(SCFA_PLATFORM_ANDROID)
+    # DXC's build runs its table generators, so a cross build takes them from a build for the build machine, as
+    # DXC's own ARM64 builds do (utils/hct/hctbuild.cmd: LLVM_TABLEGEN, CLANG_TABLEGEN). No toolchain file there:
+    # the build machine's own compiler.
+    set(_scfa_dxc_host "${_scfa_dxc_prefix}/host")
+    ExternalProject_Add(scfa_dxc_tablegen
+      SOURCE_DIR "${SCFA_DEPENDENCIES_DIR}/dxc-source"
+      BINARY_DIR "${_scfa_dxc_host}"
+      DOWNLOAD_COMMAND ""
+      UPDATE_COMMAND ""
+      CMAKE_ARGS "-DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>" ${_scfa_dxc_options} -DENABLE_SPIRV_CODEGEN=OFF
+      BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target llvm-tblgen clang-tblgen -j${_scfa_external_jobs}
+      INSTALL_COMMAND ""
+      BUILD_BYPRODUCTS "${_scfa_dxc_host}/bin/llvm-tblgen" "${_scfa_dxc_host}/bin/clang-tblgen")
+    list(APPEND _scfa_dxc_steps scfa_dxc_tablegen)
+    set(_scfa_dxc_after DEPENDS scfa_dxc_tablegen)
+    # The NDK, the ABI, the API level and the C++ library of this build. The app packages the library beside the client,
+    # where DxcGlue.cpp finds it on the library path.
+    set(_scfa_dxc_target "-DSCFA_ANDROID_NDK=${SCFA_ANDROID_NDK}" "-DCMAKE_SHARED_LINKER_FLAGS=${_scfa_dxc_link}"
+      # The build machine's table generators: DXC's cross build doesn't configure a native build of its own.
+      "-DLLVM_NATIVE_BUILD=${_scfa_dxc_host}"
+      "-DLLVM_TABLEGEN=${_scfa_dxc_host}/bin/llvm-tblgen" "-DCLANG_TABLEGEN=${_scfa_dxc_host}/bin/clang-tblgen")
+  else()
+    # The compiler, the linker and the C++ library of this build. Options named here take the place of the toolchain
+    # file's own, so those stand here too.
+    set(_scfa_dxc_target "-DSCFA_LINUX_LLVM_ROOT=${SCFA_LINUX_LLVM_ROOT}"
+      "-DCMAKE_CXX_FLAGS=-w ${CMAKE_CXX_FLAGS_INIT}"
+      "-DCMAKE_SHARED_LINKER_FLAGS=${CMAKE_SHARED_LINKER_FLAGS_INIT} ${_scfa_dxc_link}")
+  endif()
   ExternalProject_Add(scfa_dxc_build
     SOURCE_DIR "${SCFA_DEPENDENCIES_DIR}/dxc-source"
     BINARY_DIR "${_scfa_dxc_prefix}/build"
     DOWNLOAD_COMMAND ""
     UPDATE_COMMAND ""
     CMAKE_ARGS "-DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>" ${_scfa_dxc_options}
-      "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}" "-DSCFA_ANDROID_NDK=${SCFA_ANDROID_NDK}"
-      # The build machine's table generators: DXC's cross build doesn't configure a native build of its own.
-      "-DLLVM_NATIVE_BUILD=${_scfa_dxc_host}"
-      "-DLLVM_TABLEGEN=${_scfa_dxc_host}/bin/llvm-tblgen" "-DCLANG_TABLEGEN=${_scfa_dxc_host}/bin/clang-tblgen"
-      -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--exclude-libs,ALL
+      "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}" ${_scfa_dxc_target}
     BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target dxcompiler -j${_scfa_external_jobs}
     INSTALL_COMMAND ""
     BUILD_BYPRODUCTS "${_scfa_dxc_prefix}/build/lib/libdxcompiler.so"
-    DEPENDS scfa_dxc_tablegen)
+    ${_scfa_dxc_after})
   # cmake/ScfaDependencies.cmake writes this file with every version that it unpacks, so a new pin is built in a folder
   # that was kept. Sources that somebody put there by hand have none.
   # https://github.com/Draiget/scfa-re/issues/645
@@ -961,8 +982,9 @@ elseif(SCFA_PLATFORM_ANDROID) # a source-built DXC, cross-built: none ships for 
       list(APPEND _scfa_dxc_pins "${SCFA_DEPENDENCIES_DIR}/${_part}/.scfa-download")
     endif()
   endforeach()
-  ExternalProject_Add_StepDependencies(scfa_dxc_tablegen configure ${_scfa_dxc_pins})
-  ExternalProject_Add_StepDependencies(scfa_dxc_build configure ${_scfa_dxc_pins})
+  foreach(_step IN LISTS _scfa_dxc_steps)
+    ExternalProject_Add_StepDependencies(${_step} configure ${_scfa_dxc_pins})
+  endforeach()
   set(_scfa_dxc_library "${_scfa_dxc_prefix}/build/lib/libdxcompiler.so")
 endif()
 if(_scfa_dxc_library) # beside the client, which loads it from there, and from where the app takes it

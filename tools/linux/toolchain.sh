@@ -33,19 +33,28 @@ tool() {
     return 1
   }
 }
+# The processor as the rows name it, and as each project names it in its archives.
+case "$(uname -m)" in
+  x86_64) computer=linux-x64 llvm_name=X64 gnu_name=x86_64 ninja_name=ninja-linux ;;
+  aarch64) computer=linux-arm64 llvm_name=ARM64 gnu_name=aarch64 ninja_name=ninja-linux-aarch64 ;;
+  *)
+    echo "toolchain.sh: there is no build for the processor $(uname -m)" >&2
+    exit 1
+    ;;
+esac
 llvm_release=$(tool LINUX llvm RELEASE)
-llvm_sha256=$(tool LINUX llvm "SHA256 zst-linux-x64")
+llvm_sha256=$(tool LINUX llvm "SHA256 zst-$computer")
 llvm_key=$(tool LINUX llvm SIGNED)
 llvm=${llvm_release%%.*}
 image=$(tool LINUX image RELEASE)
 ubuntu=${image#ubuntu:}
 ubuntu=${ubuntu%%@*}
 cmake=$(tool ALL cmake RELEASE)
-cmake_sha256=$(tool ALL cmake "SHA256 linux-x64")
+cmake_sha256=$(tool ALL cmake "SHA256 $computer")
 ninja=$(tool ALL ninja RELEASE)
-ninja_sha256=$(tool ALL ninja "SHA256 linux-x64")
+ninja_sha256=$(tool ALL ninja "SHA256 $computer")
 CCACHE_VERSION=$(tool ALL ccache RELEASE)
-CCACHE_SHA256=$(tool ALL ccache "SHA256 linux-x64")
+CCACHE_SHA256=$(tool ALL ccache "SHA256 $computer")
 
 client=0
 cache=0
@@ -100,7 +109,7 @@ if [ "${ID:?}" == ubuntu ] && [ "${VERSION_ID:?}" == "$ubuntu" ]; then
   installed=$("/usr/lib/llvm-$llvm/bin/clang" --version 2> /dev/null |
     sed -n '1s/^clang version \([0-9.]*\).*/\1/p' || true)
   if ! dpkg --compare-versions "${installed:-0}" ge "$llvm_release"; then
-    archive="LLVM-$llvm_release-Linux-X64.tar.zst"
+    archive="LLVM-$llvm_release-Linux-$llvm_name.tar.zst"
     fetch "$downloads/$archive" \
       "https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvm_release/$archive"
     echo "$llvm_sha256  $downloads/$archive" | sha256sum -c -
@@ -113,8 +122,8 @@ if [ "${ID:?}" == ubuntu ] && [ "${VERSION_ID:?}" == "$ubuntu" ]; then
     mkdir "$downloads/llvm"
     # --long: it is packed with a window that zstd asks for by name
     tar --use-compress-program="zstd --long=31" -xf "$downloads/$archive" -C "$downloads/llvm" --strip-components=1 \
-      --wildcards --no-wildcards-match-slash "${wanted[@]}" '*/lib/clang' '*/lib/x86_64-unknown-linux-gnu' \
-      '*/include/c++' '*/include/x86_64-unknown-linux-gnu'
+      --wildcards --no-wildcards-match-slash "${wanted[@]}" '*/lib/clang' "*/lib/$gnu_name-unknown-linux-gnu" \
+      '*/include/c++' "*/include/$gnu_name-unknown-linux-gnu"
     rm "$downloads/$archive"
     # It gets its name last, when it is whole and root's: the next run takes what has that name as it is, and with another
     # owner any program of this user could change the compiler.
@@ -150,17 +159,17 @@ fi
 installed=$(cmake --version 2> /dev/null | sed -n '1s/^cmake version \([0-9.]*\).*/\1/p' || true)
 if ! dpkg --compare-versions "${installed:-0}" ge "$cmake"; then
   fetch "$downloads/cmake.tar.gz" \
-    "https://github.com/Kitware/CMake/releases/download/v${cmake}/cmake-${cmake}-linux-x86_64.tar.gz"
+    "https://github.com/Kitware/CMake/releases/download/v${cmake}/cmake-${cmake}-linux-${gnu_name}.tar.gz"
   echo "${cmake_sha256}  $downloads/cmake.tar.gz" | sha256sum -c -
   $sudo tar -xzf "$downloads/cmake.tar.gz" -C /opt
   for tool in cmake ctest cpack; do
-    $sudo ln -sf "/opt/cmake-${cmake}-linux-x86_64/bin/$tool" "/usr/local/bin/$tool"
+    $sudo ln -sf "/opt/cmake-${cmake}-linux-${gnu_name}/bin/$tool" "/usr/local/bin/$tool"
   done
 fi
 
 installed=$(ninja --version 2> /dev/null || true)
 if ! dpkg --compare-versions "${installed:-0}" ge "$ninja"; then
-  fetch "$downloads/ninja.zip" "https://github.com/ninja-build/ninja/releases/download/v${ninja}/ninja-linux.zip"
+  fetch "$downloads/ninja.zip" "https://github.com/ninja-build/ninja/releases/download/v${ninja}/${ninja_name}.zip"
   echo "${ninja_sha256}  $downloads/ninja.zip" | sha256sum -c -
   (cd "$downloads" && cmake -E tar xf ninja.zip)
   $sudo install -m 0755 "$downloads/ninja" /usr/local/bin/ninja
@@ -176,7 +185,7 @@ if [ "$cache" == 1 ]; then
   # shellcheck disable=SC2312 # without a ccache there is no version, and sed has nothing to fail at
   installed=$(ccache --version 2> /dev/null | sed -n '1s/^ccache version \([0-9.]*\).*/\1/p' || true)
   if ! dpkg --compare-versions "${installed:-0}" ge "$CCACHE_VERSION"; then
-    ccache="ccache-${CCACHE_VERSION}-linux-x86_64-musl-static"
+    ccache="ccache-${CCACHE_VERSION}-linux-${gnu_name}-musl-static"
     fetch "$downloads/ccache.tar.xz" \
       "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/$ccache.tar.xz"
     echo "${CCACHE_SHA256}  $downloads/ccache.tar.xz" | sha256sum -c -
