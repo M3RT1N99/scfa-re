@@ -816,9 +816,11 @@ scfa_need_math_check(scfa_sim_libm_gate ${_scfa_programs})
 # The software x87's objects (legacy/math/x87) call nothing but the compiler's own support: a
 # host math library's results differ between hosts, and a call in a fast path costs more than the path.
 # - __udivti3 and the like: 128-bit integers, in the compiler's runtime.
+# - __start_asan_globals and __stop_asan_globals: no calls, but where the linker begins and ends a section.
 if(NOT SCFA_ARCH_X87 OR SCFA_SOFT_X87)
   set(_scfa_x87_soft_calls "__float(un)?tidf|__u?(div|mod)ti3|bzero|mem(cpy|set|move)")
-  string(APPEND _scfa_x87_soft_calls "|_GLOBAL_OFFSET_TABLE_|__stack_chk_(fail|guard)|__(asan|tsan|ubsan|llvm)_.*")
+  string(APPEND _scfa_x87_soft_calls "|_GLOBAL_OFFSET_TABLE_|__stack_chk_(fail|guard)"
+    "|__((start|stop)_)?(asan|tsan|ubsan|llvm)_.*")
   # Unoptimized code still refers to the exception runtime, though nothing in the files throws, and macOS probes the stack
   # for its larger frames.
   string(APPEND _scfa_x87_soft_calls
