@@ -1,0 +1,42 @@
+name: Probe x64
+on:
+  push:
+    branches: [x64-probe]
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [races]
+    runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:22.04
+      options: --privileged
+    timeout-minutes: 330
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rm -q .github/workflows/probe-arm64.yml # the tests look at each workflow that Git knows
+          bash tools/linux/toolchain.sh --client
+      - run: ./scfa health || true
+      - if: matrix.what == 'release'
+        run: |
+          ./scfa build release game server headless
+          cmake -P tools/release/Release.cmake glibc report build/linux-arm64-play/scfa_client build/linux-arm64-play/server
+      - if: matrix.what == 'tests'
+        run: |
+          cmake --preset linux-clang-arm64-release-plain -DSCFA_LINUX_CLIENT=ON -DSCFA_COMPILER_CACHE=ON
+          cmake --build --preset linux-clang-arm64-release-plain --target scfa_tests headless -- -k 0
+      - if: matrix.what == 'tests' && !cancelled()
+        run: |
+          cmake "-DFOLDER=$RUNNER_TEMP/effects" -P cmake/ScfaStockEffects.cmake
+          SCFA_CCACHE_NEEDED=1 SCFA_STOCK_FX_DIR=$RUNNER_TEMP/effects ctest --test-dir build/linux-clang-arm64-release-plain --output-on-failure --no-tests=error -j 4 --timeout 900
+      - if: matrix.what == 'memory' || matrix.what == 'races'
+        run: |
+          cat /proc/sys/vm/mmap_rnd_bits; sysctl -w vm.mmap_rnd_bits=28 || true
+          ./scfa test ${{ matrix.what }}
