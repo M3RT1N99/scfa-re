@@ -1,0 +1,36 @@
+name: Probe ARM64
+on:
+  push:
+    branches: [arm64-probe4]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04-arm
+    container: ubuntu:22.04
+    timeout-minutes: 150
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          rm .github/workflows/probe-arm64.yml # the tests look at each workflow
+          bash tools/linux/toolchain.sh --client
+      - run: ./scfa health || true
+      - run: ./scfa build release game server headless
+      - run: cmake --preset linux-clang-arm64-release-plain -DSCFA_LINUX_CLIENT=ON -DSCFA_COMPILER_CACHE=ON
+      - run: cmake --build --preset linux-clang-arm64-release-plain --target scfa_tests headless -- -k 0
+      - if: always()
+        run: |
+          cmake "-DFOLDER=$RUNNER_TEMP/effects" -P cmake/ScfaStockEffects.cmake
+          SCFA_CCACHE_NEEDED=1 SCFA_STOCK_FX_DIR=$RUNNER_TEMP/effects ctest --test-dir build/linux-clang-arm64-release-plain --output-on-failure --no-tests=error -j 4 --timeout 900
+      - if: always()
+        run: cmake -P tools/release/Release.cmake glibc report build/linux-arm64-play/scfa_client build/linux-arm64-play/server || true
+      - if: always()
+        run: |
+          mkdir -p tablet/play tablet/plain; cp build/linux-arm64-play/headless tablet/play/; cp build/linux-clang-arm64-release-plain/headless tablet/plain/
+          cp /lib/ld-linux-aarch64.so.1 /lib/aarch64-linux-gnu/{libc.so.6,libm.so.6,libgcc_s.so.1,libpthread.so.0,libdl.so.2,librt.so.1} tablet/; ldd tablet/plain/headless
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: headless-arm64, path: tablet, retention-days: 5 }
