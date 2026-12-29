@@ -173,25 +173,25 @@ A pull request is code that nobody has reviewed. Building it runs it already, wi
 
 Each command and each cache, for each system and processor that the engine is built for. The pairs come from [`support.cmake`](../../cmake/settings/support.cmake). Where one does without, the reason stands here.
 
-| | Windows x64 | Linux x64 | macOS ARM64 | Windows x86 (legacy) | Android ARM64 | Android x64 |
-|---|---|---|---|---|---|---|
-| `build`, `check`, `clean`, `clean all`, `clean cache`, `clean unused`, `test coverage`, `debug`, `format`, `health`, `hooks`, `path`, `perf`, `play`, `profile`, `test`, `test replays`, `test scripts`, `update`, `fetch` | yes | yes | yes | - | - | - |
-| `package` | yes | yes | yes | yes | yes | - |
-| `test memory` | yes | yes | yes | - | - | - |
-| `test races` | yes | yes | yes | - | - | - |
-| compiler cache | yes | yes | yes | - | - | - |
-| compiler cache of `test coverage` | no: the build leaves it out, as on the other systems ([where](../../cmake/ScfaCompilerCacheWindows.cmake)) | no: clang would count the lines of the text that the cache gives it, not those of the source ([Compiler cache](../reference/SWITCHES.md#compiler-cache)) | no: as Linux x64 | - | - | - |
-| compiler cache of `profile` | no: a recorded profile names each source by its whole path there ([why](../../cmake/ScfaPgoNames.cmake)) | yes | yes | - | - | - |
-| linker cache | yes | yes | yes | - | - | - |
-| downloads | yes | yes | yes | yes | yes | yes |
-| interface pictures | yes | yes | yes | yes | yes | yes |
-| recorded profile | yes | yes | yes | - | - | - |
-| saved points | yes | yes | yes | - | - | - |
-| FFmpeg | no: there it is compiled with the engine, and comes from the compiler cache ([the movies](../graphics/SCFA_SFD_COMPATIBILITY.md)) | yes | yes | no: as Windows x64 | no: only packages are built for Android, each in a folder of its own ([where](../../cmake/ScfaPosixClient.cmake)) | no: as Android ARM64 |
-| DXC | no: Microsoft's release is downloaded ([its entry](../../cmake/ScfaDependencies.cmake)) | no: as Windows x64 | yes | no: as Windows x64 | no: only packages are built for Android, each in a folder of its own ([where](../../cmake/ScfaPosixClient.cmake)) | no: as Android ARM64 |
-| configure checks | no: only Apple's SDK is one version of all that a check reads ([why](../../cmake/ScfaKnownChecks.cmake)) | no: as Windows x64 | yes | no: as Windows x64 | no: as Windows x64 | no: as Windows x64 |
+| | Windows x64 | Linux x64 | Linux ARM64 | macOS ARM64 | Windows x86 (legacy) | Android ARM64 | Android x64 |
+|---|---|---|---|---|---|---|---|
+| `build`, `check`, `clean`, `clean all`, `clean cache`, `clean unused`, `test coverage`, `debug`, `format`, `health`, `hooks`, `path`, `perf`, `play`, `profile`, `test`, `test replays`, `test scripts`, `update`, `fetch` | yes | yes | yes | yes | - | - | - |
+| `package` | yes | yes | - | yes | yes | yes | - |
+| `test memory` | yes | yes | yes | yes | - | - | - |
+| `test races` | yes | yes | yes | yes | - | - | - |
+| compiler cache | yes | yes | yes | yes | - | - | - |
+| compiler cache of `test coverage` | no: the build leaves it out, as on the other systems ([where](../../cmake/ScfaCompilerCacheWindows.cmake)) | no: clang would count the lines of the text that the cache gives it, not those of the source ([Compiler cache](../reference/SWITCHES.md#compiler-cache)) | no: as Linux x64 | no: as Linux x64 | - | - | - |
+| compiler cache of `profile` | no: a recorded profile names each source by its whole path there ([why](../../cmake/ScfaPgoNames.cmake)) | yes | yes | yes | - | - | - |
+| linker cache | yes | yes | yes | yes | - | - | - |
+| downloads | yes | yes | yes | yes | yes | yes | yes |
+| interface pictures | yes | yes | yes | yes | yes | yes | yes |
+| recorded profile | yes | yes | yes | yes | - | - | - |
+| saved points | yes | yes | yes | yes | - | - | - |
+| FFmpeg | no: there it is compiled with the engine, and comes from the compiler cache ([the movies](../graphics/SCFA_SFD_COMPATIBILITY.md)) | yes | yes | yes | no: as Windows x64 | no: only packages are built for Android, each in a folder of its own ([where](../../cmake/ScfaPosixClient.cmake)) | no: as Android ARM64 |
+| DXC | no: Microsoft's release is downloaded ([its entry](../../cmake/ScfaDependencies.cmake)) | no: as Windows x64 | no: each build folder makes its own, as for Android ([where](../../cmake/ScfaPosixClient.cmake)) | yes | no: as Windows x64 | no: only packages are built for Android, each in a folder of its own ([where](../../cmake/ScfaPosixClient.cmake)) | no: as Android ARM64 |
+| configure checks | no: only Apple's SDK is one version of all that a check reads ([why](../../cmake/ScfaKnownChecks.cmake)) | no: as Windows x64 | no: as Windows x64 | yes | no: as Windows x64 | no: as Windows x64 | no: as Windows x64 |
 
-- **`-`:** the commands build for the computer that you work on, and none but `package` builds for another pair. Android x64 is for emulators. `build.ps1` builds Windows x86, and [README.md](../../README.md#android) says how Android is built.
+- **`-`:** the commands build for the computer that you work on, and none but `package` builds for another pair. Android x64 is for emulators. There is [no package](https://github.com/Draiget/scfa-re/issues/1159) for Linux ARM64 yet. `build.ps1` builds Windows x86, and [README.md](../../README.md#android) says how Android is built.
 - **`test memory` on Windows** does not look at the order in which objects are made before `main`: LLVM's own [test of that](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.7/compiler-rt/test/asan/TestCases/initialization-bug.cpp#L1-L9) is expected to fail there. Linux does. Nor does it say that a block from `new` was given back with `free`: LLVM has [that check off](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.7/compiler-rt/lib/asan/asan_flags.inc) there. Nor does it see a local that is used after its function has returned, or a read past a local whose function was running when an exception was thrown further down: with clang on Windows [the code that keeps watch over both breaks C++ exceptions](https://github.com/llvm/llvm-project/issues/215376), so it is left out there. Linux and macOS see both. Faults in the unused part of a `std::vector` or `std::string` are seen when Visual Studio has its component "C++ AddressSanitizer"; without it the command says so.
 - **`test races` on Windows** tests the build of Linux: [below](#test-races-on-windows).
 - **Legacy:** built, tested and released like the others, without processor levels of its own.
@@ -201,7 +201,6 @@ Each command and each cache, for each system and processor that the engine is bu
 | Not built | Why |
 |---|---|
 | Windows ARM64 | the port has not begun: the assembler files and the software x87 are not tried there |
-| Linux ARM64 | the port has not begun: the toolchain file and the packages are for x64 |
 | macOS x64 | not built yet: https://github.com/Draiget/scfa-re/issues/273 |
 | Linux x86 | no distribution that has the libraries of the client is 32-bit any more |
 | macOS x86 | no macOS since 10.15 runs a 32-bit program |

@@ -990,7 +990,7 @@ namespace
       const char* preset;
       std::size_t presets; ///< with this mode
     };
-    for (const Mode& mode : {Mode{"TEST", "-test", 3u}, Mode{"RACES", "-races", 2u}, Mode{"MEMORY", "-memory", 3u}}) {
+    for (const Mode& mode : {Mode{"TEST", "-test", 4u}, Mode{"RACES", "-races", 3u}, Mode{"MEMORY", "-memory", 4u}}) {
       Texts planted = Checkout();
       std::string& text = planted[kModes];
       const std::string row = std::string(R"((\nscfa_mode\()") + mode.name + R"( [^\n]*) ORDER_CHECK\b)";
@@ -1266,7 +1266,7 @@ namespace
   )
   {
     static const std::regex preset(
-      R"re("name": "(?:linux-x64|macos-arm64|windows-x64)-([a-z]+)", "configurePreset")re"
+      R"re("name": "(?:linux-x64|linux-arm64|macos-arm64|windows-x64)-([a-z]+)", "configurePreset")re"
     );
     const std::string& presets = texts.at("CMakePresets.json");
     std::set<std::string> profiles;
@@ -1974,8 +1974,13 @@ namespace
       "`test coverage` on Windows x64: the reason has no proof"
     );
     plant(kGuide, "Windows x86 (legacy)", "Windows x86", "the column Windows x86");
-    plant(kGuide, "| Linux ARM64 |", "| Linux on ARM |", "no reason for Linux ARM64");
-    plant(kSupport, "scfa_support(LINUX ARM64 \"-- ", "scfa_support(LINUX ARM64 CLANG \"", "no column for Linux ARM64");
+    plant(kGuide, "| Windows ARM64 |", "| Windows on ARM |", "no reason for Windows ARM64");
+    plant(
+      kSupport,
+      "scfa_support(WINDOWS ARM64 \"-- ",
+      "scfa_support(WINDOWS ARM64 CLANG_CL \"",
+      "no column for Windows ARM64"
+    );
     plant(kSupport, "", "\nscfa_support(HAIKU X64 CLANG)\n", "no column for HAIKU x64");
     plant(kPresets, "\"linux-x64-play\"", "\"linux-x64-start\"", "`play` on Linux x64");
     plant("cmake/settings/modes.cmake", " LINKER_CACHE)", ")", "linker cache on Linux x64");
@@ -1990,7 +1995,10 @@ namespace
       kPresets, "\"name\": \"macos-arm64-dev\", \"conf", "\"name\": \"macos-old\", \"conf", "`play` on macOS ARM64"
     );
     for (const auto& [system, shown] : std::map<std::string, std::string>{
-           {"windows-x64", "Windows x64"}, {"linux-x64", "Linux x64"}, {"macos-arm64", "macOS ARM64"}
+           {"windows-x64", "Windows x64"},
+           {"linux-x64", "Linux x64"},
+           {"linux-arm64", "Linux ARM64"},
+           {"macos-arm64", "macOS ARM64"}
          }) {
       Texts off = Checkout();
       std::string& presets = off.at(kPresets);

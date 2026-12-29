@@ -12,9 +12,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaTools.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaSources.cmake")
 
-# Sets <out> to the licence files in a package for <system> (windows, linux, macos, android), each as
+# Sets <out> to the licence files in a package for <system> (windows, linux-x64, linux-arm64, macos, android), each as
 # "<its name there>|<the library, or nothing for the project's own>|<its place: below the checkout, or below dependencies/>".
 function(scfa_licences_of out system)
+  string(REGEX REPLACE "-.*$" "" every_processor "${system}") # a row of `linux` is for both
   set(files "scfa-re-LICENSE.txt||LICENSE" "scfa-re-LEGAL.md||LEGAL.md" "Lua-LICENSE.txt||src/lua/luaplus/LICENSE"
     "ported-code.txt||docs/reference/ported-code.txt")
   _scfa_load_tools()
@@ -26,12 +27,12 @@ function(scfa_licences_of out system)
     set(library "${CMAKE_MATCH_1}")
     get_property(texts GLOBAL PROPERTY "SCFA_TOOL_LIBRARY_${library}_TEXT")
     foreach(text IN LISTS texts)
-      if(NOT text MATCHES "^([a-z,]+) ([^ ]+)$")
+      if(NOT text MATCHES "^([a-z0-9,-]+) ([^ ]+)$")
         message(FATAL_ERROR "cmake/settings/tools.cmake, LIBRARY ${library}: `TEXT ${text}` is not TEXT <systems> <file>")
       endif()
       set(place "${CMAKE_MATCH_2}")
       string(REPLACE "," ";" systems "${CMAKE_MATCH_1}")
-      if(NOT systems STREQUAL "all" AND NOT system IN_LIST systems)
+      if(NOT systems STREQUAL "all" AND NOT system IN_LIST systems AND NOT every_processor IN_LIST systems)
         continue()
       endif()
       string(REPLACE "/" "-" shown "${place}")
