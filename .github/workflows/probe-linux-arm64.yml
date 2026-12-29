@@ -1,8 +1,8 @@
 name: Probe Linux ARM64
 on:
-  workflow_dispatch:
   push:
-    branches: [probe-linux-arm64]
+    branches: ['arm64-probe']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
