@@ -385,7 +385,7 @@ Configuring brings `dependencies/` up to date: it clones missing submodules, fet
 
 ### Linux
 
-An x86-64 build with the rows `LINUX` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake): clang, lld and libc++ of LLVM, CMake and Ninja, installed on the Ubuntu of the row `LINUX image` by `tools/linux/toolchain.sh` (or the image in `tools/linux/Dockerfile`). The simulation must match the Windows builds bit for bit, so a release has one clang and one glibc; a build of your own takes newer ones too. The programs run on the glibc of the row `LINUX oldest-glibc` or a newer one. It builds the headless simulation and its tests, the dedicated server, and the game client (in progress, #270).
+An x86-64 or ARM64 build, for the processor of your computer, with the rows `LINUX` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake): clang, lld and libc++ of LLVM, CMake and Ninja, installed on the Ubuntu of the row `LINUX image` by `tools/linux/toolchain.sh` (or the image in `tools/linux/Dockerfile`). The simulation must match the Windows builds bit for bit, so a release has one clang and one glibc; a build of your own takes newer ones too. The programs run on the glibc of the row `LINUX oldest-glibc` or a newer one. It builds the headless simulation and its tests, the dedicated server, and the game client (in progress, #270).
 
 **1. Get the code and install the tools**, once, on that Ubuntu. The script installs the compiler, CMake, Ninja, ccache and, with `--client`, the headers of the window system.
 

@@ -1118,15 +1118,18 @@ namespace
       );
     }
     const std::string& presets = texts.at(kPresets);
-    const std::size_t memory = presets.rfind("\"configurePreset\": \"linux-x64-memory\"");
-    if (memory == std::string::npos || !presets.substr(memory, 300).contains("check_initialization_order=1")) {
-      breaches.push_back(
-        {kPresets,
-         1,
-         "linux-x64-memory has no check_initialization_order=1",
-         "nobody would see an object that is used before its constructor has run",
-         "Put it back into its ASAN_OPTIONS"}
-      );
+    for (const std::string name : {"linux-x64-memory", "linux-arm64-memory"}) {
+      const std::size_t at = presets.rfind("\"configurePreset\": \"" + name + "\"");
+      const std::string preset = at == std::string::npos ? "" : presets.substr(at, presets.find("\n    }", at) - at);
+      if (!preset.contains("check_initialization_order=1")) {
+        breaches.push_back(
+          {kPresets,
+           1,
+           name + " has no check_initialization_order=1",
+           "nobody would see an object that is used before its constructor has run",
+           "Put it back into its ASAN_OPTIONS"}
+        );
+      }
     }
     return breaches;
   }
@@ -1208,11 +1211,14 @@ namespace
       std::string("scfa_setting(more compile \"x\" FOR everything WHEN OPTIMIZED LINUX ") + kPassesOver + ")\n";
     plant("cmake/settings/diagnose.cmake", row, "not one row");
     plant("cmake/settings/modes.cmake", "scfa_mode(PEOPLE Release \"x\" RELEASED ASAN)\n", "the mode PEOPLE has ASAN");
-    Texts blind = texts;
-    std::string& presets = blind[kPresets];
-    const std::string look = "check_initialization_order=1";
-    presets.replace(presets.rfind(look), look.size(), "check_initialization_order=0");
-    ExpectFound(FaultsPassedOverUnsaid, blind, kPresets, "check_initialization_order=1");
+    for (const std::string name : {"linux-x64-memory", "linux-arm64-memory"}) {
+      Texts blind = texts;
+      std::string& presets = blind[kPresets];
+      const std::string look = "check_initialization_order=1";
+      const std::size_t preset = presets.rfind("\"configurePreset\": \"" + name + "\"");
+      presets.replace(presets.find(look, preset), look.size(), "check_initialization_order=0");
+      ExpectFound(FaultsPassedOverUnsaid, blind, kPresets, name + " has no " + look);
+    }
   }
 
   constexpr const char* kEngineBlocks = "/DSCFA_BLOCKS_FROM_MALLOC";
@@ -1285,7 +1291,10 @@ namespace
     }
     const std::string& presets = texts.at(kPresets);
     for (const auto& [name, looks] : std::initializer_list<std::pair<std::string, bool>>{
-           {"windows-x64-memory", false}, {"macos-arm64-memory", true}, {"linux-x64-memory", true}
+           {"windows-x64-memory", false},
+           {"macos-arm64-memory", true},
+           {"linux-x64-memory", true},
+           {"linux-arm64-memory", true}
          }) {
       const std::size_t at = presets.rfind("\"configurePreset\": \"" + name + "\"");
       const std::string preset = at == std::string::npos ? "" : presets.substr(at, presets.find("\n    }", at) - at);
@@ -1393,7 +1402,7 @@ namespace
       rows,
       "not one row"
     );
-    for (const std::string name : {"windows-x64-memory", "macos-arm64-memory", "linux-x64-memory"}) {
+    for (const std::string name : {"windows-x64-memory", "macos-arm64-memory", "linux-x64-memory", "linux-arm64-memory"}) {
       Texts turned = texts;
       std::string& presets = turned[kPresets];
       const std::size_t preset = presets.rfind("\"configurePreset\": \"" + name + "\"");
