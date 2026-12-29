@@ -499,7 +499,7 @@ TEST(
     "build --dry-run dev server moon",
     "build --dry-run dev launcher",
     "build --dry-run server dev",
-    "package --dry-run -DSCFA_COMPILER_CACHE=ON"
+    "package --dry-run --target linux-x64 -DSCFA_COMPILER_CACHE=ON" // not each computer has a package of its own
   };
   for (const auto& entry : std::filesystem::recursive_directory_iterator(commands)) {
     if (entry.path().extension() != ".cmake") {
