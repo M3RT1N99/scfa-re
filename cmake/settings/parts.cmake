@@ -3,7 +3,8 @@
 #
 #   scfa <do> <how> <what> [--target <where>]
 #
-# scfa_system(<COLUMN> <system>)               a column of the table, and the word for it behind --target
+# scfa_system(<COLUMN> <system> [AS <COLUMN>])  a column of the table, and the word for it behind --target. AS: it has the
+#                                              cells of the other column, except where a row names its own
 # scfa_how(<word> "<what it is for>")          a way to build
 # scfa_part(<word> "<what it is>")             a part of the project
 # scfa_cells(<do>... <part>... HOW <word>... <SYSTEM> <value>... [ELSE <value>])
@@ -19,6 +20,7 @@
 scfa_system(WINDOWS windows-x64)
 scfa_system(X86 windows-x86)
 scfa_system(LINUX linux-x64)
+scfa_system(LINUX_ARM64 linux-arm64 AS LINUX)
 scfa_system(MACOS macos-arm64)
 scfa_system(ANDROID android-arm64)
 
@@ -117,7 +119,8 @@ scfa_cells(play debug perf game server headless editor tools app replays scripts
 
 # ---- package ----
 
-scfa_cells(package game HOW release ELSE yes)
+scfa_cells(package game HOW release
+  LINUX_ARM64 "-- there is no package of it yet (https://github.com/Draiget/scfa-re/issues/1159)" ELSE yes)
 scfa_cells(package app HOW release ANDROID yes ELSE "-- it is for Android alone: leave --target out")
 scfa_cells(package server headless editor tools replays scripts HOW release
   ELSE "-- it has no package, and the server, the setup and the pictures come with the game's")

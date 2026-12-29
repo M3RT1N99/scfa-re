@@ -48,10 +48,15 @@ scfa_tool(LINUX llvm RELEASE 23.1.7
   HELD "23.1.8 came without a compiler for Windows x64, and both systems take the same release"
   # LLVM's own archive, as https://apt.llvm.org/jammy/ keeps only the newest build of a release.
   URL linux-x64 https://github.com/llvm/llvm-project/releases/download/llvmorg-<release>/LLVM-<release>-Linux-X64.tar.xz
+  URL linux-arm64 https://github.com/llvm/llvm-project/releases/download/llvmorg-<release>/LLVM-<release>-Linux-ARM64.tar.xz
   URL zst-linux-x64 https://github.com/llvm/llvm-project/releases/download/llvmorg-<release>/LLVM-<release>-Linux-X64.tar.zst # as for Windows
+  URL zst-linux-arm64 https://github.com/llvm/llvm-project/releases/download/llvmorg-<release>/LLVM-<release>-Linux-ARM64.tar.zst
   FOLDER linux-x64 LLVM-<release>-Linux-X64/bin
+  FOLDER linux-arm64 LLVM-<release>-Linux-ARM64/bin
   SHA256 linux-x64 18d3b71c62d87d2593e10fb8043b2c7484f3467fd2628c0055ff4629bfe48d78
+  SHA256 linux-arm64 66cef051e42dd9b131130495079886549a51c6c03766636a7ec3d505c04ff153
   SHA256 zst-linux-x64 bfee2ae6c504a25959214f4af7bfaa7e29b4aaef54f98f59daa3385449c5baf0
+  SHA256 zst-linux-arm64 c857d14fc85529a275f37299592886b6e15054200c33694527a07f34fc216260
   # On another system: the packages of apt.llvm.org, only from an archive with this signature.
   SIGNED 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421)
 
@@ -658,8 +663,9 @@ scfa_library(MoltenVK RELEASE 1.4.2
   FOLDER MoltenVK
   FILE MoltenVK-<release>-macos.tar
   SHA256 any f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e)
-# All systems have the same release, so that a shader becomes the same SPIR-V. Windows and Linux take the builds of
-# Microsoft, macOS and Android have none and compile the source, with the three commits below that this release names.
+# All systems have the same release, so that a shader becomes the same SPIR-V. Windows and Linux on x64 take the builds of
+# Microsoft; macOS, Android and Linux on ARM64 have none and compile the source, with the three commits below that this
+# release names.
 scfa_library(dxc RELEASE 1.10.2611
   FREE "drawing alone"
   NEWEST github:microsoft/DirectXShaderCompiler
@@ -667,10 +673,10 @@ scfa_library(dxc RELEASE 1.10.2611
   TEXT windows dxc/LICENSE-LLVM.txt
   TEXT windows dxc/LICENCE-MIT.txt
   TEXT windows dxc/LICENSE-MS.txt
-  TEXT linux dxc-linux/LICENSE-LLVM.txt
-  TEXT linux dxc-linux/LICENSE-MS.txt
-  TEXT macos,android dxc-source/LICENSE.TXT
-  TEXT macos,android dxc-source/ThirdPartyNotices.txt
+  TEXT linux-x64 dxc-linux/LICENSE-LLVM.txt
+  TEXT linux-x64 dxc-linux/LICENSE-MS.txt
+  TEXT macos,android,linux-arm64 dxc-source/LICENSE.TXT
+  TEXT macos,android,linux-arm64 dxc-source/ThirdPartyNotices.txt
   FOR "compiles the shaders"
   URL dxc https://github.com/microsoft/DirectXShaderCompiler/releases/download/v<release>/dxc_2026_11_26.zip
   SHA256 dxc c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113
@@ -684,7 +690,7 @@ scfa_library(dxc-spirv-headers RELEASE fb1379425b16e58dcbdda7be0f8604a7f5cdce78
   FREE "drawing alone"
   NEWEST pin:dxc:external/SPIRV-Headers
   LICENSE "MIT"
-  TEXT macos,android dxc-spirv-headers/LICENSE
+  TEXT macos,android,linux-arm64 dxc-spirv-headers/LICENSE
   FOR "the headers of SPIR-V for dxc-source"
   URL https://github.com/KhronosGroup/SPIRV-Headers/archive/<release>.tar.gz
   FOLDER SPIRV-Headers-<release>
@@ -694,7 +700,7 @@ scfa_library(dxc-spirv-tools RELEASE 340b4c41f92610d914abbf3754ba2354856a580f
   FREE "drawing alone"
   NEWEST pin:dxc:external/SPIRV-Tools
   LICENSE "Apache-2.0"
-  TEXT macos,android dxc-spirv-tools/LICENSE
+  TEXT macos,android,linux-arm64 dxc-spirv-tools/LICENSE
   FOR "checks and optimizes SPIR-V for dxc-source"
   URL https://github.com/KhronosGroup/SPIRV-Tools/archive/<release>.tar.gz
   FOLDER SPIRV-Tools-<release>
@@ -704,7 +710,7 @@ scfa_library(dxc-directx-headers RELEASE 980971e835876dc0cde415e8f9bc646e64667bf
   FREE "drawing alone"
   NEWEST pin:dxc:external/DirectX-Headers
   LICENSE "MIT"
-  TEXT macos,android dxc-directx-headers/LICENSE
+  TEXT macos,android,linux-arm64 dxc-directx-headers/LICENSE
   FOR "the headers of Direct3D for dxc-source"
   URL https://github.com/microsoft/DirectX-Headers/archive/<release>.tar.gz
   FOLDER DirectX-Headers-<release>

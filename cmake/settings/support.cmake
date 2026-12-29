@@ -8,7 +8,7 @@ scfa_support(WINDOWS ARM64 "-- the port has not begun: the assembler files and t
 
 scfa_support(LINUX X86 "-- no distribution that has the libraries of the client is 32-bit any more")
 scfa_support(LINUX X64 CLANG)
-scfa_support(LINUX ARM64 "-- the port has not begun: the toolchain file and the packages are for x64")
+scfa_support(LINUX ARM64 CLANG)
 
 scfa_support(MACOS X86 "-- no macOS since 10.15 runs a 32-bit program")
 scfa_support(MACOS X64 "-- not built yet: https://github.com/Draiget/scfa-re/issues/273")

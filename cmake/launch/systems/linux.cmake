@@ -1,4 +1,4 @@
-# What the commands of scfa-re need to know about Linux. Its presets are linux-x64-<profile>.
+# What the commands of scfa-re need to know about Linux. Its presets are linux-x64-<profile> and linux-arm64-<profile>.
 
 # Finds the game, FAF's data folder and the vault as the Linux release does, and starts the engine on them.
 set(SCFA_SYSTEM_TITLE "Linux") # in the guides
@@ -195,8 +195,8 @@ endfunction()
 
 # What `health` reports only here.
 function(scfa_system_health)
-  if(NOT SCFA_HOST STREQUAL "linux-x64")
-    scfa_report(ERROR "the Linux build is for x86-64 processors, and this machine is ${SCFA_HOST}")
+  if(NOT SCFA_HOST MATCHES "^linux-(x64|arm64)$")
+    scfa_report(ERROR "the Linux build is for x86-64 and ARM64 processors, and this machine is ${SCFA_HOST}")
   endif()
   # Above 2 only root and a perf with the capability CAP_PERFMON may sample even their own programs; Ubuntu sets 4.
   set(file /proc/sys/kernel/perf_event_paranoid)

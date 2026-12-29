@@ -12,12 +12,19 @@
 #if SCFA_PLATFORM_LINUX // glibc's symbol versions; bionic has none
 #include <features.h>
 
-#if defined(__GLIBC__) && SCFA_ARCH_X64
+#if defined(__GLIBC__)
+// The first version that glibc has on the processor
+#if SCFA_ARCH_X64
+#define SCFA_FIRST_GLIBC "GLIBC_2.2.5"
+#elif SCFA_ARCH_ARM64
+#define SCFA_FIRST_GLIBC "GLIBC_2.17"
+#endif
+
 extern "C" {
 double scfa_glibc_hypot(double x, double y) noexcept;
 float scfa_glibc_hypotf(float x, float y) noexcept;
-__asm__(".symver scfa_glibc_hypot,hypot@GLIBC_2.2.5");
-__asm__(".symver scfa_glibc_hypotf,hypotf@GLIBC_2.2.5");
+__asm__(".symver scfa_glibc_hypot,hypot@" SCFA_FIRST_GLIBC);
+__asm__(".symver scfa_glibc_hypotf,hypotf@" SCFA_FIRST_GLIBC);
 
 __attribute__((visibility("hidden"))) double hypot(
   const double x,
