@@ -1974,8 +1974,13 @@ namespace
       "`test coverage` on Windows x64: the reason has no proof"
     );
     plant(kGuide, "Windows x86 (legacy)", "Windows x86", "the column Windows x86");
-    plant(kGuide, "| Linux ARM64 |", "| Linux on ARM |", "no reason for Linux ARM64");
-    plant(kSupport, "scfa_support(LINUX ARM64 \"-- ", "scfa_support(LINUX ARM64 CLANG \"", "no column for Linux ARM64");
+    plant(kGuide, "| Windows ARM64 |", "| Windows on ARM |", "no reason for Windows ARM64");
+    plant(
+      kSupport,
+      "scfa_support(WINDOWS ARM64 \"-- ",
+      "scfa_support(WINDOWS ARM64 CLANG_CL \"",
+      "no column for Windows ARM64"
+    );
     plant(kSupport, "", "\nscfa_support(HAIKU X64 CLANG)\n", "no column for HAIKU x64");
     plant(kPresets, "\"linux-x64-play\"", "\"linux-x64-start\"", "`play` on Linux x64");
     plant("cmake/settings/modes.cmake", " LINKER_CACHE)", ")", "linker cache on Linux x64");

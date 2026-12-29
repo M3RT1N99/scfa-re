@@ -196,7 +196,8 @@ endfunction()
 # What `health` reports only here.
 function(scfa_system_health)
   if(NOT SCFA_HOST STREQUAL "linux-x64")
-    scfa_report(ERROR "the Linux build is for x86-64 processors, and this machine is ${SCFA_HOST}")
+    scfa_report(ERROR "the commands build for x86-64 processors, and this machine is ${SCFA_HOST}"
+      "ARM64 has the presets linux-clang-arm64-* for cmake")
   endif()
   # Above 2 only root and a perf with the capability CAP_PERFMON may sample even their own programs; Ubuntu sets 4.
   set(file /proc/sys/kernel/perf_event_paranoid)
