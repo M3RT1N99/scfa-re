@@ -8,7 +8,6 @@
 
 namespace scfa
 {
-#pragma pack(push, 4)
   /**
    * Fixed-size 4KB chunk, chained via intrusive DList.
    */
@@ -121,5 +120,7 @@ namespace scfa
       return mBuff.back();
     }
   };
-#pragma pack(pop)
+
+  // In a packed class glibc's condition lies between two 8-byte steps, and on ARM64 a wait on it ends with SIGBUS.
+  static_assert(alignof(PipeStream) >= alignof(fa::condition));
 } // namespace scfa
